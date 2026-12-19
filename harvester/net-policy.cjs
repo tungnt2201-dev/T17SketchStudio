@@ -60,6 +60,7 @@ function isPrivateV6(ip) {
 function ipAllowed(ip, opts) {
   if (opts && opts.allowPrivate) return true;
   const fam = net.isIP(String(ip).replace(/^\[|\]$/g, ''));
+  if (opts && opts.allowLoopback && ((fam === 4 && ip.startsWith('127.')) || (fam === 6 && /^\[?::1\]?$/.test(ip)))) return true; // tests only
   if (fam === 4) return !isPrivateV4(ip);
   if (fam === 6) return !isPrivateV6(ip);
   return false;

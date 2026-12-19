@@ -39,7 +39,8 @@ test('SSRF guard blocks private, loopback, metadata and odd schemes', () => {
 test('fetcher refuses a redirect into a private network and enforces size limits', async () => {
   const s = await site();
   try {
-    await assert.rejects(fetchUrl(s.base + '/redirect-private', { policy: TEST }).then(() => fetchUrl(s.base + '/redirect-private')), /nội bộ|riêng tư/);
+    // loopback allowed for the test site only, so the redirect hop itself must be what gets blocked
+    await assert.rejects(fetchUrl(s.base + '/redirect-private', { policy: { allowLoopback: true }, timeoutMs: 3000 }), /nội bộ|riêng tư/);
     await assert.rejects(fetchUrl(s.base + '/redirect-private', { policy: {} }), /nội bộ|riêng tư/);
     await assert.rejects(fetchUrl(s.base + '/img/hanoi/ho-guom.png', { policy: TEST, maxBytes: 1000 }), /giới hạn/);
     const r = await fetchUrl(s.base + '/img/icon.png', { policy: TEST });
