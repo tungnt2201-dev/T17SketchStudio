@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable",
-    "test": "node --check filters-v2.js && node --check electron/main.cjs"
+    "test": "node --check filters-v2.js && node --check electron/main.cjs && node --test tests/*.test.cjs"
   },
   "devDependencies": {
     "electron": "^33.4.11",
