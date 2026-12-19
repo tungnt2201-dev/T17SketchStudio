@@ -18,7 +18,8 @@ T17 Sketch Studio có **một hệ thống phím tắt chung cho cả ứng dụ
 | Ô phong cách (bảng bên, Thư viện) | Dùng phong cách, xuất với phong cách này, khôi phục preset, phong cách trước / sau |
 | Thanh trượt thông số | Đặt lại thông số này về preset, khôi phục preset, hoàn tác |
 | Ảnh nhỏ ở dải phim | Xem, mở trong Studio/Sketch Focus, xuất ảnh này, đóng, đóng các ảnh khác, đóng tất cả |
-| Ảnh trong Sketch Focus | Chọn công cụ, xóa / bỏ chọn / đảo / xóa toàn bộ mask, hoàn tác, viền, xem ảnh gốc, splatter, xuất. Nhấp phải lên một hình sẽ chọn hình đó |
+| Danh sách vùng (layer) Sketch Focus | Vùng mới, nhân bản, đưa lên/xuống, chọn vùng trên/dưới, xóa vùng |
+| Ảnh trong Sketch Focus | Chọn công cụ, vùng (layer), xóa / bỏ chọn / đảo / xóa toàn bộ mask, hoàn tác, viền, xem ảnh gốc, splatter, xuất. Nhấp phải lên một hình sẽ chọn hình đó |
 | Bảng Semantic Vision | Phân tích, Magic Select, xóa vùng đã chọn, AI Module Manager |
 | Thư viện Harvester / khung xem lớn | Như trước (xem, tải, mở trong Studio, sao chép địa chỉ, chọn…) — nay dùng chung kiểu menu |
 | Ô nhập chữ | Hoàn tác, Cắt, Sao chép, Dán, Xóa, Chọn tất cả (tiếng Việt) |
@@ -115,6 +116,11 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 | Ẩn / hiện viền vùng chọn | `O` · `Ctrl+H` |
 | Bật / tắt xem ảnh gốc | `Shift+O` |
 | Đổi vị trí splatter | `R` |
+| Vùng (layer) mới | `Ctrl+Shift+N` |
+| Nhân bản vùng đang chọn | `Ctrl+J` |
+| Xóa vùng (layer) đang chọn | — (menu chuột phải) |
+| Đưa vùng lên trên / xuống dưới | `Ctrl+]` / `Ctrl+[` |
+| Chọn vùng phía trên / phía dưới | `Alt+]` / `Alt+[` |
 
 ### Image Harvester · mọi lúc
 

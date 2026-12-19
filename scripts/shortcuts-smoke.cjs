@@ -103,6 +103,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await page.keyboard.press('Escape'); await page.keyboard.press('Delete'); ok((await page.evaluate(() => T17App.focus.getState().mask.shapes.length)) === 0, 'Delete removes the shape');
   await page.keyboard.press('Control+z'); ok((await page.evaluate(() => T17App.focus.getState().mask.shapes.length)) === 1, 'Ctrl+Z brings it back (Focus undo, not Studio undo)');
   await page.keyboard.press('c'); s = await st(); ok(s.mode === 'result', 'Studio-only key C does nothing in Focus');
+  const ly = () => page.evaluate(() => { const g = T17App.focus.getState(); return [g.layers.length, g.activeLayer]; });
+  await page.keyboard.press('Control+Shift+N'); let L = await ly(); ok(L[0] === 2 && L[1] === 1, 'Ctrl+Shift+N = new region layer');
+  await page.keyboard.press('Control+['); L = await ly(); ok(L[1] === 0, 'Ctrl+[ moves the layer down');
+  await page.keyboard.press('Alt+]'); L = await ly(); ok(L[1] === 1, 'Alt+] selects the layer above');
+  await (await page.$('#focusLayers [data-layer="0"]')).click({ button: 'right' }); m = await menu(); L = await ly();
+  ok(L[1] === 0 && m.some(t => /Nhân bản vùng/.test(t)), 'right click on a layer selects it and offers layer actions'); await shot('ctx-focus-layer'); await page.keyboard.press('Escape');
 
   // Harvester + keys that used to hit Electron's hidden menu
   await page.keyboard.press('F3'); await page.waitForTimeout(400); s = await st(); ok(s.app === 'harvest', 'F3 = Harvester');

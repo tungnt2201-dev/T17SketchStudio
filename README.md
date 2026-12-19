@@ -1,4 +1,4 @@
-# T17 Sketch Studio v0.6
+# T17 Sketch Studio v0.7
 
 **Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester · Windows portable · JavaScript + Canvas**
 
@@ -182,6 +182,17 @@ The preview is rendered at 600 / 900 / 1400 px (selectable). Export re-renders a
 | E · Mixed Sketch + Wash | pencil + wash | soft blur + fade |
 | F · Urban Sketch | fine-liner ink + loose watercolour, splatter | almost bare paper |
 
+### Region layers (new in v0.7)
+
+Sketch Focus can now hold several regions (**Lớp vùng**), each with its own filter, stacked like layers:
+
+- **Filter per region**: any of the 7 Sketch Focus styles or any of the 18 Studio styles (with that style's own parameters: strength, detail, edge, wash, colour, paper texture, ink, paper, stroke variant...). Studio filters run in the background worker and are cached, so moving or reshaping a region only re-composites.
+- **Order**: the list shows the top layer first; ↑ / ↓ move the active region, the eye hides it, *Thêm vùng* adds one, the copy button duplicates, the bin deletes. Drawing tools always edit the active region. Undo / redo covers shapes and the layer stack.
+- **Transition to what lies below** (*Chuyển tiếp với lớp dưới*): soft edge (feather), linear gradient (with direction), radial gradient, luminosity blend (show the region mainly in the dark or the light parts of the photo, with a threshold) and watercolour bleed (an irregular, noise-driven edge with darker pigment at the front). Each region also has an opacity.
+- **Background** (*Vùng ngoài (nền)*): the classic blur / fade treatment, or any Studio style.
+- Presets apply to the active region (style) and to the shared paper / outer settings. Semantic Vision protection and *Convert to Selection* work as before (shapes go to the active region; `addShapes(shapes,{newLayer:'Mặt'})` puts them on a new one).
+- Code: `focus-layers.js` (layer model, transitions, compositor), tests in `tests/focus-layers.test.cjs`.
+
 ### Code layout
 
 - `focus-mask.js`: mask model in normalized coordinates (rectangle, ellipse, polygon, lasso), rasterization to an alpha map, feathering, hit-testing and editing helpers.
@@ -268,7 +279,7 @@ Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in th
 - Large exports (7 MP+) take several seconds; output is raster only (no SVG/vector tracing).
 - Loose Ink & Watercolor imitates the look of a loose urban sketch, but its drips, blooms and splatter are
   placed by rules and noise, not by composition; on busy photos it can look noisier than an artist would draw.
-- Sketch Focus renders on the main thread with its own (simpler) style set; at the 1400px preview setting heavy styles can take a few hundred ms per change, and a 3000px export a few seconds.
+- Sketch Focus renders its own styles on the main thread; Studio styles used in a region run in the worker (about 1–2 s per region at preview size, a few seconds each at 3000 px export). The luminosity and bleed transitions are rule-based, not a simulation of real paint flow.
 - Batch export triggers several downloads, which the browser may ask permission for.
 - Image Harvester: no login / cookies / CAPTCHA solving (by design), no system proxy support yet, and the
   JavaScript-rendering option is slower and can miss lazy images that wait for an image load event. See
