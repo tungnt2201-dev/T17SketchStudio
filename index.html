@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self'; worker-src 'self'; img-src 'self' data: blob:">
-<title>T17 Sketch Studio</title><link rel="icon" href="assets/icon.png">
+<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="icon" href="assets/icon.png">
 <style>
 :root{--bg:#0e1117;--panel:#161b24;--panel2:#1c2330;--line:#2a3343;--line2:#364156;--text:#e6ebf3;--muted:#8d9bb2;--dim:#66748c;--accent:#4c8dff;--accent2:#2f6fe0;
   font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:13px;color:var(--text);background:var(--bg)}
@@ -79,6 +79,14 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
 .modal .close{float:right}
 #files{display:none}
 @media(max-width:1100px){#app{grid-template-columns:52px 1fr 270px}.seg .ib span{display:none}#quality,#exportSize{max-width:120px}}
+
+/* app modes: Studio / Sketch Focus */
+.appmode{display:flex;background:#0e131b;border:1px solid var(--line2);border-radius:8px;padding:2px;gap:2px}
+.appmode button{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:#b8c4d6;cursor:pointer;font-size:12.5px}
+.appmode button:hover{color:#fff;background:#1c2533}.appmode button.active{background:var(--accent);color:#fff}
+body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{display:none!important}
+#focusStage{position:absolute;inset:0;overflow:auto;padding:14px 16px;display:flex;background:#0a0d12}
+#focusPanel{padding-top:14px}
 </style></head><body>
 <!-- Icon set: original 24px stroke icons -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -116,13 +124,16 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
     <button data-act="close" data-need="image"><svg class="i"><use href="#i-close"/></svg>Đóng ảnh<kbd>Ctrl+W</kbd></button>
     <button data-act="closeAll" data-need="image"><svg class="i"><use href="#i-trash"/></svg>Đóng tất cả ảnh</button><hr>
     <button data-act="export" data-need="image"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh…<kbd>Ctrl+S</kbd></button>
-    <button data-act="batch" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Xuất tất cả ảnh</button></div></div>
-  <div class="menu"><button>Chỉnh sửa</button><div class="dd">
+    <button class="studio-only" data-act="batch" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Xuất tất cả ảnh</button></div></div>
+  <div class="menu studio-only"><button>Chỉnh sửa</button><div class="dd">
     <button data-act="undo"><svg class="i"><use href="#i-undo"/></svg>Hoàn tác<kbd>Ctrl+Z</kbd></button>
     <button data-act="redo"><svg class="i"><use href="#i-redo"/></svg>Làm lại<kbd>Ctrl+Y</kbd></button><hr>
     <button data-act="reset"><svg class="i"><use href="#i-reset"/></svg>Khôi phục preset của phong cách</button>
     <button data-act="reseed"><svg class="i"><use href="#i-dice"/></svg>Biến thể nét mới<kbd>R</kbd></button></div></div>
   <div class="menu"><button>Xem</button><div class="dd">
+    <button data-act="app:studio"><svg class="i"><use href="#i-brush"/></svg>Chế độ Studio<kbd>F1</kbd></button>
+    <button data-act="app:focus"><svg class="i"><use href="#i-eye"/></svg>Chế độ Sketch Focus (chọn vùng)<kbd>F2</kbd></button><hr>
+    <div class="studio-only">
     <button data-act="mode:result"><svg class="i"><use href="#i-brush"/></svg>Kết quả<kbd>V</kbd></button>
     <button data-act="mode:split"><svg class="i"><use href="#i-split"/></svg>So sánh trước / sau<kbd>C</kbd></button>
     <button data-act="mode:original"><svg class="i"><use href="#i-eye"/></svg>Ảnh gốc<kbd>O</kbd></button>
@@ -132,7 +143,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
     <button data-act="zoomIn"><svg class="i"><use href="#i-zoomin"/></svg>Phóng to<kbd>+</kbd></button>
     <button data-act="zoomOut"><svg class="i"><use href="#i-zoomout"/></svg>Thu nhỏ<kbd>−</kbd></button><hr>
     <button data-act="prev"><svg class="i"><use href="#i-left"/></svg>Ảnh trước<kbd>←</kbd></button>
-    <button data-act="next"><svg class="i"><use href="#i-right"/></svg>Ảnh sau<kbd>→</kbd></button></div></div>
+    <button data-act="next"><svg class="i"><use href="#i-right"/></svg>Ảnh sau<kbd>→</kbd></button></div></div></div>
   <div class="menu"><button>Trợ giúp</button><div class="dd">
     <button data-act="help"><svg class="i"><use href="#i-help"/></svg>Phím tắt<kbd>?</kbd></button>
     <button data-act="about"><svg class="i"><use href="#i-image"/></svg>Giới thiệu</button></div></div>
@@ -141,6 +152,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
  <div id="optbar">
   <button class="ib" data-act="open" data-tip="Mở ảnh (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg></button>
   <div class="sep"></div>
+  <div class="appmode" role="group" aria-label="Chế độ làm việc"><button data-app="studio" data-act="app:studio" data-tip="Studio: áp phong cách cho cả ảnh (F1)"><svg class="i"><use href="#i-brush"/></svg>Studio</button><button data-app="focus" data-act="app:focus" data-tip="Sketch Focus: chọn vùng để vẽ, phần còn lại làm mờ (F2)"><svg class="i"><use href="#i-eye"/></svg>Sketch Focus</button></div>
+  <div class="sep"></div>
+  <span class="studio-only" style="display:contents">
   <button class="ib" id="bUndo" data-act="undo" data-tip="Hoàn tác (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button>
   <button class="ib" id="bRedo" data-act="redo" data-tip="Làm lại (Ctrl+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
   <div class="sep"></div>
@@ -156,9 +170,11 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
   <button class="ib" data-act="zoomIn" data-tip="Phóng to (+)"><svg class="i"><use href="#i-zoomin"/></svg></button>
   <button class="ib" data-act="fit" data-tip="Vừa khung (0)"><svg class="i"><use href="#i-fit"/></svg></button>
   <button class="ib" data-act="actual" data-tip="100% (1)"><svg class="i"><use href="#i-actual"/></svg></button>
+  </span>
+  <button class="ib focus-only" id="bFocusOrig" data-act="focusOriginal" data-need="image" data-tip="Bật/tắt xem ảnh gốc"><svg class="i"><use href="#i-eye"/></svg></button>
   <div class="spacer"></div>
-  <select class="sel" id="quality" title="Độ phân giải xem trước"><option value="800">Xem trước · nhanh</option><option value="1200" selected>Xem trước · cân bằng</option><option value="1600">Xem trước · chi tiết</option></select>
-  <select class="sel" id="exportSize" title="Độ phân giải khi xuất"><option value="0">Xuất · gốc (≤ 4000px)</option><option value="2400">Xuất · 2400px</option><option value="1600">Xuất · 1600px</option></select>
+  <select class="sel studio-only" id="quality" title="Độ phân giải xem trước"><option value="800">Xem trước · nhanh</option><option value="1200" selected>Xem trước · cân bằng</option><option value="1600">Xem trước · chi tiết</option></select>
+  <select class="sel studio-only" id="exportSize" title="Độ phân giải khi xuất"><option value="0">Xuất · gốc (≤ 4000px)</option><option value="2400">Xuất · 2400px</option><option value="1600">Xuất · 1600px</option></select>
   <select class="sel" id="format" title="Định dạng"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
   <button class="btn-primary" data-act="export" data-need="image" id="bExport"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh</button>
  </div>
@@ -166,6 +182,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
   <button class="ib" data-act="open" data-tip="Mở ảnh (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg></button>
   <button class="ib" data-act="close" data-need="image" data-tip="Đóng ảnh (Ctrl+W)"><svg class="i"><use href="#i-close"/></svg></button>
   <div class="sep"></div>
+  <div class="studio-only" style="display:contents">
   <button class="ib" id="tHand" data-act="tool:hand" data-tip="Kéo để di chuyển ảnh (H, hoặc giữ Space)"><svg class="i"><use href="#i-hand"/></svg></button>
   <button class="ib" data-act="zoomIn" data-tip="Phóng to (+, hoặc cuộn chuột)"><svg class="i"><use href="#i-zoomin"/></svg></button>
   <button class="ib" data-act="zoomOut" data-tip="Thu nhỏ (−)"><svg class="i"><use href="#i-zoomout"/></svg></button>
@@ -176,23 +193,26 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
   <div class="sep"></div>
   <button class="ib" data-act="reseed" data-tip="Biến thể nét mới (R)"><svg class="i"><use href="#i-dice"/></svg></button>
   <button class="ib" data-act="reset" data-tip="Khôi phục preset"><svg class="i"><use href="#i-reset"/></svg></button>
+  </div>
   <div class="spacer"></div>
   <button class="ib" data-act="help" data-tip="Phím tắt (?)"><svg class="i"><use href="#i-help"/></svg></button>
  </aside>
  <main id="view" aria-label="Vùng xem ảnh">
   <div class="empty" id="empty"><div class="drop" id="drop"><svg class="i"><use href="#i-image"/></svg><h2>Thả ảnh vào đây để bắt đầu</h2><p>JPG, PNG hoặc WebP · có thể chọn nhiều ảnh<br>Mọi xử lý diễn ra trên máy của bạn, không tải lên mạng</p><button class="btn-primary" data-act="open"><svg class="i"><use href="#i-open"/></svg>Mở ảnh</button></div></div>
+  <div id="focusStage" class="focus-only"></div>
   <div class="busy" id="busy"><div class="spin"></div><span id="busyText">Đang dựng…</span></div>
  </main>
  <section id="film" aria-label="Ảnh đang mở"><button class="addthumb" data-act="open" title="Mở thêm ảnh"><svg class="i"><use href="#i-plus"/></svg></button><span class="filmhint" id="filmhint">Chưa có ảnh nào</span></section>
  <aside id="side">
-  <div class="tabs"><button class="active" data-tab="styles"><svg class="i"><use href="#i-brush"/></svg>Phong cách</button><button data-tab="adjust"><svg class="i"><use href="#i-sliders"/></svg>Điều chỉnh</button></div>
-  <div class="pane" id="paneStyles"></div>
-  <div class="pane" id="paneAdjust" hidden>
+  <div class="tabs studio-only"><button class="active" data-tab="styles"><svg class="i"><use href="#i-brush"/></svg>Phong cách</button><button data-tab="adjust"><svg class="i"><use href="#i-sliders"/></svg>Điều chỉnh</button></div>
+  <div class="pane studio-only" id="paneStyles"></div>
+  <div class="pane studio-only" id="paneAdjust" hidden>
    <div class="best" id="bestFor"></div>
    <div id="controls"></div>
    <div class="row2"><button class="btn" data-act="reset"><svg class="i"><use href="#i-reset"/></svg>Preset</button><button class="btn" data-act="reseed"><svg class="i"><use href="#i-dice"/></svg>Biến thể nét</button></div>
    <p class="note">Nhấp đúp vào một thanh trượt để đưa nó về giá trị preset. Đây là bộ lọc mô phỏng chất liệu bằng thuật toán xử lý ảnh cổ điển, không phải AI, nên kết quả phụ thuộc nhiều vào ảnh gốc.</p>
   </div>
+  <div class="pane focus-only" id="focusPanel"></div>
  </aside>
  <footer id="status"><span class="msg" id="msg">Sẵn sàng</span><span id="stSize"></span><span id="stTime"></span><span id="stZoom"></span></footer>
 </div>
@@ -202,5 +222,6 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
 <script src="filters/texture-engine.js"></script><script src="filters/composite-engine.js"></script><script src="filters/scene.js"></script>
 <script src="filters/medium-graphite.js"></script><script src="filters/medium-ink.js"></script><script src="filters/medium-wash.js"></script><script src="filters/medium-loose.js"></script><script src="filters/medium-creative.js"></script>
 <script src="filters-v2.js"></script>
+<script src="focus-mask.js"></script><script src="focus-render.js"></script><script src="focus-ui.js"></script>
 <script src="app.js"></script>
 </body></html>

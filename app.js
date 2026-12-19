@@ -3,7 +3,7 @@
 (function(){
 const $=id=>document.getElementById(id),F=window.T17Filters;
 const MAX_EXPORT=4000,THUMB=170,GALLERY=420;
-const S={images:[],active:-1,style:'loose',settings:{},mode:'result',tool:null,zoom:'fit',scale:1,panX:0,panY:0,split:.5,
+const S={app:'studio',images:[],active:-1,style:'loose',settings:{},mode:'result',tool:null,zoom:'fit',scale:1,panX:0,panY:0,split:.5,
   result:null,original:null,history:[],future:[],token:0,thumbToken:0};
 
 /* ---------------- render engine: Web Worker when available, main thread otherwise ---------------- */
@@ -186,7 +186,9 @@ function setMode(m){if(S.mode===m&&m!=='result')m='result';S.mode=m;updateModeBu
 function updateModeButtons(){document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===S.mode))}
 let timer=null;function scheduleRender(){clearTimeout(timer);timer=setTimeout(render,110)}
 async function render(){
-  const tok=++S.token,en=entry();if(!en){showEmpty();return}
+  const tok=++S.token,en=entry();
+  if(S.app==='focus'){$('focusStage').hidden=!en;if(!en){Focus.setImage(null);showEmpty();return}$('empty').hidden=true;$('stSize').textContent=en.img.naturalWidth+' × '+en.img.naturalHeight+' px';$('stTime').textContent='';$('stZoom').textContent='';Focus.setImage(en);return}
+  if(!en){showEmpty();return}
   const limit=previewLimit(),keepView=S.zoom!=='fit'&&wrap&&wrap.firstChild&&wrap.dataset.key===en.id+'@'+limit;
   if(S.mode==='gallery')return renderGallery(tok,en);
   busy(true,'Đang dựng '+F.info(S.style).label+'…');
@@ -217,11 +219,23 @@ async function renderGallery(tok,en){
   if(tok===S.token){busy(false);msg(en.name+' · '+F.styles.length+' phong cách · bấm vào một ô để chọn')}
 }
 
+/* ---------------- Sketch Focus mode (select regions to draw, soften the rest) ---------------- */
+const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg});
+function setApp(m){
+  if(m!=='focus')m='studio';if(S.app===m)return;S.app=m;document.body.classList.toggle('focus',m==='focus');
+  document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===m));
+  document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
+  Focus.setActive(m==='focus');
+  if(m==='studio'){$('focusStage').hidden=true;S.zoom='fit';render();renderStyleThumbs()}else{view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());wrap=null;busy(false);render()}
+  msg(m==='focus'?'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi':'Studio · chọn phong cách cho cả ảnh');
+}
+function focusOriginal(){$('bFocusOrig').classList.toggle('active',Focus.toggleOriginal())}
+
 /* ---------------- export ---------------- */
 function download(canvas,name,fmt){return new Promise(res=>canvas.toBlob(b=>{const a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download=name+'.'+(fmt==='jpeg'?'jpg':fmt);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);res()},'image/'+fmt,fmt==='jpeg'?.93:.95))}
 async function exportOne(){
   const en=entry();if(!en){msg('Hãy mở ảnh trước');return}
-  const fmt=$('format').value;$('bExport').disabled=true;
+  const fmt=$('format').value;if(S.app==='focus'){Focus.exportImage(fmt);return}$('bExport').disabled=true;
   try{
     if(S.mode==='original'){await download(sourceCanvas(en.img,0),base(en.name)+'_original',fmt);return}
     const [w,h]=scaled(en.img,exportLimit());busy(true,'Đang xuất '+w+' × '+h+'…');msg('Đang dựng bản xuất độ phân giải cao…');
@@ -230,7 +244,7 @@ async function exportOne(){
   }catch(e){msg('Lỗi khi xuất: '+e.message)}finally{busy(false);$('bExport').disabled=false;updateNeed()}
 }
 async function exportAll(){
-  if(!S.images.length)return;const fmt=$('format').value;
+  if(!S.images.length||S.app==='focus')return;const fmt=$('format').value;
   try{for(let i=0;i<S.images.length;i++){const en=S.images[i];busy(true,'Đang xuất '+(i+1)+'/'+S.images.length+'…');
       const r=await renderAt(en,S.style,cfgFor(S.style),exportLimit());await download(toCanvas(r),base(en.name)+'_'+S.style,fmt);Engine.forget(en.id+'@'+exportLimit())}
     msg('Đã xuất '+S.images.length+' ảnh. Trình duyệt có thể hỏi quyền tải nhiều tệp.')}
@@ -241,20 +255,20 @@ async function exportAll(){
 function modal(html){$('modalBody').innerHTML=html;$('modal').classList.add('on')}
 function help(){modal('<h2>Phím tắt</h2><table>'+[
   ['Mở ảnh','Ctrl+O'],['Đóng ảnh đang xem','Ctrl+W'],['Xuất ảnh','Ctrl+S'],['Hoàn tác / Làm lại','Ctrl+Z / Ctrl+Y'],['Kết quả · Trước/sau · Gốc · Thư viện','V · C · O · G'],
-  ['Vừa khung · 100%','0 · 1'],['Phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Kéo ảnh','H, hoặc giữ Space rồi kéo'],['Ảnh trước / sau','← / →'],['Biến thể nét mới','R'],['Đóng hộp thoại','Esc']
-].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b.split(' ').join('</kbd> <kbd>').replace(/<kbd>(\/|·|hoặc|rồi|cuộn|chuột|giữ|kéo|Space)<\/kbd>/g,'$1')+'</kbd></td></tr>').join('')+'</table>')}
+  ['Vừa khung · 100%','0 · 1'],['Phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Kéo ảnh','H, hoặc giữ Space rồi kéo'],['Ảnh trước / sau','← / →'],['Biến thể nét mới','R'],['Đóng hộp thoại','Esc'],['Chế độ Studio · Sketch Focus','F1 · F2']
+].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b.split(' ').join('</kbd> <kbd>').replace(/<kbd>(\/|·|hoặc|rồi|cuộn|chuột|giữ|kéo|Space)<\/kbd>/g,'$1')+'</kbd></td></tr>').join('')+'</table><h2 style="margin-top:16px">Trong Sketch Focus</h2><table>'+[['Khung chữ nhật · Elip','M · E'],['Đa giác · Vẽ tự do (lasso)','P · L'],['Chọn / sửa vùng đã vẽ','V'],['Khép đa giác','Enter, hoặc nhấp đúp'],['Hủy nét đang vẽ / bỏ chọn','Esc'],['Bỏ toàn bộ vùng chọn','Ctrl+D'],['Đảo vùng chọn','Ctrl+Shift+I'],['Xóa vùng đang chọn','Delete'],['Hoàn tác / làm lại vùng','Ctrl+Z / Ctrl+Y'],['Giữ để xem ảnh gốc','\\'],['Ẩn/hiện viền vùng chọn','O']].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b+'</kbd></td></tr>').join('')+'</table>')}
 function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline, không dùng AI, không tải ảnh lên mạng.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
 
 /* ---------------- actions, menus, keyboard ---------------- */
 const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,undo,redo,reset:resetPreset,reseed,
   fit:()=>{S.zoom='fit';layout()},actual:()=>zoomTo(1),zoomIn:()=>zoomStep(1),zoomOut:()=>zoomStep(-1),
-  prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,closeModal:()=>$('modal').classList.remove('on')};
+  focusOriginal,prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,closeModal:()=>$('modal').classList.remove('on')};
 document.addEventListener('click',e=>{
   const m=e.target.closest('.menu');document.querySelectorAll('.menu.open').forEach(x=>{if(x!==m)x.classList.remove('open')});
   if(m&&e.target.closest('.menu>button')){m.classList.toggle('open');return}
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
   if(m)m.classList.remove('open');
-  const a=b.dataset.act;if(a.startsWith('mode:'))setMode(a.slice(5));else if(a.startsWith('tool:'))setTool(a.slice(5));else if(ACT[a])ACT[a]();
+  const a=b.dataset.act;if(a.startsWith('app:'))setApp(a.slice(4));else if(a.startsWith('mode:')&&S.app==='focus'){if(a==='mode:original')focusOriginal();else{setApp('studio');setMode(a.slice(5))}}else if(a.startsWith('mode:'))setMode(a.slice(5));else if(a.startsWith('tool:'))setTool(a.slice(5));else if(ACT[a])ACT[a]();
 });
 document.querySelectorAll('.menu').forEach(m=>m.addEventListener('mouseenter',()=>{if(document.querySelector('.menu.open')&&!m.classList.contains('open')){document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));m.classList.add('open')}}));
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))ACT.closeModal()});
@@ -266,6 +280,8 @@ document.addEventListener('keydown',e=>{
   if(ctrl&&k.toLowerCase()==='o'){e.preventDefault();ACT.open()}
   else if(ctrl&&k.toLowerCase()==='w'){e.preventDefault();closeImage()}
   else if(ctrl&&k.toLowerCase()==='s'){e.preventDefault();exportOne()}
+  else if(k==='F1'){e.preventDefault();setApp('studio')}else if(k==='F2'){e.preventDefault();setApp('focus')}
+  else if(S.app==='focus'){if(k==='ArrowLeft')ACT.prev();else if(k==='ArrowRight')ACT.next();else if(k==='?')help();else if(k==='Escape')ACT.closeModal();return}
   else if(ctrl&&(k.toLowerCase()==='y'||(e.shiftKey&&k.toLowerCase()==='z'))){e.preventDefault();redo()}
   else if(ctrl&&k.toLowerCase()==='z'){e.preventDefault();undo()}
   else if(ctrl)return;
@@ -280,7 +296,8 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.classList.toggle('hand',S.tool==='hand')}});
 
 /* ---------------- start ---------------- */
+$('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===S.app));
 buildStyles();buildControls();lastSnap=snapshot();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
-window.T17App={state:S,addFiles,render,closeImage,setMode}; // for automated UI tests
+window.T17App={state:S,addFiles,render,closeImage,setMode,setApp,focus:Focus}; // for automated UI tests
 })();

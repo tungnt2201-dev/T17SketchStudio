@@ -1,0 +1,53 @@
+/* T17 Sketch Focus — editor UI. Same dark palette as the main app. */
+.fx-panel{--fx-bg:#1a2230;--fx-line:#30394b;--fx-ctl:#252f42;--fx-ctl2:#2d3a52;--fx-text:#e8edf7;--fx-dim:#93a4bd;--fx-acc:#3975f6;--fx-acc2:#8bb7ff;font-size:13px}
+.fx-sec{padding:12px 0;border-top:1px solid #30394b}.fx-sec:first-child{border-top:0;padding-top:0}
+.fx-sec h3{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8ea4c4;margin:0 0 9px}
+.fx-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 10px;border:1px solid #3c4860;background:#252f42;color:#e8edf7;border-radius:8px;font-size:12.5px;line-height:1.1;cursor:pointer;white-space:nowrap}
+.fx-btn:hover{background:#2f3c55;border-color:#56647e}.fx-btn:disabled{opacity:.4;cursor:not-allowed}
+.fx-btn.on{background:#264477;border-color:#8bb7ff;color:#fff}
+.fx-btn.primary{background:#3975f6;border-color:#3975f6;color:#fff}.fx-btn.primary:hover{background:#4c84ff}
+.fx-btn.danger{color:#ffb4b4;border-color:#6b3a43}.fx-btn.danger:hover{background:#4a2730}
+.fx-btn.ghost{background:transparent}
+.fx-btn.wide{width:100%;margin-top:8px}
+.fx-ico{width:17px;height:17px;flex:none}
+.fx-grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fx-grid2 .fx-btn{justify-content:flex-start}
+.fx-maskinfo{margin:8px 0 2px;font-size:12px;color:#93a4bd}
+.fx-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.fx-preset{position:relative;display:grid;grid-template-columns:26px 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;text-align:left;padding:7px 8px;border:1px solid #3c4860;background:#212b3c;border-radius:9px;color:#e8edf7;cursor:pointer;min-height:46px}
+.fx-preset:hover{border-color:#56647e}.fx-preset.on{border-color:#8bb7ff;background:#233656;box-shadow:0 0 0 1px #8bb7ff inset}
+.fx-preset i{grid-row:span 2;width:26px;height:26px;border-radius:6px;border:1px solid #0006}
+.fx-preset b{font-size:12px}.fx-preset span{font-size:11px;color:#a9bad3;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fx-field{margin:10px 0 0}.fx-field.off{opacity:.4}
+.fx-row{display:flex;justify-content:space-between;align-items:baseline}
+.fx-field label{display:block;margin:0 0 4px;color:#c5d2e5;font-size:12.5px}
+.fx-row output{font-size:11.5px;color:#9db4db;font-variant-numeric:tabular-nums}
+.fx-field input[type=range]{width:100%;margin:2px 0 0;accent-color:#7da8ff}
+.fx-field select{width:100%;background:#252f42;border:1px solid #536078;padding:7px;border-radius:7px;color:#fff}
+.fx-switch{display:flex;align-items:center;gap:9px;margin:10px 0 0;cursor:pointer;color:#c5d2e5;font-size:12.5px}
+.fx-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.fx-switch i{position:relative;width:32px;height:18px;border-radius:9px;background:#3a465d;flex:none;transition:background .15s}
+.fx-switch i:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#dfe7f5;transition:transform .15s}
+.fx-switch input:checked+i{background:#3975f6}.fx-switch input:checked+i:after{transform:translateX(14px)}
+.fx-switch input:focus-visible+i{outline:2px solid #8bb7ff;outline-offset:2px}
+.fx-colors{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.fx-colors label{display:flex;align-items:center;gap:8px;color:#c5d2e5;font-size:12.5px;margin:0}
+.fx-colors input[type=color]{flex:1;height:30px;border:1px solid #536078;border-radius:7px;background:#252f42;padding:2px;cursor:pointer}
+.fx-seg{display:flex;border:1px solid #3c4860;border-radius:8px;overflow:hidden}
+.fx-seg button{flex:1;border:0;border-radius:0;background:#252f42;color:#c5d2e5;padding:7px 4px;font-size:12px;cursor:pointer}
+.fx-seg button+button{border-left:1px solid #3c4860}.fx-seg button.on{background:#264477;color:#fff}
+.fx-hint{font-size:11.5px;color:#93a4bd;line-height:1.55;margin:10px 0 0}
+
+/* stage: toolbar row + canvas */
+.fx-stage{display:flex;flex-direction:column;align-self:stretch;width:100%;min-height:100%;gap:12px}
+.fx-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.fx-tools{display:flex;align-items:center;gap:2px;padding:4px;background:#1a2230;border:1px solid #30394b;border-radius:10px;box-shadow:0 4px 14px #0005}
+.fx-tool{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:#c9d5e8;cursor:pointer}
+.fx-tool:hover{background:#2a354a;color:#fff}.fx-tool.on{background:#264477;border-color:#5d8fe8;color:#fff}.fx-tool:disabled{opacity:.35;cursor:not-allowed}
+.fx-tool .fx-ico{width:19px;height:19px}
+.fx-sep{width:1px;height:22px;background:#3a465d;margin:0 4px}
+.fx-context{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px;padding:4px 6px 4px 12px;background:#161d29;border:1px solid #2a3344;border-radius:10px}
+.fx-hint-text{flex:1;min-width:160px;font-size:12.5px;color:#a9bad3}
+.fx-canvasbox{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+.fx-wrap{position:relative;display:inline-block;line-height:0;max-width:100%}
+.fx-view{display:block;max-width:100%;max-height:70vh;box-shadow:0 10px 35px #0008;background:#fff}
+.fx-overlay{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}

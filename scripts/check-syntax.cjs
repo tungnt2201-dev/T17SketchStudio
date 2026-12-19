@@ -2,7 +2,7 @@
 'use strict';
 const {execFileSync}=require('node:child_process');const fs=require('node:fs');const path=require('node:path');
 const root=path.join(__dirname,'..');
-const files=['app.js','filters-v2.js','filters-worker.js','electron/main.cjs',...fs.readdirSync(path.join(root,'filters')).filter(f=>f.endsWith('.js')).map(f=>'filters/'+f)];
+const files=['app.js','filters-v2.js','filters-worker.js','focus-mask.js','focus-render.js','focus-ui.js','electron/main.cjs',...fs.readdirSync(path.join(root,'filters')).filter(f=>f.endsWith('.js')).map(f=>'filters/'+f)];
 for(const f of files)execFileSync(process.execPath,['--check',path.join(root,f)],{stdio:'inherit'});
 // every script referenced by index.html and the worker must exist and be packaged
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8'),worker=fs.readFileSync(path.join(root,'filters-worker.js'),'utf8');

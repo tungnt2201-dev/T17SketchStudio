@@ -1,6 +1,6 @@
 # T17 Sketch Studio v0.3
 
-**Offline photo stylisation tool · 18 styles in 4 medium groups · Windows portable · JavaScript + Canvas**
+**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus · Windows portable · JavaScript + Canvas**
 
 T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
@@ -93,6 +93,75 @@ Measured on a 4-core cloud VM (Chromium, so a desktop PC is usually faster): the
 photo takes 1–3.5 s depending on the style; slider changes reuse the cached analysis (e.g. 0.2 s for
 Pencil strength). A 7-megapixel export takes 5–13 s, in the background without freezing the window.
 
+## Sketch Focus (new in v0.3)
+
+Draw a focus area on the photo: only that area is drawn as a sketch / ink / watercolour, while the rest is blurred, faded and desaturated so the eye goes to the subject. Edges are feathered so there is no hard cut.
+
+This is **classical offline image stylization** (blurs, edge detection, tonal mapping, seeded noise). It is **not generative AI**: nothing is downloaded, no model is used, no photo leaves the device.
+
+### How to use
+
+1. Open a photo, then click **Sketch Focus** in the options bar (or press F2; F1 returns to Studio).
+2. Pick a tool on the editor toolbar above the preview (keyboard shortcut in brackets) and draw:
+   - **Chọn / sửa** [V]: select a shape to move or resize it.
+   - **Chữ nhật** (rectangle) [M]: drag, hold Shift for a square.
+   - **Tròn / Elip** (circle / ellipse) [E]: drag, hold Shift for a perfect circle.
+   - **Đa giác** (polygon) [P]: click each corner. While drawing, the action bar shows **Khép hình** (close, Enter, or click the first point / double-click), **Bỏ điểm cuối** (remove last point, Backspace) and **Hủy hình** (cancel, Esc).
+   - **Lasso tự do** (freehand) [L]: hold the mouse button and draw.
+   You can draw several shapes; they are combined. With a shape selected, the action bar shows **Bỏ chọn** (deselect, Esc / Ctrl+D) and **Xóa hình** (delete, Delete); **Xóa hết** clears the mask.
+   The toolbar also has undo / redo (Ctrl+Z / Ctrl+Shift+Z), overlay on/off (O), invert (Ctrl+Shift+I) and hold-to-compare with the original (hold \\).
+3. **Edit Mask**: drag the yellow handles to resize (polygon: move a vertex), drag inside a shape to move it, Delete removes the selected shape. **New Mask** starts over, **Clear Mask** removes everything, **Invert Mask** swaps inside and outside.
+4. Choose a preset and click **Apply Preset**, or adjust the sliders:
+   - Focus area: overlay on/off, feather.
+   - Inside: style, strength, detail, contrast, wash amount, colour preservation, paper texture, splatter (with a button to re-roll drop positions), ink colour, paper colour.
+   - Outside: keep original, blur, fade, desaturate, brightness.
+5. Pick PNG / JPG / WebP and click **Xuất ảnh**. The file is named `originalname_sketch-focus_style_timestamp.ext`.
+
+The preview is rendered at 600 / 900 / 1400 px (selectable). Export re-renders at the original resolution, capped at 3000 px on the longest side to keep memory use reasonable. With an empty mask the whole photo gets the outer treatment.
+
+### Styles (inside the mask)
+
+| Style | What it does |
+|---|---|
+| Pencil Focus | graphite tone + dodge-style shading + directional grain |
+| Pen & Ink Focus | crisp contour lines + tone-gated, anti-aliased hatching |
+| Watercolor Focus | colour-smoothed flat washes, bare-paper highlights, pigment edges, blooms, soft broken lines |
+| Ink Wash / Thủy mặc | monochrome ink dilutions, blooms, granulation, dry-brush line emphasis |
+| Mixed Sketch + Wash | pencil lines over a watercolour wash |
+| Clean Line Art (Architectural) | clean contours with light shadow strokes |
+| Urban Sketch · Ink + Watercolor | thin, wobbly, broken fine-liner lines (edge thinning + hand-tremor offset), loose saturated washes that drift across the lines, grey ink in deep shadows, coloured splatter |
+
+### Presets
+
+| Preset | Inside | Outside |
+|---|---|---|
+| A · Sketch Focus Classic | pencil | blur + desaturate + brighten |
+| B · Watercolor Focus | watercolour wash + soft lines, light splatter | light fade |
+| C · Ink Wash / Thủy mặc | monochrome ink wash + line emphasis | very pale grayscale fade |
+| D · Architectural Focus | clean line art, sepia ink | almost white washed background |
+| E · Mixed Sketch + Wash | pencil + wash | soft blur + fade |
+| F · Urban Sketch | fine-liner ink + loose watercolour, splatter | almost bare paper |
+
+### Code layout
+
+- `focus-mask.js`: mask model in normalized coordinates (rectangle, ellipse, polygon, lasso), rasterization to an alpha map, feathering, hit-testing and editing helpers.
+- `focus-render.js`: inner styles, outer effects, compositing, paper texture, splatter, presets, file naming and a cached renderer (moving the mask only re-feathers and re-blends; outer sliders do not re-run the inner style).
+- `focus-ui.js` + `focus-ui.css`: self-contained editor UI (SVG icon toolbar, contextual action bar, side panel, undo/redo, keyboard shortcuts), live preview, full-resolution export. The host page only provides a panel container, the stage and a status callback.
+- `tests/focus.test.cjs`: logic tests (shapes, feather, blend, presets, empty / tiny / edge masks, cache and crop consistency, splatter, texture, engine swap).
+
+Pipeline: load image → mask from user shapes → rasterize to alpha → feather → inner style → outer effect → blend by alpha → splatter + paper texture → preview / export.
+
+### Preparing for OpenCV.js (optional, not required)
+
+All heavy low-level operations go through `T17FocusRender.engine` (`boxBlur`, `gaussian`, `sobel`). A future offline adapter can replace them without changing the styles:
+
+```js
+// e.g. after loading a local vendor/opencv.js (no CDN), wrap cv.GaussianBlur / cv.Sobel:
+T17FocusRender.registerEngine({name: 'opencv-js', gaussian: myGaussian, sobel: mySobel});
+```
+
+The current version ships no OpenCV and needs no backend. If OpenCV.js is added later, bundle it locally, add it to `build.files`, and keep its Apache-2.0 license notice.
+
 ## Building
 
 Requires Node.js 22:
@@ -144,10 +213,20 @@ Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in th
 - Large exports (7 MP+) take several seconds; output is raster only (no SVG/vector tracing).
 - Loose Ink & Watercolor imitates the look of a loose urban sketch, but its drips, blooms and splatter are
   placed by rules and noise, not by composition; on busy photos it can look noisier than an artist would draw.
+- Sketch Focus renders on the main thread with its own (simpler) style set; at the 1400px preview setting heavy styles can take a few hundred ms per change, and a 3000px export a few seconds.
 - Batch export triggers several downloads, which the browser may ask permission for.
 - The implementation is original; techniques follow published ideas (guided filter: He et al. 2010;
   DoG/XDoG line drawing: Winnemöller et al.; watercolor pigment density: Bousseau et al. 2006;
   line integral convolution: Cabral & Leedom 1993). No third-party code is included.
+
+## Source research and techniques
+
+- [pv2004/Image-to-Pencil-Sketch](https://github.com/pv2004/Image-to-Pencil-Sketch): inverted blur / dodge pencil concepts.
+- [bucks-hub/image-cartoonifier-opencv](https://github.com/bucks-hub/image-cartoonifier-opencv): color smoothing and edge-mask concepts.
+- [mattbloom1/posterizer](https://github.com/mattbloom1/posterizer): halftone, posterization and layered print approaches.
+- [AnkitK724/CodeSketch](https://github.com/AnkitK724/CodeSketch): multi-style interface inspiration.
+
+Their software code is not included. Before any future source-code integration, review and preserve each dependency's applicable license.
 
 ## License
 
