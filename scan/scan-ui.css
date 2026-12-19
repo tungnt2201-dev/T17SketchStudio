@@ -1,0 +1,48 @@
+/* T17 Smart Scan — UI. Same dark palette as the app; every class is prefixed ss- (the app has global .wrap/.sel/.st). */
+body.scan .studio-only,body.scan .focus-only{display:none!important}
+body:not(.scan) .scan-only{display:none!important}
+body.scan #format{display:none}
+#scanStage{position:absolute;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;background:#0a0d12;background-image:radial-gradient(#ffffff08 1px,transparent 1px);background-size:18px 18px}
+.ss-box{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 12px 40px #000c;line-height:0}
+.ss-box canvas{display:block}.ss-box .ss-before{position:absolute;left:0;top:0}.ss-box .ss-ov{position:absolute;left:0;top:0;pointer-events:none}
+#scanStage.ss-move{cursor:grab}#scanStage.ss-drag{cursor:grabbing}#scanStage.ss-draw{cursor:crosshair}#scanStage.ss-brush{cursor:none}
+.ss-tools{position:absolute;left:10px;top:10px;z-index:5;display:flex;flex-direction:column;gap:3px;padding:5px;background:#121822ee;border:1px solid #2a3343;border-radius:10px}
+.ss-tools button{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:7px;background:none;color:#cdd6e4;cursor:pointer;padding:0}
+.ss-tools button:hover{background:#1c2330;border-color:#364156}.ss-tools button.on{background:#22324d;border-color:#3d5f97;color:#fff}.ss-tools hr{border:0;border-top:1px solid #2a3343;margin:3px 2px}
+.ss-ico{width:18px;height:18px;flex:none}
+.ss-views{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;display:flex;gap:2px;padding:3px;background:#121822ee;border:1px solid #2a3343;border-radius:9px}
+.ss-views button{height:28px;padding:0 11px;border:0;border-radius:6px;background:none;color:#b8c4d6;cursor:pointer;font-size:12.5px;white-space:nowrap}.ss-views button.on{background:#4c8dff;color:#fff}
+.ss-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;max-width:80%;padding:6px 12px;border-radius:8px;background:#000c;color:#e6ebf3;font-size:12px;pointer-events:none;text-align:center}
+.ss-hint:empty{display:none}
+.ss-split{position:absolute;top:0;bottom:0;width:0;border-left:2px solid #fff;cursor:ew-resize;z-index:4}.ss-split::before{content:"";position:absolute;left:-15px;top:50%;width:28px;height:28px;margin-top:-14px;border-radius:50%;background:#fff;box-shadow:0 2px 10px #0008}
+.ss-tag{position:absolute;top:52px;padding:3px 9px;border-radius:6px;background:#000a;color:#fff;font-size:12px;z-index:4;pointer-events:none}
+.ss-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8d9bb2;text-align:center;line-height:1.7;padding:20px}
+.ss-panel{font-size:13px;color:#e6ebf3}
+.ss-sec{border-top:1px solid #2a3343;padding:10px 0}.ss-sec:first-child{border-top:0;padding-top:0}
+.ss-sec>h3{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8ea4c4;cursor:pointer;user-select:none}
+.ss-sec>h3::after{content:"▾";font-size:12px;color:#66748c}.ss-sec.closed>h3::after{content:"▸"}.ss-sec.closed>:not(h3){display:none!important}
+.ss-modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ss-mode{display:block;text-align:left;padding:7px 8px;border:1px solid #364156;border-radius:8px;background:#1c2330;color:#e6ebf3;cursor:pointer;min-height:54px}
+.ss-mode b{display:block;font-size:12.5px}.ss-mode span{display:block;font-size:11px;color:#9fb0c8;line-height:1.3;margin-top:2px}
+.ss-mode:hover{border-color:#4f5f7c}.ss-mode.on{border-color:#4c8dff;background:#1d2d49;box-shadow:0 0 0 1px #4c8dff inset}
+.ss-desc{margin:8px 0 0;font-size:12px;color:#9fb0c8;line-height:1.45}
+.ss-f{margin:9px 0 0}.ss-f .ss-r{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px;color:#c9d3e2;font-size:12.5px}
+.ss-f output{font-size:11.5px;color:#8d9bb2;font-variant-numeric:tabular-nums}
+.ss-f input[type=range]{width:100%;accent-color:#4c8dff;height:18px;margin:0}
+.ss-f select,.ss-in{width:100%;height:30px;background:#0f141c;border:1px solid #2a3343;border-radius:7px;padding:0 8px;color:#dbe2ee}
+.ss-chk{display:flex;align-items:center;gap:8px;margin:8px 0 0;color:#c9d3e2;font-size:12.5px;cursor:pointer}.ss-chk input{accent-color:#4c8dff;width:15px;height:15px;margin:0}
+.ss-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:4px 10px;border:1px solid #364156;border-radius:7px;background:#1c2330;color:#dbe3ef;cursor:pointer;font-size:12.5px}
+.ss-b:hover{background:#243045}.ss-b:disabled{opacity:.4;cursor:default}.ss-b.on{background:#22324d;border-color:#3d5f97;color:#fff}
+.ss-b.pri{background:#4c8dff;border-color:#4c8dff;color:#fff;font-weight:600}.ss-b.pri:hover{background:#2f6fe0}
+.ss-b.dng{color:#ffb4b4;border-color:#6b3a43}
+.ss-g2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.ss-g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
+.ss-wide{width:100%;margin-top:8px}
+.ss-info{margin-top:8px;padding:8px 9px;border-radius:8px;background:#121a27;border:1px solid #2a3343;color:#b8c6db;font-size:12px;line-height:1.5}
+.ss-info b{color:#fff;font-weight:600}.ss-info.warn{border-color:#6b5a2a;color:#f2d79a}
+.ss-ocr{margin-top:8px;max-height:260px;overflow:auto;border:1px solid #2a3343;border-radius:8px;background:#0f141c}
+.ss-ocr textarea{display:block;width:100%;min-height:26px;resize:vertical;field-sizing:content;border:0;border-bottom:1px solid #1f2838;background:transparent;color:#e6ebf3;padding:5px 8px;font:inherit;font-size:12.5px;line-height:1.35}
+.ss-ocr textarea:focus{outline:1px solid #4c8dff;background:#141c2a}.ss-ocr textarea.low{color:#f2d79a}.ss-ocr textarea.edited{color:#9fe3b4}
+.ss-prog{height:4px;border-radius:2px;background:#1c2330;overflow:hidden;margin-top:8px}.ss-prog i{display:block;height:100%;width:0;background:#4c8dff;transition:width .2s}
+.ss-loupe{position:absolute;width:132px;height:132px;border-radius:50%;border:2px solid #fff;box-shadow:0 6px 20px #000c;pointer-events:none;z-index:6;overflow:hidden;background:#000}
+.ss-loupe canvas{width:100%;height:100%}
+.ss-small{font-size:11.5px;color:#8d9bb2;line-height:1.5;margin:8px 0 0}

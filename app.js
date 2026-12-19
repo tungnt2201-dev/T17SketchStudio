@@ -126,7 +126,7 @@ function buildFilm(){
 function activate(i){if(i<0||i>=S.images.length||i===S.active)return;S.active=i;S.zoom='fit';buildFilm();render();renderStyleThumbs()}
 function closeImage(i){
   if(i==null)i=S.active;const im=S.images[i];if(!im)return;
-  for(const k of [previewLimit(),THUMB,GALLERY,exportLimit()])Engine.forget(im.id+'@'+k);URL.revokeObjectURL(im.url);
+  for(const k of [previewLimit(),THUMB,GALLERY,exportLimit()])Engine.forget(im.id+'@'+k);ScanUI.forget(im);URL.revokeObjectURL(im.url);
   S.images.splice(i,1);if(S.active>=S.images.length)S.active=S.images.length-1;else if(i<S.active)S.active--;
   buildFilm();updateNeed();msg('Đã đóng '+im.name);
   if(!S.images.length){S.result=S.original=null;showEmpty();renderStyleThumbs();return}
@@ -187,6 +187,7 @@ function updateModeButtons(){document.querySelectorAll('[data-mode]').forEach(b=
 let timer=null;function scheduleRender(){clearTimeout(timer);timer=setTimeout(render,110)}
 async function render(){
   const tok=++S.token,en=entry();
+  if(S.app==='scan'){$('scanStage').hidden=!en;$('empty').hidden=!!en;if(!en){$('stSize').textContent='';$('stTime').textContent=''}$('stTime').textContent='';ScanUI.setImage(en||null);return}
   if(S.app==='focus'){$('focusStage').hidden=!en;if(!en){Focus.setImage(null);showEmpty();return}$('empty').hidden=true;$('stSize').textContent=en.img.naturalWidth+' × '+en.img.naturalHeight+' px';$('stTime').textContent='';$('stZoom').textContent='';Focus.setImage(en);return}
   if(!en){showEmpty();return}
   const limit=previewLimit(),keepView=S.zoom!=='fit'&&wrap&&wrap.firstChild&&wrap.dataset.key===en.id+'@'+limit;
@@ -231,13 +232,17 @@ async function semantic(en,r,limit){
 
 /* ---------------- Sketch Focus mode (select regions to draw, soften the rest) ---------------- */
 const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg});
+/* ---------------- Smart Scan mode (document / handwriting / sketch photo -> clean scan) ---------------- */
+const ScanUI=window.T17ScanUI.init({stage:$('scanStage'),panel:$('scanPanel'),setStatus:msg,busy,images:()=>S.images,
+  setInfo:t=>{$('stSize').textContent=t},setZoom:s=>{const p=Math.round(s*100)+'%';$('stZoom').textContent='Thu phóng '+p}});
+const APPS={studio:'Studio · chọn phong cách cho cả ảnh',focus:'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi',scan:'Smart Scan · tự tìm mép giấy, nắn phẳng, khử bóng, làm rõ chữ · chọn chế độ ở bảng bên phải'};
 function setApp(m){
-  if(m!=='focus')m='studio';if(S.app===m)return;S.app=m;document.body.classList.toggle('focus',m==='focus');
+  if(!APPS[m])m='studio';if(S.app===m)return;S.app=m;document.body.classList.toggle('focus',m==='focus');document.body.classList.toggle('scan',m==='scan');
   document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===m));
   document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
-  Focus.setActive(m==='focus');
+  Focus.setActive(m==='focus');ScanUI.setActive(m==='scan');if(m!=='scan')$('scanStage').hidden=true;
   if(m==='studio'){$('focusStage').hidden=true;S.zoom='fit';render();renderStyleThumbs()}else{view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());wrap=null;busy(false);render()}
-  msg(m==='focus'?'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi':'Studio · chọn phong cách cho cả ảnh');
+  msg(APPS[m]);
 }
 function focusOriginal(){$('bFocusOrig').classList.toggle('active',Focus.toggleOriginal())}
 
@@ -245,7 +250,7 @@ function focusOriginal(){$('bFocusOrig').classList.toggle('active',Focus.toggleO
 function download(canvas,name,fmt){return new Promise(res=>canvas.toBlob(b=>{const a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download=name+'.'+(fmt==='jpeg'?'jpg':fmt);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);res()},'image/'+fmt,fmt==='jpeg'?.93:.95))}
 async function exportOne(){
   const en=entry();if(!en){msg('Hãy mở ảnh trước');return}
-  const fmt=$('format').value;if(S.app==='focus'){Focus.exportImage(fmt);return}$('bExport').disabled=true;
+  const fmt=$('format').value;if(S.app==='scan'){ScanUI.exportCurrent();return}if(S.app==='focus'){Focus.exportImage(fmt);return}$('bExport').disabled=true;
   try{
     if(S.mode==='original'){await download(sourceCanvas(en.img,0),base(en.name)+'_original',fmt);return}
     const [w,h]=scaled(en.img,exportLimit());busy(true,'Đang xuất '+w+' × '+h+'…');msg('Đang dựng bản xuất độ phân giải cao…');
@@ -275,11 +280,11 @@ function modal(html){$('modalBody').innerHTML=html;$('modal').classList.add('on'
 function help(){modal('<h2>Phím tắt</h2><table>'+[
   ['Mở ảnh','Ctrl+O'],['Khôi phục giao diện nếu mất thanh công cụ','Ctrl+Shift+L'],['Đóng ảnh đang xem','Ctrl+W'],['Xuất ảnh','Ctrl+S'],['Hoàn tác / Làm lại','Ctrl+Z / Ctrl+Y'],['Kết quả · Trước/sau · Gốc · Thư viện','V · C · O · G'],
   ['Vừa khung · 100%','0 · 1'],['Phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Kéo ảnh','H, hoặc giữ Space rồi kéo'],['Ảnh trước / sau','← / →'],['Biến thể nét mới','R'],['Đóng hộp thoại','Esc'],['Chế độ Studio · Sketch Focus','F1 · F2']
-].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b.split(' ').join('</kbd> <kbd>').replace(/<kbd>(\/|·|hoặc|rồi|cuộn|chuột|giữ|kéo|Space)<\/kbd>/g,'$1')+'</kbd></td></tr>').join('')+'</table><h2 style="margin-top:16px">Trong Sketch Focus</h2><table>'+[['Khung chữ nhật · Elip','M · E'],['Đa giác · Vẽ tự do (lasso)','P · L'],['Chọn / sửa vùng đã vẽ','V'],['Khép đa giác','Enter, hoặc nhấp đúp'],['Hủy nét đang vẽ / bỏ chọn','Esc'],['Bỏ toàn bộ vùng chọn','Ctrl+D'],['Đảo vùng chọn','Ctrl+Shift+I'],['Xóa vùng đang chọn','Delete'],['Hoàn tác / làm lại vùng','Ctrl+Z / Ctrl+Y'],['Giữ để xem ảnh gốc','\\'],['Ẩn/hiện viền vùng chọn','O']].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b+'</kbd></td></tr>').join('')+'</table>')}
-function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline và không tải ảnh lên mạng. Bộ lọc là thuật toán cổ điển; Semantic Vision (tùy chọn, gỡ được) dùng model nhận diện khuôn mặt / chữ chạy cục bộ để bảo vệ các vùng đó khi dựng.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
+].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b.split(' ').join('</kbd> <kbd>').replace(/<kbd>(\/|·|hoặc|rồi|cuộn|chuột|giữ|kéo|Space)<\/kbd>/g,'$1')+'</kbd></td></tr>').join('')+'</table><h2 style="margin-top:16px">Trong Sketch Focus</h2><table>'+[['Khung chữ nhật · Elip','M · E'],['Đa giác · Vẽ tự do (lasso)','P · L'],['Chọn / sửa vùng đã vẽ','V'],['Khép đa giác','Enter, hoặc nhấp đúp'],['Hủy nét đang vẽ / bỏ chọn','Esc'],['Bỏ toàn bộ vùng chọn','Ctrl+D'],['Đảo vùng chọn','Ctrl+Shift+I'],['Xóa vùng đang chọn','Delete'],['Hoàn tác / làm lại vùng','Ctrl+Z / Ctrl+Y'],['Giữ để xem ảnh gốc','\\'],['Ẩn/hiện viền vùng chọn','O']].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b+'</kbd></td></tr>').join('')+'</table><h2 style="margin-top:16px">Trong Smart Scan (F4)</h2><table>'+[['Di chuyển / xem','V'],['Sửa 4 góc giấy (nắn phối cảnh)','K'],['Cắt khung · áp dụng','X · Enter'],['Cọ khôi phục nét · Tẩy','B · E'],['Lasso (bảo vệ / tẩy / khôi phục)','L'],['Vùng bảo vệ chữ nhật','P'],['Đổi cỡ cọ','[ · ]'],['Xoay phải / trái 90°','R · Shift+R'],['Trước / sau · Ảnh gốc','C · O'],['Hiện/ẩn khung chữ OCR','T'],['Bỏ thao tác chỉnh tay cuối','Delete'],['Hoàn tác / làm lại','Ctrl+Z / Ctrl+Y'],['Vừa khung · 100%','0 · 1']].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b+'</kbd></td></tr>').join('')+'</table>')}
+function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline và không tải ảnh lên mạng. Bộ lọc là thuật toán cổ điển; Semantic Vision (tùy chọn, gỡ được) dùng model nhận diện khuôn mặt / chữ chạy cục bộ để bảo vệ các vùng đó khi dựng.</p><p><b>Smart Scan</b> (F4, lõi '+(window.T17Scan?window.T17Scan.VERSION:'')+'): biến ảnh chụp tài liệu, vở viết tay, sổ tay, bản vẽ thành bản scan: tự tìm mép giấy, nắn phối cảnh, khử bóng và nếp gấp, làm rõ nét, xóa nền ô ly / kẻ ngang / chấm, OCR offline và PDF tìm kiếm được. Thuật toán xử lý ảnh cổ điển viết bằng JavaScript, chạy trên máy.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
 
 /* ---------------- actions, menus, keyboard ---------------- */
-const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,undo,redo,reset:resetPreset,reseed,
+const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,scanAll:()=>ScanUI.exportAll(),undo,redo,reset:resetPreset,reseed,
   fit:()=>{S.zoom='fit';layout()},actual:()=>zoomTo(1),zoomIn:()=>zoomStep(1),zoomOut:()=>zoomStep(-1),
   focusOriginal,restoreLayout:()=>{restoreLayout();ACT.closeModal();msg('Đã khôi phục giao diện')},prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,closeModal:()=>$('modal').classList.remove('on')};
 document.addEventListener('click',e=>{
@@ -300,7 +305,8 @@ document.addEventListener('keydown',e=>{
   if(ctrl&&k.toLowerCase()==='o'){e.preventDefault();ACT.open()}
   else if(ctrl&&k.toLowerCase()==='w'){e.preventDefault();closeImage()}
   else if(ctrl&&k.toLowerCase()==='s'){e.preventDefault();exportOne()}
-  else if(k==='F1'){e.preventDefault();setApp('studio')}else if(k==='F2'){e.preventDefault();setApp('focus')}
+  else if(k==='F1'){e.preventDefault();setApp('studio')}else if(k==='F2'){e.preventDefault();setApp('focus')}else if(k==='F4'){e.preventDefault();setApp('scan')}
+  else if(S.app==='scan'){if(ScanUI.onKey(e))return;if(e.target.matches('input,select,textarea'))return;if(k==='ArrowLeft')ACT.prev();else if(k==='ArrowRight')ACT.next();else if(k==='?')help();else if(k==='Escape')ACT.closeModal();return}
   else if(S.app==='focus'){if(k==='ArrowLeft')ACT.prev();else if(k==='ArrowRight')ACT.next();else if(k==='?')help();else if(k==='Escape')ACT.closeModal();return}
   else if(ctrl&&(k.toLowerCase()==='y'||(e.shiftKey&&k.toLowerCase()==='z'))){e.preventDefault();redo()}
   else if(ctrl&&k.toLowerCase()==='z'){e.preventDefault();undo()}
@@ -313,13 +319,13 @@ document.addEventListener('keydown',e=>{
   else if(k==='v'||k==='V'){setMode('result')}else if(k==='c'||k==='C'){setMode('split')}else if(k==='o'||k==='O'){setMode('original')}else if(k==='g'||k==='G'){setMode('gallery')}
   else if(k==='h'||k==='H'){setTool('hand')}else if(k==='r'||k==='R'){reseed()}else if(k==='?'){help()}
 });
-document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.classList.toggle('hand',S.tool==='hand')}});
+document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.classList.toggle('hand',S.tool==='hand')}if(S.app==='scan')ScanUI.onKeyUp(e)});
 
 /* ---------------- start ---------------- */
 $('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===S.app));
 buildStyles();buildControls();lastSnap=snapshot();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
-window.T17App={state:S,addFiles,render,closeImage,setMode,setApp,focus:Focus,entry,msg,modal,busy,
+window.T17App={state:S,addFiles,render,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,entry,msg,modal,busy,
   showTab:t=>{const b=document.querySelector('.tabs [data-tab="'+t+'"]');if(b)b.click()}}; // also used by Semantic Vision and UI tests
 if(window.T17SemanticUI)window.T17SemanticUI.init(window.T17App); // for automated UI tests
 })();
