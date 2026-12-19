@@ -43,17 +43,16 @@ async function analyze(){
  await refreshModules();const list=analyzers().filter(m=>U.modules[m.id]!==false&&usable(m));
  if(!list.length){showPane();renderPanel('Chưa có module nhận diện nào được cài và bật. Mở AI Module Manager để cài hoặc bật Human Face Vision / Text & Number Vision.');return}
  running=true;renderPanel();const scene=await ensureScene(en),report=[];
- const memBefore=await renderMem();
  try{
   for(const m of list){
-   App.busy(true,'Đang phân tích: '+m.name+'…');App.msg('Semantic Vision · '+m.name+' (chạy cục bộ)…');
+   const memBefore=await renderMem();App.busy(true,'Đang phân tích: '+m.name+'…');App.msg('Semantic Vision · '+m.name+' (chạy cục bộ)…');
    const res=await Eng.run(m.id,en.img,{imageKey:en.key,options:optionsFor(m)});
    const dets=res.detections.map(d=>{if(d.kind==='text'){d.textClass=Scene.classifyText(d.text);d.name=(d.text||'Vùng chữ').slice(0,40);d.protect={enabled:U.textTreat!=='none',mode:U.textTreat,amount:1}}
     else if(d.kind==='face')d.name='Khuôn mặt';else d.name=d.label;return d});
    const st=Scene.mergeAnalysis(scene,{moduleId:m.id,version:res.version,ms:res.ms,loadMs:res.loadMs,options:optionsFor(m),topology:res.topology},dets);
+   const memAfter=await renderMem();if(memBefore&&memAfter&&!res.cached&&res.loadMs)SS('ram.'+m.id,Math.max(0,memAfter-memBefore));
    report.push(m.name+': '+res.detections.length+' kết quả · '+(res.cached?'cache':(res.loadMs?'nạp '+res.loadMs+' ms + ':'')+res.ms+' ms')+(st.kept?' · giữ '+st.kept+' chỉnh sửa tay':'')+(st.skipped?' · bỏ '+st.skipped+' trùng':''));
   }
-  const memAfter=await renderMem();if(memBefore&&memAfter)for(const m of list)SS('ram.'+m.id,Math.max(0,memAfter-memBefore));
   lastReport=report.join('\n');App.msg('Semantic Vision xong · '+report.join(' · '));
  }catch(e){lastReport=(e.cancelled?'Đã hủy phân tích':'Lỗi: '+e.message);App.msg('Semantic Vision · '+lastReport);if(e.code==='dependency'||e.code==='disabled')lastReport+=' — hãy mở AI Module Manager.'}
  finally{running=false;App.busy(false);persist(en);renderPanel();App.render()}
@@ -238,11 +237,11 @@ async function renderManager(msg,kind){
   return '<div class="sv-mcard s-'+st+' st-'+(m.state||'')+'"><div class="sv-mtop"><b>'+esc(m.name)+'</b><span class="sv-badge b-'+st+(m.state==='disabled'?' b-off':'')+(m.state==='broken'?' b-bad':'')+'">'+stt+'</span>'+(m.trust==='unverified'?'<span class="sv-badge b-bad">Chưa xác minh</span>':'')+'</div>'+
    '<p>'+esc(m.description)+'</p><div class="sv-meta">'+[
     ['Loại',m.type],['Phiên bản',m.version?(m.version+(m.catalogVersion&&m.catalogVersion!==m.version?' (mới nhất '+m.catalogVersion+')':'')):(m.catalogVersion||'–')],['Nhà phát triển',m.developer],['Giấy phép',m.license],
-    ['Tải xuống',m.downloadBytes?MB(m.downloadBytes):'–'],['Trên ổ đĩa',st==='installed'?MB(m.diskBytes):'–'],['RAM',ram?'≈ '+MB(ram)+' (đo lần chạy gần nhất)':'đo khi chạy'],['Runtime',m.runtime],
+    ['Tải xuống',m.downloadBytes?MB(m.downloadBytes):'–'],['Trên ổ đĩa',st==='installed'?MB(m.diskBytes):'–'],['RAM',ram?'≈ +'+MB(ram)+' (đo khi nạp lần gần nhất)':'đo khi chạy lần đầu'],['Runtime',m.runtime],
     ['Phụ thuộc',m.dependencies.length?m.dependencies.join(', '):'không'],['Được dùng bởi',m.dependents&&m.dependents.length?m.dependents.join(', '):'–']
    ].map(([k,v])=>'<span>'+k+'</span><span>'+esc(v||'–')+'</span>').join('')+'</div>'+
    (pr?'<div class="sv-prog"><i style="width:'+Math.round(100*pr.done/Math.max(1,pr.total))+'%"></i><span>'+MB(pr.done)+' / '+MB(pr.total)+'</span></div>':'')+
-   '<div class="sv-row wrap">'+acts+btn('details',detailsOpen.has(m.id)?'Ẩn chi tiết':'View Details')+'</div>'+
+   '<div class="sv-row sv-wrap">'+acts+btn('details',detailsOpen.has(m.id)?'Ẩn chi tiết':'View Details')+'</div>'+
    (detailsOpen.has(m.id)?'<div class="sv-det"><div><b>ID</b> '+esc(m.id)+'</div><div><b>Checksum tổng (SHA-256)</b> <code>'+esc(m.sha256)+'</code></div><div><b>Nguồn tải</b> '+(m.sources.length?m.sources.map(esc).join('<br>'):'gói cục bộ')+'</div>'+(m.dir?'<div><b>Thư mục</b> '+esc(m.dir)+'</div>':'')+(m.source?'<div><b>Cài từ</b> '+esc(m.source)+' · '+esc(m.installedAt||'')+'</div>':'')+
     '<table>'+m.files.map(f=>'<tr><td>'+esc(f.path)+'</td><td>'+MB(f.size)+'</td><td><code>'+esc(f.sha256.slice(0,16))+'…</code></td></tr>').join('')+'</table></div>':'')+'</div>'};
  const grp=(t,list)=>list.length?'<h3>'+t+'</h3><div class="sv-mgrid">'+list.map(card).join('')+'</div>':'';
@@ -250,7 +249,7 @@ async function renderManager(msg,kind){
  const anyInstalled=mods.some(m=>m.status==='installed');
  mgrEl.innerHTML='<div class="sv-mbox"><div class="sv-mhead"><h2>'+icon('chip')+'AI Module Manager</h2><button class="sv-btn sm" data-m="close">Đóng</button></div>'+
   '<div class="sv-loc"><div><b>'+(loc.mode==='portable'?'Portable Workspace':loc.mode==='custom'?'Thư mục tùy chọn':'Hồ sơ người dùng Windows')+'</b> · '+esc(loc.root||'')+'</div><div>Model: '+MB(loc.modelsBytes)+' · Cache: '+MB(loc.cacheBytes)+' · Dữ liệu semantic: '+MB(loc.projectsBytes)+'</div>'+
-  '<div class="sv-row wrap"><button class="sv-btn sm pri" data-m="installFile">Install from Local File…</button><button class="sv-btn sm" data-m="clearCache">Clear Cache</button><button class="sv-btn sm" data-m="move">Đổi vị trí lưu…</button>'+(loc.mode==='custom'?'<button class="sv-btn sm" data-m="resetLoc">Về vị trí mặc định</button>':'')+'<button class="sv-btn sm" data-m="openFolder">Mở thư mục</button>'+(anyInstalled?'<button class="sv-btn sm warn" data-m="classic">Classic Only (gỡ tất cả model)</button>':'')+'</div></div>'+
+  '<div class="sv-row sv-wrap"><button class="sv-btn sm pri" data-m="installFile">Install from Local File…</button><button class="sv-btn sm" data-m="clearCache">Clear Cache</button><button class="sv-btn sm" data-m="move">Đổi vị trí lưu…</button>'+(loc.mode==='custom'?'<button class="sv-btn sm" data-m="resetLoc">Về vị trí mặc định</button>':'')+'<button class="sv-btn sm" data-m="openFolder">Mở thư mục</button>'+(anyInstalled?'<button class="sv-btn sm warn" data-m="classic">Classic Only (gỡ tất cả model)</button>':'')+'</div></div>'+
   (msg?'<div class="sv-note '+(kind||'')+'">'+esc(msg)+'</div>':'')+
   '<p class="sv-dim">Không có tải ngầm, không tự cập nhật. Chỉ tải khi bạn bấm Install/Update, từ nguồn phát hành được khai báo (HTTPS) và kiểm tra SHA-256. Disable giải phóng runtime khỏi RAM; Uninstall xóa thật tệp model trên ổ đĩa.</p>'+
   grp('Core AI',core)+grp('Optional AI',opt)+grp('Thành phần dùng chung (runtime & dữ liệu ngôn ngữ)',comp)+grp('Planned — chưa triển khai',planned)+'</div>';

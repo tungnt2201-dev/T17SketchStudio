@@ -16,7 +16,7 @@ const net$ = { blocked: 0, other: 0, urls: [] }; // other = main-process request
 function exeDir() { return process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(app.getPath('exe')) : process.env.T17_EXE_DIR || null); }
 function open() {
   location = resolveLocation({ exeDir: exeDir(), userData: app.getPath('userData') });
-  manager = new VisionManager({ root: location.root, appVersion: app.getVersion(), fetchBytes, log: m => console.log('[vision]', m) });
+  manager = new VisionManager({ root: location.root, seed: location.seed, appVersion: app.getVersion(), fetchBytes, log: m => console.log('[vision]', m) });
   manager.on(ev => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('vision:event', ev); });
 }
 
@@ -33,8 +33,6 @@ async function fetchBytes(url, { maxBytes, onProgress }) {
 }
 
 function guardNetwork(win) {
-  // Spell-check dictionaries are the only thing Chromium would download on its own: turn it off.
-  try { session.defaultSession.setSpellCheckerEnabled(false); } catch (e) { /* older Electron */ }
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => {
     const fromApp = win && !win.isDestroyed() && d.webContentsId === win.webContents.id;
     if (fromApp) { net$.blocked++; if (net$.urls.length < 50) net$.urls.push(d.url); } else net$.other++;
@@ -54,8 +52,17 @@ function serve(req) {
 
 const wrap = fn => async (_e, ...a) => { try { return { ok: true, value: await fn(...a) } } catch (e) { return { ok: false, error: e.message, code: e.code, file: e.file, missing: e.missing, dependents: e.dependents, trust: e.trust, manifest: e.manifest && { id: e.manifest.id, name: e.manifest.name, version: e.manifest.version, type: e.manifest.type, license: e.manifest.license, developer: e.manifest.developer } } } };
 
+// Spell-check dictionaries are the only thing Chromium downloads on its own (from Google): stop it
+// before any window exists, so the app makes no network request at all unless the user installs a model.
+function noBackgroundDownloads() {
+  const s = session.defaultSession;
+  try { s.setSpellCheckerEnabled(false); } catch (e) { /* not supported */ }
+  try { s.setSpellCheckerDictionaryDownloadURL('file:///t17-offline-no-dictionaries/'); } catch (e) { /* macOS uses the OS spell checker */ }
+  try { s.setSpellCheckerLanguages([]); } catch (e) { /* macOS */ }
+}
+
 function setup(winGetter) {
-  getWin = winGetter; open();
+  getWin = winGetter; noBackgroundDownloads(); open();
   protocol.handle(SCHEME, serve);
   const H = {
     list: () => manager.list(),

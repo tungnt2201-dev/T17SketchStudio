@@ -16,14 +16,16 @@ const LICENSE_DIR = path.join(__dirname, 'licenses');
 // A location.json pointer in the default root lets the user move models elsewhere.
 function writable(dir) { try { fs.mkdirSync(dir, { recursive: true }); const p = path.join(dir, '.t17-write-test-' + process.pid); fs.writeFileSync(p, 'ok'); fs.unlinkSync(p); return true; } catch (e) { return false; } }
 function resolveLocation({ exeDir, userData }) {
-  let mode = 'profile', base = path.join(userData, 'Data');
-  if (exeDir) { const d = path.join(exeDir, 'Data'); if (fs.existsSync(d) && fs.statSync(d).isDirectory() && writable(d)) { mode = 'portable'; base = d; } }
+  let mode = 'profile', base = path.join(userData, 'Data'), seed = null;
+  if (exeDir) { const d = path.join(exeDir, 'Data'); if (fs.existsSync(d) && fs.statSync(d).isDirectory()) { if (writable(d)) { mode = 'portable'; base = d; } else seed = d; } }
   let root = base, custom = false;
   try {
     const ptr = JSON.parse(fs.readFileSync(path.join(base, 'Config', 'location.json'), 'utf8'));
     if (ptr && typeof ptr.root === 'string' && path.isAbsolute(ptr.root) && fs.existsSync(ptr.root) && writable(ptr.root)) { root = ptr.root; custom = true; }
   } catch (e) { /* no pointer */ }
-  return { mode: custom ? 'custom' : mode, base, root };
+  // seed: a read-only Data folder next to the exe (e.g. under Program Files): its pre-installed
+  // modules are copied once into the writable location instead of being used in place.
+  return { mode: custom ? 'custom' : mode, base, root, seed };
 }
 
 /* ---------------- helpers ---------------- */
@@ -41,6 +43,7 @@ class VisionManager {
     for (const d of ['Models', 'Config', 'Cache', 'Projects']) fs.mkdirSync(path.join(this.root, d), { recursive: true });
     this.cleanupStaging();
     this.registry = this.loadRegistry();
+    if (opts.seed && !this.registry.seeded) this.importSeed(opts.seed);
     this.scanPreinstalled();
   }
   get regFile() { return path.join(this.root, 'Config', 'modules.json'); }
@@ -55,6 +58,17 @@ class VisionManager {
   modDir(rec) { return path.join(this.root, rec.dir); }
   readManifest(rec) { return JSON.parse(fs.readFileSync(path.join(this.modDir(rec), 'manifest.json'), 'utf8')); }
 
+  importSeed(seedRoot) {
+    const src = path.join(seedRoot, 'Models'); let n = 0;
+    if (fs.existsSync(src)) for (const g of fs.readdirSync(src, { withFileTypes: true })) {
+      if (!g.isDirectory() || g.name.startsWith('.')) continue;
+      for (const d of fs.readdirSync(path.join(src, g.name), { withFileTypes: true })) {
+        const to = path.join(this.root, 'Models', g.name, d.name);
+        if (d.isDirectory() && !fs.existsSync(to)) { fs.cpSync(path.join(src, g.name, d.name), to, { recursive: true, dereference: false, filter: p => !fs.lstatSync(p).isSymbolicLink() }); n++; }
+      }
+    }
+    this.registry.seeded = true; this.saveRegistry(); return n;
+  }
   // Modules copied next to the exe (release layout) are registered on first start after a full hash check.
   scanPreinstalled() {
     const models = path.join(this.root, 'Models'); let changed = false;

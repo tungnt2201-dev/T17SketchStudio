@@ -105,6 +105,24 @@ test('portable workspace: Data next to the exe is used, survives moving the fold
   assert.equal(loc3.mode, 'profile'); assert.equal(loc3.root, path.join(base, 'profile', 'Data'));
 });
 
+test('read-only exe folder: pre-installed modules are copied once into the profile', { skip: process.platform === 'win32' || process.getuid && process.getuid() === 0 ? 'chmod is not enforced here' : false }, () => {
+  const base = tmp(), exeDir = path.join(base, 'App'), seedData = path.join(exeDir, 'Data');
+  const seedMgr = mgr(seedData); seedMgr.installPack(lang('fra'), { allowUnverified: true });
+  fs.chmodSync(seedData, 0o555);
+  try {
+    const loc = resolveLocation({ exeDir, userData: path.join(base, 'profile') }); assert.equal(loc.mode, 'profile'); assert.equal(loc.seed, seedData);
+    const m = new VisionManager({ root: loc.root, seed: loc.seed }); assert(m.installed('thirdparty.ocr-fra'));
+    m.uninstall('thirdparty.ocr-fra'); assert.equal(new VisionManager({ root: loc.root, seed: loc.seed }).installed('thirdparty.ocr-fra'), null, 'not re-imported after uninstall');
+  } finally { fs.chmodSync(seedData, 0o755); }
+});
+
+test('seeded copy from a read-only folder (logic, any user)', () => {
+  const base = tmp(), seedData = path.join(base, 'Seed'); mgr(seedData).installPack(lang('fra'), { allowUnverified: true });
+  const root = path.join(base, 'profile', 'Data'); const m = new VisionManager({ root, seed: seedData });
+  assert(m.installed('thirdparty.ocr-fra')); assert(m.resolveFile('thirdparty.ocr-fra', 'fra.traineddata').path.startsWith(root));
+  m.uninstall('thirdparty.ocr-fra'); assert.equal(new VisionManager({ root, seed: seedData }).installed('thirdparty.ocr-fra'), null);
+});
+
 test('move storage to another folder keeps modules and frees the old location', () => {
   const a = tmp(), b = path.join(tmp(), 'NewModels'); const m = mgr(a); m.installPack(lang('fra'), { allowUnverified: true });
   VisionManager.moveStorage(a, b);

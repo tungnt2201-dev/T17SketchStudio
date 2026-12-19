@@ -27,7 +27,8 @@ function makeObject(o){
   modelId:o.modelId||null,modelVersion:o.modelVersion||null,coords:'normalized',
   userEdited:!!o.userEdited,locked:!!o.locked,hidden:!!o.hidden,
   protect:Object.assign({enabled:false,mode:'none',amount:0},DEFAULT_PROTECT[kind]||{},o.protect||{}),
-  source:o.source||{type:o.modelId?'model':'manual',at:now()},members:o.members||null};
+  source:o.source||{type:o.modelId?'model':'manual',at:now()},members:o.members||null,
+  origin:o.origin?normBox(o.origin):(o.modelId&&o.bbox?normBox(o.bbox):null)}; // where the model first found it (kept through manual edits)
  return obj;
 }
 function touch(s){s.updatedAt=now();return s}
@@ -89,7 +90,7 @@ function mergeAnalysis(s,run,detections){
  const guard=kept.filter(o=>o.modelId===run.moduleId||o.source.type==='manual');
  const added=[];let skipped=0;
  for(const d of detections){const obj=makeObject(Object.assign({},d,{modelId:run.moduleId,modelVersion:run.version,source:{type:'model',at:now()}}));
-  if(guard.some(k=>k.kind===obj.kind&&iou(k.bbox,obj.bbox)>.5)){skipped++;continue}added.push(obj)}
+  if(guard.some(k=>k.kind===obj.kind&&(iou(k.bbox,obj.bbox)>.5||(k.origin&&iou(k.origin,obj.bbox)>.5)))){skipped++;continue}added.push(obj)}
  s.objects=kept.concat(added);
  s.analyses=s.analyses.filter(a=>a.moduleId!==run.moduleId);
  s.analyses.push({moduleId:run.moduleId,version:run.version,at:now(),ms:run.ms||null,loadMs:run.loadMs||null,options:run.options||null,count:added.length});
@@ -121,7 +122,7 @@ function sanitize(json){
    text:o.text==null?null:String(o.text).slice(0,5000),textClass:['text','number','alphanumeric'].includes(o.textClass)?o.textClass:null,
    words:Array.isArray(o.words)?o.words.slice(0,500).map(w=>({text:String(w.text||'').slice(0,200),conf:isFinite(w.conf)?+w.conf:null,bbox:normBox(w.bbox||{})})):null,
    modelId:typeof o.modelId==='string'?o.modelId.slice(0,64):null,modelVersion:typeof o.modelVersion==='string'?o.modelVersion.slice(0,20):null,
-   userEdited:!!o.userEdited,locked:!!o.locked,hidden:!!o.hidden,
+   userEdited:!!o.userEdited,locked:!!o.locked,hidden:!!o.hidden,origin:o.origin&&typeof o.origin==='object'?o.origin:null,
    protect:o.protect?{enabled:!!o.protect.enabled,mode:['face','preserve','stylize','hide','none'].includes(o.protect.mode)?o.protect.mode:'none',amount:clamp01(+o.protect.amount||0)}:undefined,
    source:o.source&&typeof o.source==='object'?{type:['model','manual','merge'].includes(o.source.type)?o.source.type:'manual',at:String(o.source.at||'')}:undefined,
    members:null});

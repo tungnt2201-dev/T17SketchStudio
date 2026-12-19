@@ -22,7 +22,7 @@ function keepWord(mode,t){
 }
 async function recognize(bmp,opt){
  const mode=MODES[opt.mode]?opt.mode:'all',W=bmp.width,H=bmp.height;
- const s=Math.max(1,Math.min(2.5,1600/Math.max(W,H)))*Math.min(1,3600/Math.max(W,H)); // upscale small, cap huge
+ const s=Math.max(W,H)<700?Math.min(2,1000/Math.max(W,H)):Math.min(1,3600/Math.max(W,H)); // only tiny images are upscaled; huge ones are capped
  const c=new OffscreenCanvas(Math.round(W*s),Math.round(H*s)),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bmp,0,0,c.width,c.height);bmp.close&&bmp.close();
  const blob=await c.convertToBlob({type:'image/png'});
  await tw.setParameters({tessedit_pageseg_mode:opt.psm||MODES[mode].psm,tessedit_char_whitelist:MODES[mode].wl,preserve_interword_spaces:'1'});

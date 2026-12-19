@@ -27,7 +27,10 @@ test('re-analysis never overwrites manual edits (and does not duplicate them)', 
   assert.deepEqual(st, { added: 1, kept: 2, replaced: 0, skipped: 2 });
   assert(S.find(s, a.id) && S.find(s, a.id).name === 'Đã sửa'); assert(S.find(s, b.id)); assert(S.find(s, manual.id));
   assert.equal(s.objects.length, 4);
-  const st2 = S.mergeAnalysis(s, run, []); assert.equal(st2.replaced, 1, 'untouched model results are replaced'); assert.equal(s.objects.length, 3);
+  S.updateObject(s, a.id, { bbox: { x: .5, y: .0, w: .1, h: .1 } }); // user dragged the box far away
+  const st2 = S.mergeAnalysis(s, run, [face(.1, .1)]);
+  assert.equal(st2.skipped, 1, 'the model result the user moved is not added again');
+  assert.equal(st2.replaced, 1, 'untouched model results are replaced'); assert.equal(s.objects.length, 3);
 });
 
 test('merge / split regions round-trip; text lines split into words', () => {
