@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable",
-    "test": "node scripts/check-syntax.cjs && node --test tests/filters.test.cjs",
+    "test": "node scripts/check-syntax.cjs && node --test tests/*.test.cjs",
     "quality": "node scripts/quality-report.cjs"
   },
   "devDependencies": {
@@ -26,6 +26,10 @@
       "filters-worker.js",
       "filters/**/*",
       "assets/**/*",
+      "focus-mask.js",
+      "focus-render.js",
+      "focus-ui.js",
+      "focus-ui.css",
       "electron/**/*",
       "package.json"
     ],
