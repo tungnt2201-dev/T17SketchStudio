@@ -4,7 +4,7 @@
 'use strict';
 importScripts('filters/core.js','filters/tone-engine.js','filters/edge-engine.js','filters/stroke-engine.js',
   'filters/texture-engine.js','filters/composite-engine.js','filters/scene.js',
-  'filters/medium-graphite.js','filters/medium-ink.js','filters/medium-wash.js','filters/medium-creative.js','filters-v2.js');
+  'filters/medium-graphite.js','filters/medium-ink.js','filters/medium-wash.js','filters/medium-loose.js','filters/medium-creative.js','filters-v2.js');
 const store=new Map(),MAX=3;
 self.onmessage=e=>{
   const m=e.data;

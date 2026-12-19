@@ -43,6 +43,16 @@ function hierarchy(A,L,w,h,u,o){
   for(let i=0;i<N;i++){const k=clamp01(soft[i]*1.6);major[i]*=k;minor[i]*=k;line[i]=Math.max(major[i],minor[i]*wm)}
   return {major,minor,line,keep};
 }
+/* Ridge thinning: keep only the crest of a line field (non-maximum suppression across the line),
+   giving fine-liner strokes about one unit wide regardless of the blur scale that found them. */
+function ridge(F,w,h,u){
+  const {gx,gy}=sobel(F,w,h),out=new Float32Array(F.length);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,v=F[i];if(v<.05)continue;
+    let nx=gx[i],ny=gy[i];const l=Math.hypot(nx,ny);if(l<1e-6){out[i]=v;continue}nx/=l;ny/=l;
+    const a=E.sample(F,w,h,x+nx,y+ny),b=E.sample(F,w,h,x-nx,y-ny);if(v>=a&&v>=b)out[i]=v}
+  const g=gaussian(out,w,h,Math.max(.5,.45*u));for(let i=0;i<g.length;i++)g[i]=clamp01(g[i]*(1.6+.4/u));
+  return g;
+}
 /* Edge tangent flow. Blends the image's own contour direction (where coherent)
    with a preferred hand-hatching angle elsewhere. Returns unit vectors tx,ty and coherence. */
 function flow(A,w,h,u,o){
@@ -64,5 +74,5 @@ function flow(A,w,h,u,o){
   }
   return {tx,ty,coh};
 }
-Object.assign(E,{dogResponse,gradMag,hierarchy,flow});
+Object.assign(E,{dogResponse,gradMag,hierarchy,flow,ridge});
 })(typeof globalThis!=='undefined'?globalThis:this);

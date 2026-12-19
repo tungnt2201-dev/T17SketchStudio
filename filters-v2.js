@@ -18,7 +18,7 @@ if(!E||!E.scene)throw new Error('T17Filters: load filters/*.js before filters-v2
 const GROUPS=[
   {id:'graphite',label:'Graphite / Dry Media',styles:['pencil','charcoal','colorpencil']},
   {id:'ink',label:'Ink / Line',styles:['line','ink','hatch','expressive','architect']},
-  {id:'wash',label:'Wash / Painterly',styles:['wash','sumi','watercolor','softwater','urban','mixed']},
+  {id:'wash',label:'Wash / Painterly',styles:['loose','urban','watercolor','softwater','wash','sumi','mixed']},
   {id:'creative',label:'Creative / Print',styles:['poster','halftone','cartoon']}
 ];
 /* Parameter schema shared by all styles (each style lists the ones it uses). */
