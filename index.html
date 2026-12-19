@@ -8,7 +8,7 @@
 *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}
 button,select,input{font:inherit;color:inherit}
 svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#app{display:grid;height:100vh;grid-template-rows:38px 44px 1fr 92px 26px;grid-template-columns:52px 1fr 318px;grid-template-areas:"menu menu menu" "opts opts opts" "rail view side" "rail film side" "status status status"}
+#app{display:grid;position:fixed;inset:0;overflow:hidden;overflow:clip;grid-template-rows:38px 44px 1fr 92px 26px;grid-template-columns:52px 1fr 318px;grid-template-areas:"menu menu menu" "opts opts opts" "rail view side" "rail film side" "status status status"}
 #menubar{grid-area:menu;display:flex;align-items:center;gap:2px;padding:0 10px;background:#0b0e13;border-bottom:1px solid var(--line);user-select:none}
 .brand{display:flex;align-items:center;gap:8px;margin-right:14px;font-weight:600;letter-spacing:.2px}.brand img{width:20px;height:20px;border-radius:5px}.brand small{color:var(--muted);font-weight:400}
 .menu{position:relative}.menu>button{background:none;border:0;padding:6px 10px;border-radius:6px;color:#cfd7e4;cursor:pointer}.menu>button:hover,.menu.open>button{background:var(--panel2)}
@@ -132,7 +132,8 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
     <button data-act="reseed"><svg class="i"><use href="#i-dice"/></svg>Biến thể nét mới<kbd>R</kbd></button></div></div>
   <div class="menu"><button>Xem</button><div class="dd">
     <button data-act="app:studio"><svg class="i"><use href="#i-brush"/></svg>Chế độ Studio<kbd>F1</kbd></button>
-    <button data-act="app:focus"><svg class="i"><use href="#i-eye"/></svg>Chế độ Sketch Focus (chọn vùng)<kbd>F2</kbd></button><hr>
+    <button data-act="app:focus"><svg class="i"><use href="#i-eye"/></svg>Chế độ Sketch Focus (chọn vùng)<kbd>F2</kbd></button>
+    <button data-act="restoreLayout"><svg class="i"><use href="#i-fit"/></svg>Khôi phục giao diện / thanh công cụ<kbd>Ctrl+Shift+L</kbd></button><hr>
     <div class="studio-only">
     <button data-act="mode:result"><svg class="i"><use href="#i-brush"/></svg>Kết quả<kbd>V</kbd></button>
     <button data-act="mode:split"><svg class="i"><use href="#i-split"/></svg>So sánh trước / sau<kbd>C</kbd></button>

@@ -214,7 +214,7 @@ function init(host){
  function tol(){const r=over.getBoundingClientRect();return [10/Math.max(1,r.width),10/Math.max(1,r.height)]}
  function near(a,b){const [tx,ty]=tol();return Math.abs(a[0]-b[0])<=tx&&Math.abs(a[1]-b[1])<=ty}
  over.addEventListener('pointerdown',e=>{
-  if(!preview||e.button!==0)return;over.setPointerCapture(e.pointerId);over.focus();const [x,y]=pos(e);
+  if(!preview||e.button!==0)return;over.setPointerCapture(e.pointerId);over.focus({preventScroll:true});const [x,y]=pos(e);
   if(tool==='edit'){const [tx,ty]=tol(),hit=Mask.hitTest(mask,x,y,tx,ty,selected);selected=hit?hit.shape:-1;if(hit){commit();drag={mode:hit.handle>=0?'handle':'move',handle:hit.handle,x,y,moved:false}}else drag=null;refresh();return}
   if(tool==='polygon'){if(!poly)poly=[];if(poly.length>=3&&near([x,y],poly[0]))closePolygon();else{poly.push([x,y]);refresh()}return}
   if(tool==='lasso'){drag={mode:'lasso',points:[[x,y]],preview:null};return}
