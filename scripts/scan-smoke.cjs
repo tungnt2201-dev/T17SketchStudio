@@ -29,7 +29,7 @@ async function main(){
   const photos={};for(const [name,pre] of [['hw-oly','tilt'],['sketch-grid','tilt'],['doc-print','tilt'],['blueprint','steep'],['hw-ruled','steep']]){const pg=PNG.decode(fs.readFileSync(path.join(FIX,name+'.png')));photos[name]=Sim.photo(pg,pre,9);
     await page.evaluate(async([b,n])=>{const bin=Uint8Array.from(atob(b),c=>c.charCodeAt(0));await T17App.addFiles([new File([bin],n,{type:'image/png'})])},[PNG.encode(photos[name].image).toString('base64'),name+'-photo.png'])}
   if(SHOTS)for(const n of Object.keys(photos))fs.writeFileSync(path.join(SHOTS,'photo-'+n+'.png'),PNG.encode(photos[n].image));
-  await page.evaluate(()=>T17App.state.active=0);await page.evaluate(()=>T17App.render());await idle(page);
+  await page.evaluate(()=>T17App.activate(0));await idle(page);
   // 1. switch to Smart Scan with F4
   await page.keyboard.press('F4');await page.waitForFunction(()=>document.body.classList.contains('scan'));await idle(page);
   let st=await page.evaluate(()=>({job:T17App.scan.job(),meta:T17App.entry().scan.result&&T17App.entry().scan.result.meta,pat:document.querySelector('[data-info=pattern]').textContent,geom:document.querySelector('[data-info=geom]').textContent,canvas:!!document.querySelector('#scanStage .ss-box canvas')}));
@@ -37,7 +37,7 @@ async function main(){
   check('1. F4 mở Smart Scan, dựng kết quả trong worker',st.canvas&&st.meta,st.meta&&('trang '+st.meta.width+'×'+st.meta.height+', '+st.meta.ms.total+' ms'));
   check('2. Tự nhận diện mép giấy (vở ô ly, ảnh nghiêng + bóng + nếp gấp)',st.job.quad&&err(st.job.quad,photos['hw-oly'].quad)<.01,st.job.quad?'sai số góc lớn nhất '+(err(st.job.quad,photos['hw-oly'].quad)*100).toFixed(2)+'% · '+st.geom.slice(0,80):'không tìm thấy');
   check('3. Nhận diện nền ô ly và xóa',/ô ly/.test(st.pat)&&st.meta.patternRemoved>0,st.pat.slice(0,120));
-  await shot('ui-scan-handwriting');
+  if(SHOTS){await page.evaluate(()=>T17App.scan.setMode('handwriting'));await idle(page);await shot('ui-scan-handwriting');await page.evaluate(()=>T17App.scan.setMode('document'));await idle(page)}
   await page.keyboard.press('c');await idle(page);await shot('ui-scan-compare');
   const cmp=await page.evaluate(()=>!!document.querySelector('#scanStage .ss-before'));check('4. So sánh trước / sau (phím C)',cmp);
   await page.keyboard.press('k');await idle(page);await page.waitForTimeout(300);await shot('ui-scan-corners');
@@ -62,7 +62,7 @@ async function main(){
   await page.keyboard.press('r');await idle(page);const r1=await page.evaluate(()=>({rot:T17App.scan.job().rotate,m:T17App.entry().scan.result.meta}));await page.keyboard.press('Shift+R');await idle(page);
   check('9. Xoay 90° (R / Shift+R)',r1.rot===1&&r1.m.width>r1.m.height&&await page.evaluate(()=>T17App.scan.job().rotate===0));
   // 10. modes on other pages
-  const modeRuns=[];for(const [i,mode] of [[1,'sketch'],[2,'document'],[3,'blueprint'],[0,'bw'],[0,'preserve'],[4,'handwriting']]){await page.evaluate(i=>{T17App.state.active=-1},i);await page.evaluate(i=>{const S=T17App.state;S.active=i;T17App.render()},i);await idle(page);await page.evaluate(m=>T17App.scan.setMode(m),mode);await idle(page);
+  const modeRuns=[];for(const [i,mode] of [[1,'sketch'],[2,'document'],[3,'blueprint'],[0,'bw'],[0,'preserve'],[4,'handwriting']]){await page.evaluate(i=>{T17App.state.active=-1;T17App.activate(i)},i);await idle(page);await page.evaluate(m=>T17App.scan.setMode(m),mode);await idle(page);
     const m=await page.evaluate(()=>{const e=T17App.entry();return {q:e.scan.job.quad,meta:e.scan.result.meta,pat:document.querySelector('[data-info=pattern]').textContent}});modeRuns.push([i,mode,m]);
     if(['sketch','blueprint','document'].includes(mode))await shot('ui-scan-'+mode)}
   const byMode=Object.fromEntries(modeRuns.map(r=>[r[1],r[2]]));
@@ -70,7 +70,7 @@ async function main(){
   check('10b. Blueprint: nhận ra ảnh blueprint nền tối và làm sạch',byMode.blueprint.meta.inverted===true,'inverted='+byMode.blueprint.meta.inverted);
   check('10c. Document / B&W / Preserve / Handwriting đều dựng được',['document','bw','preserve','handwriting'].every(m=>byMode[m]&&byMode[m].meta.width>0));
   // 11. OCR on the printed document (real Tesseract when packs exist)
-  if(haveOcr){await page.evaluate(()=>{T17App.state.active=2;T17App.render()});await idle(page);await page.evaluate(()=>T17App.scan.setMode('document'));await idle(page);
+  if(haveOcr){await page.evaluate(()=>T17App.activate(2));await idle(page);await page.evaluate(()=>T17App.scan.setMode('document'));await idle(page);
     await page.click('[data-sec=ocr] h3').catch(()=>{});await page.evaluate(()=>document.querySelector('[data-sec=ocr]').classList.remove('closed'));
     await page.click('[data-ss=ocr]');await page.waitForFunction(()=>T17App.entry().scan.ocr,null,{timeout:180000});await idle(page);await shot('ui-scan-ocr');
     const truth=fs.readFileSync(path.join(FIX,'doc-print.txt'),'utf8');const ocrScan=await page.evaluate(()=>T17App.entry().scan.ocr.lines.map(l=>l.text).join('\n'));

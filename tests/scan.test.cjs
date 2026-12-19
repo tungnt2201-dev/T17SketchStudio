@@ -18,6 +18,11 @@ test('page detection: corners within 1% on tilted / steep photos with shadow and
     const e=M.cornerError(d.quad,ph.quad);assert.ok(e<.01,n+'/'+p+' corner error '+(e*100).toFixed(2)+'%')}
 });
 
+test('rulings that carry a line of writing are found and removed too (no line left through the text)',()=>{
+  const g=get('hw-oly');for(const seed of [4,9]){const ph=Sim.photo(g.page,'tilt',seed),r=Scan.processPage(ph.image,Scan.defaultJob('document'),{limit:LIMIT});
+   const s=M.inkScores(r.image,g.ink,g.pat);assert.ok(s.residue<.01,'seed '+seed+' residue '+s.residue);assert.ok(s.precision>.97,'seed '+seed+' precision '+s.precision)}
+});
+
 test('a scan that already fills the frame is not cropped',()=>{const d=Scan.detectPage(get('doc-print').page);assert.ok(d.method==='full'||d.confidence<Scan.AUTO_CONF,JSON.stringify(d))});
 
 test('handwriting on ô ly paper: grid removed, every pen stroke kept, paper white',()=>{

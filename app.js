@@ -330,7 +330,7 @@ document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.class
 $('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===S.app));
 buildStyles();buildControls();lastSnap=snapshot();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
-window.T17App={state:S,addFiles,render,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,entry,msg,modal,busy,
+window.T17App={state:S,addFiles,render,activate,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,entry,msg,modal,busy,
   showTab:t=>{const b=document.querySelector('.tabs [data-tab="'+t+'"]');if(b)b.click()}}; // also used by Semantic Vision and UI tests
 if(window.T17SemanticUI)window.T17SemanticUI.init(window.T17App); // for automated UI tests
 Harvest=window.T17HarvesterUI?window.T17HarvesterUI.init({setStatus:msg,app:window.T17App}):Harvest;

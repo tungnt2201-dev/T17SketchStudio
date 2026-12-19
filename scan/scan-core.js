@@ -307,8 +307,16 @@ function axisLines(d,w,h,axis){const len=axis?h:w,N=axis?w:h,S=8,strips=[];
    bd.cs.push([st.mid,bv>thr*.7?best:bd.c]);if(bv>thr*.7)bd.cover=(bd.cover||0)+1/S}
   bd.half=Math.max(1,(bd.b-bd.a+1)/2+.8)}
  // a paper ruling runs across the whole page, margin to margin (a line of text stops short of the edges)
- const long=bands.filter(b=>(b.cover||0)>=.75);const sp2=spacingOf(long)||{spacing:null,regular:0};
+ let long=bands.filter(b=>(b.cover||0)>=.75);const sp2=spacingOf(long)||{spacing:null,regular:0};
  return {bands:long,spacing:sp2.spacing,regular:sp2.regular,floor}}
+// A ruling that carries a line of writing is widened and darkened by the letters, so it is dropped as
+// "not a faint paper line"; on a regular pattern the gap it leaves is a whole multiple of the spacing,
+// so it is put back where the neighbouring rulings say it must be (their per-strip drift interpolated).
+function fillGaps(list,sp){if(!sp||list.length<4)return list;list=list.slice().sort((x,y)=>x.c-y.c);const add=[];
+ for(let i=1;i<list.length;i++){const A=list[i-1],B=list[i],gap=B.c-A.c,k=Math.round(gap/sp);if(k<2||k>4||Math.abs(gap-k*sp)>sp*.3)continue;
+  for(let j=1;j<k;j++){const u=j/k,c=A.c+gap*u,ha=Math.min(A.half,B.half);add.push({c,a:Math.round(c-ha+.8),b:Math.round(c+ha-.8),peak:Math.min(A.dark,B.dark),dark:Math.min(A.dark,B.dark),half:ha,filled:true,
+   cs:A.cs.map((p,s)=>[p[0],p[1]+(B.cs[s][1]-p[1])*u])})}}
+ return add.length?list.concat(add).sort((x,y)=>x.c-y.c):list}
 function bandCentre(bd,t){const cs=bd.cs;if(t<=cs[0][0])return cs[0][1];for(let i=1;i<cs.length;i++)if(t<=cs[i][0]){const a=cs[i-1],b=cs[i],u=(t-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*u}return cs[cs.length-1][1]}
 function lineColour(im,d,bands,axis){const w=im.width,h=im.height,s=im.data;let r=0,g=0,b=0,n=0;for(const bd of bands){const len=axis?h:w;for(let t=0;t<len;t+=7){const j=Math.round(bandCentre(bd,t));if(j<0||j>=(axis?w:h))continue;const i=axis?t*w+j:j*w+t;if(d[i]<.03||d[i]>.6)continue;r+=s[i*4];g+=s[i*4+1];b+=s[i*4+2];n++}}return n?[r/n,g/n,b/n]:null}
 function detectDots(d,w,h){const n=w*h,m=new Uint8Array(n);for(let i=0;i<n;i++)m[i]=d[i]>.12?1:0;const {comps}=components(m,w,h,200000),S=Math.max(w,h),maxA=Math.pow(S*.0045,2),maxB=S*.007,minA=Math.max(2,Math.pow(S*.0007,2)),dots=[];
@@ -327,7 +335,7 @@ function detectPattern(im){const w=im.width,h=im.height,d=darknessMap(im);
  // printed tables and borders are dark; paper rulings are faint
  // and thin compared with their spacing
  const faint=(b,sp)=>b.filter(x=>x.dark<.5&&(x.b-x.a+1)<=Math.max(4,(sp||0)*.35));let hb=okH?faint(H.bands,H.spacing):[],vb=okV?faint(V.bands,V.spacing):[];
- if(hb.length<4)hb=[];if(vb.length<4)vb=[];
+ if(hb.length<4)hb=[];if(vb.length<4)vb=[];hb=fillGaps(hb,H.spacing);vb=fillGaps(vb,V.spacing);
  // a single vertical margin line on ruled paper
  if(hb.length&&!vb.length){const m=V.bands.filter(b=>b.dark<.5&&b.b-b.a<6);if(m.length&&m.length<=2)vb=m}
  const out={type:'none',label:'Giấy trơn',h:hb,v:vb,dots:null,spacing:null,colour:null,confidence:0,w,h_:h};
