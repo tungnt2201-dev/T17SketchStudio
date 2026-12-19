@@ -11,7 +11,7 @@ const DATA_EXT = /\.(task|tflite|onnx|traineddata|bin|json|txt|md)$/i;
 const CODE_EXT = /\.(js|cjs|mjs|wasm)$/i;
 const LICENSE_NAMES = /^(LICENSE|LICENSE-[\w-]+|NOTICE|COPYING)$/;
 const PERMISSIONS = new Set(['local-image-processing']);
-const KNOWN_TYPES = new Set(['runtime', 'face-landmarks', 'ocr', 'ocr-language', 'object-detection', 'hand-landmarks', 'pose-landmarks', 'segmentation', 'scene-segmentation', 'animal-detection', 'animal-face', 'feet']);
+const KNOWN_TYPES = new Set(['runtime', 'face-landmarks', 'ocr', 'ocr-language', 'object-detection', 'hand-landmarks', 'pose-landmarks', 'segmentation', 'interactive-segmentation', 'scene-segmentation', 'animal-detection', 'animal-face', 'feet']);
 
 function semver(v) { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '')); return m ? [+m[1], +m[2], +m[3]] : null; }
 function cmpVersion(a, b) { const x = semver(a), y = semver(b); if (!x || !y) return NaN; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; }

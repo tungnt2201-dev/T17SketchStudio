@@ -166,10 +166,13 @@ function init(host){
  }
 
  // ----- rendering -----
+ // Optional host hook (Semantic Vision): region-aware protection on the finished image. renderWith(over)
+ // renders the same picture with other settings (e.g. a calmer variant for faces).
+ function post(img,src,r){if(!host.postProcess||!entry)return img;try{return host.postProcess(entry,img,{original:src,settings:s,renderWith:over=>r.render(src,mask,Object.assign({},s,over)).image})||img}catch(e){host.setStatus('Semantic: '+e.message);return img}}
  function schedule(){if(!preview)return;const t=++token;host.setStatus('Đang dựng Sketch Focus...');setTimeout(()=>{if(t===token)renderNow()},16)}
  function renderNow(){
   if(!preview)return;const t0=performance.now();
-  if(showOriginal||peek)toCanvas(preview,view);else toCanvas(renderer.render(preview,mask,s).image,view);
+  if(showOriginal||peek)toCanvas(preview,view);else toCanvas(post(renderer.render(preview,mask,s).image,preview,renderer),view);
   drawOverlay();
   const ms=Math.round(performance.now()-t0),label=(FR.STYLES.find(x=>x[0]===s.style)||['',s.style])[1];lastMs=ms;
   host.setStatus(entry.name+' · xem trước '+preview.width+' × '+preview.height+' · '+(showOriginal||peek?'Ảnh gốc':label)+' · '+ms+' ms · Offline');
@@ -269,7 +272,7 @@ function init(host){
   if(!entry){host.setStatus('Hãy mở ảnh trước');return}
   host.setStatus('Đang dựng ảnh độ phân giải đầy đủ...');
   setTimeout(()=>{
-   const t0=performance.now(),full=toBuffer(entry.img,EXPORT_MAX),res=showOriginal?{image:full}:FR.createRenderer({crop:true}).render(full,mask,s),c=toCanvas(res.image);
+   const t0=performance.now(),full=toBuffer(entry.img,EXPORT_MAX),rr=FR.createRenderer({crop:true}),res=showOriginal?{image:full}:{image:post(rr.render(full,mask,s).image,full,rr)},c=toCanvas(res.image);
    const a=document.createElement('a');a.href=c.toDataURL('image/'+format,format==='jpeg'?.93:.92);a.download=FR.fileName(entry.name,showOriginal?'original':s.style,format);
    document.body.append(a);a.click();a.remove();host.setStatus('Đã xuất '+a.download+' · '+full.width+' × '+full.height+' · '+Math.round(performance.now()-t0)+' ms');
   },20);

@@ -317,6 +317,8 @@ class VisionManager {
     const filesOf = mid => { const mm = this.readManifest(this.installed(mid)); return Object.fromEntries(mm.files.map(f => [f.role || f.path, url(mid, f.path)])); };
     const plan = { id, version: m.version, task: c && c.task, type: m.type, files: filesOf(id), runtime: null, languages: [] };
     const rtId = catalog.RUNTIMES[m.runtime] && catalog.RUNTIMES[m.runtime].module;
+    // model files of module dependencies (e.g. Animal Vision = Object Vision + Magic Select)
+    for (const d of deps) { if (d === rtId) continue; let dm; try { dm = this.readManifest(this.installed(d)); } catch (e) { continue; } if (dm.type === 'runtime' || dm.type === 'ocr-language') continue; plan.deps = plan.deps || {}; plan.deps[d] = filesOf(d); }
     if (rtId) { const r = this.installed(rtId); if (!r || !r.enabled) throw err('dependency', 'Runtime chưa sẵn sàng: ' + rtId, { missing: [rtId] }); plan.runtime = { id: rtId, version: r.version, files: filesOf(rtId) }; }
     if (m.type === 'ocr') {
       // every installed+enabled OCR language pack (catalog or third-party) can be used

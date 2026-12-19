@@ -230,7 +230,8 @@ async function semantic(en,r,limit){
 }
 
 /* ---------------- Sketch Focus mode (select regions to draw, soften the rest) ---------------- */
-const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg});
+const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg,
+  postProcess:(en,img,ctx)=>window.T17SemanticUI&&window.T17SemanticUI.needs(en)?window.T17SemanticUI.focusPost(en,img,ctx):img});
 let Harvest={setActive(){}}; // Image Harvester (F3), created at start-up below
 function setApp(m){
   if(m!=='focus'&&m!=='harvest')m='studio';if(S.app===m)return;S.app=m;document.body.classList.toggle('focus',m==='focus');document.body.classList.toggle('harvest',m==='harvest');
