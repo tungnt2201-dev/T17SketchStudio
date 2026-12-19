@@ -7,7 +7,7 @@
 const fs = require('node:fs'), path = require('node:path');
 const T = require('tesseract.js');
 const PNG = require('../tests/png.cjs');
-const Pipe = require('../vision/ocr-pipeline.js'), Vi = require('../vision/vi-text.js');
+const Pipe = require('../vision/ocr-pipeline.js'), Vi = require('../vision/vi-text.js'); const Viet = require('../vision/vietocr.js');
 const root = path.join(__dirname, '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const SAMPLES = path.resolve(arg('--samples', path.join(root, '.cache/bench/samples')));
@@ -28,8 +28,13 @@ const CONFIGS = {
   'best-lines': { model: 'best', layout: 'lines', correct: false },
   'best-lines+vi': { model: 'best', layout: 'lines', correct: true },
   'best-lines+vi+lex': { model: 'best', layout: 'lines', correct: true, lexicon: true },
-  'fast-lines+vi+lex': { model: 'fast', layout: 'lines', correct: true, lexicon: true }
+  'fast-lines+vi+lex': { model: 'fast', layout: 'lines', correct: true, lexicon: true },
+  // VietOCR handwriting pack through the app's own JS (vision/vietocr.js + onnxruntime-web), model files in --hand DIR
+  'hand': { hand: true, layout: 'lines', target: 40, correct: false },
+  'hand+vi': { hand: true, layout: 'lines', target: 40, correct: true },
+  'hand+vi+lex': { hand: true, layout: 'lines', target: 40, correct: true, lexicon: true }
 };
+const HAND = path.resolve(arg('--hand', path.join(root, '.cache/vietocr-onnx'))); let handS = null;
 // --external NAME=results.json (from another recogniser on the dumped line images, e.g. the VietOCR PoC)
 for (const e of process.argv.filter((a, i) => process.argv[i - 1] === '--external')) { const [n, f] = e.split('='); CONFIGS[n] = { external: JSON.parse(fs.readFileSync(f, 'utf8')) }; }
 const want = arg('--configs', Object.keys(CONFIGS).join(',')).split(',');
@@ -71,13 +76,14 @@ async function runLegacy(w, im) { // exact copy of the v0.8.0 worker logic (scal
   for (const name of want) {
     const cfg = CONFIGS[name]; if (!cfg) throw new Error('unknown config ' + name);
     if (cfg.lexicon && lexWords) Vi.setLexicon(lexWords); else Vi.setLexicon([]);
-    const w = cfg.external ? null : await worker(cfg.model); const t0 = Date.now(); const rows = [];
+    if (cfg.hand && !handS) handS = await require('./lib/vietocr-node.cjs').open(HAND, { threads: +arg('--threads', 1) });
+    const w = cfg.external || cfg.hand ? null : await worker(cfg.model); const t0 = Date.now(); const rows = [];
     for (const f of samples) {
       let im = cfg.external ? null : PNG.decode(fs.readFileSync(path.join(SAMPLES, f))); if (SCAN && im) im = scanned(im, f); const gt = fs.readFileSync(path.join(SAMPLES, f.replace(/\.png$/, '.gt.txt')), 'utf8');
       let lines;
       if (cfg.external) { lines = cfg.external.lines[f] || []; if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
       else if (cfg.legacy) { lines = await runLegacy(w, im); if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
-      else { const r = await Pipe.recognizePage(im, engineOf(w), { layout: cfg.layout, correct: cfg.correct, languages: ['vie', 'eng'], target: +arg('--target', 0) || cfg.target, mask: process.argv.includes('--nomask') ? false : cfg.mask, scale: cfg.scale, dropGraphics: cfg.dropGraphics }); lines = r.detections.map(d => d.text); }
+      else { const r = await Pipe.recognizePage(im, cfg.hand ? Viet.engine(handS.sess, handS.vocab) : engineOf(w), { layout: cfg.layout, correct: cfg.correct, languages: ['vie', 'eng'], target: +arg('--target', 0) || cfg.target, mask: process.argv.includes('--nomask') ? false : cfg.mask, scale: cfg.scale, dropGraphics: cfg.dropGraphics }); lines = r.detections.map(d => d.text); }
       const kind = f.split('_')[0], variant = f.split('_')[2] || '';
       rows.push(Object.assign({ f, kind, variant }, score(lines.join('\n'), gt)));
       (examples[f] = examples[f] || {})[name] = lines.join(' / ');

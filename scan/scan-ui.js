@@ -4,7 +4,7 @@
    mode, settings, manual edits) that is re-applied from the original at preview and export resolution. */
 (function(){
 'use strict';
-const Scan=window.T17Scan,Pdf=window.T17ScanPdf;
+const Scan=window.T17Scan,Pdf=window.T17ScanPdf,Doc=window.T17OcrDoc;
 const SRC_MAX=6000,OCR_LIMIT=2400,LS='t17.scan.';
 const PARAMS={flatten:['Khử bóng & ánh sáng không đều',0,1],crease:['Khử nếp gấp / vết nhăn',0,1],clean:['Làm trắng nền (xóa ố, vết bẩn nhạt)',0,1],denoise:['Khử nhiễu',0,1],despeckle:['Xóa đốm bẩn nhỏ',0,1],
  boost:['Làm đậm nét chữ / nét bút',0,1],sharpen:['Độ sắc nét',0,1],sat:['Màu mực (độ bão hòa)',0,1.6],threshold:['Ngưỡng đen trắng (cao = nhiều nét hơn)',0,1],patternStrength:['Mức xóa nền kẻ',0,1]};
@@ -53,7 +53,7 @@ const Eng=(()=>{let w=null,seq=0;const waits=new Map(),local=new Map();
 /* ---------------- state ---------------- */
 let H=null,stage=null,panel=null;
 const U={active:false,entry:null,view:'result',tool:'move',lassoOp:'protect',brush:.018,quality:ls('quality',1400),showOcr:true,langs:ls('langs',['vie','eng']),
- fmt:ls('fmt','pdf'),exportSize:ls('exportSize','0'),pdfSize:ls('pdfSize','auto'),pdfOcr:ls('pdfOcr',true),zoom:'fit',scale:1,panX:0,panY:0,split:.5,token:0,busy:0,cancel:false,space:false};
+ ocrEngine:ls('ocrEngine','auto'),ocrOnlyLow:false,ocrOnlyReviewed:ls('ocrOnlyReviewed',false),ocrSel:-1,fmt:ls('fmt','pdf'),exportSize:ls('exportSize','0'),pdfSize:ls('pdfSize','auto'),pdfOcr:ls('pdfOcr',true),zoom:'fit',scale:1,panX:0,panY:0,split:.5,token:0,busy:0,cancel:false,space:false};
 const msg=t=>H.setStatus(t);
 function busy(on,t){U.busy+=on?1:-1;if(U.busy<0)U.busy=0;if(H.busy)H.busy(U.busy>0,t)}
 function natural(en){return Math.max(en.img.naturalWidth,en.img.naturalHeight)}
@@ -66,7 +66,7 @@ const base=n=>String(n).replace(/\.[^.]+$/,'');
 function defaults(){const d=ls('defaults',null);const j=Scan.defaultJob(d&&d.mode||'document');if(d){Object.assign(j.params,d.params||{});for(const k of ['autoCrop','deskew','aspect'])if(d[k]!=null)j[k]=d[k]}return j}
 function page(en){if(!en.scan){en.scan={job:defaults(),history:[],future:[],last:null,result:null,before:null,ocr:null,detected:null,loaded:false};en.scan.last=JSON.stringify(en.scan.job);restoreSaved(en)}return en.scan}
 async function storeKey(en){try{if(window.T17VisionEngine)return await window.T17VisionEngine.imageKey(en)}catch(e){}return en.name+':'+en.img.naturalWidth+'x'+en.img.naturalHeight}
-async function restoreSaved(en){const pg=en.scan;try{const k=await storeKey(en);pg.key=k;const saved=ls('job.'+k,null);if(saved&&saved.job&&saved.job.version===1&&!pg.touched){pg.job=Object.assign(Scan.defaultJob(saved.job.mode),saved.job);pg.ocr=saved.ocr||null;pg.last=JSON.stringify(pg.job);pg.restored=true;if(U.entry===en){buildPanel();render();msg('Đã khôi phục cấu hình scan đã lưu cho ảnh này')}}}catch(e){}pg.loaded=true}
+async function restoreSaved(en){const pg=en.scan;try{const k=await storeKey(en);pg.key=k;const saved=ls('job.'+k,null);if(saved&&saved.job&&saved.job.version===1&&!pg.touched){pg.job=Object.assign(Scan.defaultJob(saved.job.mode),saved.job);pg.ocr=migrateOcr(saved.ocr);pg.last=JSON.stringify(pg.job);pg.restored=true;if(U.entry===en){buildPanel();render();msg('Đã khôi phục cấu hình scan đã lưu cho ảnh này')}}}catch(e){}pg.loaded=true}
 let saveT=null;function save(en){clearTimeout(saveT);saveT=setTimeout(async()=>{const pg=en.scan;if(!pg)return;const k=pg.key||await storeKey(en);pg.key=k;lss('job.'+k,{job:pg.job,ocr:pg.ocr,at:Date.now()});
  const idx=ls('index',[]).filter(x=>x!==k);idx.push(k);while(idx.length>150){const old=idx.shift();try{localStorage.removeItem(LS+'job.'+old)}catch(e){}}lss('index',idx)},400)}
 // Undo / redo per page with T17History (history.js): many steps, memory-bounded, listed in the History popover.
@@ -130,7 +130,7 @@ function drawOverlay(){if(!ov||!U.entry)return;const x=ov.getContext('2d'),W=ov.
   if(e.rect){const a=N([e.rect[0],e.rect[1]]),b=N([e.rect[2],e.rect[3]]);x.setLineDash([6/U.scale,4/U.scale]);x.fillRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);x.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);x.setLineDash([])}
   else if(e.poly){x.setLineDash([6/U.scale,4/U.scale]);x.beginPath();e.poly.map(N).forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.fill();x.stroke();x.setLineDash([])}
   else if(e.points&&U.tool!=='move'){x.globalAlpha=.35;x.lineCap=x.lineJoin='round';x.lineWidth=(e.size||.02)*Math.max(W,Hh);x.beginPath();e.points.map(N).forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));if(e.points.length===1){const p=N(e.points[0]);x.lineTo(p[0]+.1,p[1])}x.stroke();x.globalAlpha=1}}
- if(U.showOcr&&pg.ocr&&pg.ocr.sig===geomSig(pg.job)&&U.view==='result'){x.lineWidth=lw;for(const [i,l] of pg.ocr.lines.entries()){const b=l.bbox;x.strokeStyle=i===U.ocrSel?'#ffd166':l.conf<.6?'#f2a65a':'#4c8dffaa';x.strokeRect(b.x*W,b.y*Hh,b.w*W,b.h*Hh)}}
+ if(U.showOcr&&pg.ocr&&pg.ocr.sig===geomSig(pg.job)&&U.view==='result'){x.lineWidth=lw;for(const [i,l] of pg.ocr.lines.entries()){const b=l.bbox;x.strokeStyle=i===U.ocrSel?'#ffd166':l.status==='edited'?'#9fe3b4':l.status==='confirmed'?'#3ccf7a':Doc.isLow(pg.ocr,l)?'#f2a65a':'#4c8dffaa';x.strokeRect(b.x*W,b.y*Hh,b.w*W,b.h*Hh)}}
  if(drag&&drag.kind==='rect'){const [a,b]=[drag.a,drag.b];x.strokeStyle=drag.tool==='crop'?'#fff':'#3ccf7a';x.lineWidth=2/U.scale;x.setLineDash([7/U.scale,5/U.scale]);x.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);x.setLineDash([])}
  if(drag&&drag.kind==='lasso'){x.strokeStyle=col[U.lassoOp];x.lineWidth=2/U.scale;x.beginPath();drag.pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke()}
  if(drag&&drag.kind==='stroke'){x.strokeStyle=drag.tool==='eraser'?'#ff5d6c':'#4c8dff';x.globalAlpha=.45;x.lineCap=x.lineJoin='round';x.lineWidth=U.brush*Math.max(W,Hh);x.beginPath();drag.pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke();x.globalAlpha=1}
@@ -227,8 +227,15 @@ function panelHTML(){
   '<div class="ss-f"><div class="ss-r"><label for="ss_bs">Cỡ cọ</label><output data-out="brush"></output></div><input id="ss_bs" type="range" min="3" max="80" data-brush></div>'+
   '<div class="ss-info" data-info="edits"></div><div class="ss-g2"><button type="button" class="ss-b" data-ss="popEdit">Bỏ thao tác cuối</button><button type="button" class="ss-b dng" data-ss="clearEdits">Xóa mọi chỉnh tay</button></div>'+
   '<button type="button" class="ss-b ss-wide" data-ss="autoProtect" title="Dùng Semantic Vision (Human Face Vision) tìm ảnh chân dung trên trang và tự thêm vùng bảo vệ">Tự bảo vệ ảnh chân dung (Semantic Vision)</button>',closed.edit)+
- sec('ocr','OCR · đọc chữ và số','<div class="ss-g2">'+chk('vie','Tiếng Việt','data-lang')+chk('eng','Tiếng Anh / số','data-lang')+'</div><button type="button" class="ss-b pri ss-wide" data-ss="ocr">Nhận dạng chữ (OCR)</button><div class="ss-info" data-info="ocr"></div>'+chk('showOcr','Hiện khung chữ trên trang (nhấp đúp vào khung để sửa)','data-u')+
-  '<div class="ss-ocr" data-ocr hidden></div><div class="ss-g2"><button type="button" class="ss-b" data-ss="copyText">Sao chép chữ</button><button type="button" class="ss-b" data-ss="saveTxt">Lưu .txt</button></div>',closed.ocr)+
+ sec('ocr','OCR · đọc chữ và số','<div class="ss-f"><div class="ss-r"><label for="ss_oe">Bộ máy OCR</label></div><select id="ss_oe" data-u="ocrEngine"><option value="auto">Tự động (theo chế độ scan)</option><option value="tesseract">Chữ in · Tesseract (nhanh)</option><option value="vietocr">Chữ viết tay tiếng Việt · VietOCR</option></select></div>'+
+  '<div class="ss-g2">'+chk('vie','Tiếng Việt','data-lang')+chk('eng','Tiếng Anh / số','data-lang')+'</div><button type="button" class="ss-b pri ss-wide" data-ss="ocr">Nhận dạng chữ (OCR)</button><button type="button" class="ss-b ss-wide" data-ss="ocrCancel" hidden>Dừng OCR</button><div class="ss-info" data-info="ocr"></div>'+chk('showOcr','Hiện khung chữ trên trang (nhấp đúp vào khung để sửa)','data-u')+
+  '<div class="ss-rev" data-rev hidden><div class="ss-zoom" data-zoom hidden><canvas></canvas><div class="ss-zi"></div></div>'+
+  '<div class="ss-g2"><button type="button" class="ss-b" data-ss="ocrNextLow" title="Tới dòng tin cậy thấp kế tiếp chưa xem (N)">Dòng cần xem kế tiếp</button><button type="button" class="ss-b" data-ss="ocrCompare" title="Chạy thêm bộ máy còn lại để so sánh từng dòng. Không tự gộp: bạn chọn bản đúng.">So sánh 2 bộ máy</button></div>'+
+  chk('ocrOnlyLow','Chỉ hiện dòng cần xem lại','data-u')+'<div class="ss-ocr" data-ocr></div>'+
+  '<p class="ss-small">Enter: xác nhận dòng và sang dòng sau · ✓ xác nhận · ↺ bỏ phần tự sửa dấu. Màu: cam = tin cậy thấp, xanh lá = đã xác nhận / đã sửa. Chạy lại OCR vẫn giữ các dòng bạn đã sửa / xác nhận.</p>'+
+  '<div class="ss-g2"><button type="button" class="ss-b" data-ss="confirmAll" title="Đánh dấu mọi dòng còn lại là đã xem">Xác nhận tất cả</button><button type="button" class="ss-b" data-ss="copyText">Sao chép chữ</button></div>'+
+  '<div class="ss-g2"><button type="button" class="ss-b" data-ss="saveTxt">Lưu .txt</button><button type="button" class="ss-b" data-ss="saveJson" title="Toàn bộ kết quả: vị trí, chữ, độ tin cậy, bộ máy / phiên bản model, trạng thái xác nhận">Lưu .json</button></div>'+
+  chk('ocrOnlyReviewed','Khi xuất TXT / JSON / PDF: chỉ lấy dòng đã xác nhận hoặc đã sửa','data-u')+'</div>',closed.ocr)+
  sec('preset','Preset & cấu hình','<div class="ss-f"><select data-preset></select></div><div class="ss-g2"><button type="button" class="ss-b" data-ss="applyPreset">Áp dụng</button><button type="button" class="ss-b dng" data-ss="delPreset">Xóa preset</button></div>'+
   '<div class="ss-f"><input class="ss-in" data-pname placeholder="Tên preset mới…" maxlength="40"></div><button type="button" class="ss-b ss-wide" data-ss="savePreset">Lưu cài đặt hiện tại thành preset</button>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="setDefault" title="Ảnh mới mở sẽ dùng chế độ và cài đặt này">Đặt làm mặc định</button><button type="button" class="ss-b" data-ss="applyAll">Áp dụng cho mọi ảnh</button></div>'+
@@ -262,14 +269,47 @@ function updateInfo(){if(!panel)return;const en=U.entry,pg=en&&en.scan,m=pg&&pg.
  set('geom',g,!j.quad&&j.autoCrop&&d&&d.method!=='full');
  const pt=m&&m.pattern;set('pattern',!m?'…':!pt?'Không kiểm tra (đang giữ nguyên nền giấy)':pt.type==='none'?'Không thấy dòng kẻ / ô / chấm trên giấy':'<b>'+esc(pt.label)+'</b><br>khoảng cách '+(pt.spacing||'?')+' px · độ đều '+Math.round(pt.confidence*100)+'%'+(m.patternRemoved?' · đã xóa '+m.patternRemoved.toLocaleString('vi-VN')+' điểm ảnh':pt.confidence<.5?' · chưa chắc chắn nên chưa xóa (chọn "Luôn xóa")':''));
  const c={protect:0,erase:0,restore:0};for(const e of j.edits)c[e.op]++;set('edits',j.edits.length?'Bảo vệ: <b>'+c.protect+'</b> · Tẩy: <b>'+c.erase+'</b> · Khôi phục: <b>'+c.restore+'</b>':'Chưa có chỉnh tay. Các thao tác được lưu như lớp riêng, sửa/bỏ được bất cứ lúc nào.');
- const o=pg.ocr,ok=o&&o.sig===geomSig(j);set('ocr',!o?(window.T17VisionEngine&&window.T17VisionEngine.available?'Chưa nhận dạng. OCR chạy offline bằng module Text & Number Vision.':'OCR cần bản desktop có module Text & Number Vision (Cài đặt → AI Module Manager).'):(ok?'<b>'+o.lines.length+' dòng</b> · '+o.words+' từ · tin cậy TB '+Math.round(o.conf*100)+'% · '+(o.langs||[]).join('+')+(o.edited?' · đã sửa tay':''):'Trang đã thay đổi hình học sau khi OCR · bấm Nhận dạng lại'),o&&!ok);
- renderOcrList()}
-function renderOcrList(){const box2=panel.querySelector('[data-ocr]'),pg=U.entry&&U.entry.scan,o=pg&&pg.ocr;if(!o||!o.lines.length){box2.hidden=true;box2.innerHTML='';return}
- if(box2.dataset.for===o.at+':'+o.lines.length&&box2.childElementCount)return;box2.dataset.for=o.at+':'+o.lines.length;box2.hidden=false;box2.innerHTML='';
- o.lines.forEach((l,i)=>{const t=document.createElement('textarea');t.rows=1;t.value=l.text;t.dataset.i=i;t.className=(l.conf<.6?'low ':'')+(l.edited?'edited':'');t.title='Tin cậy '+Math.round(l.conf*100)+'%';
-  t.addEventListener('focus',()=>{U.ocrSel=i;drawOverlay()});t.addEventListener('input',()=>{l.text=t.value;l.edited=true;const ws=t.value.trim().split(/\s+/);if(l.words&&l.words.length===ws.length)l.words.forEach((w,k)=>w.text=ws[k]);else l.words=null;o.edited=true;t.classList.add('edited');save(U.entry)});box2.append(t)})}
-function focusOcr(i){const s=panel.querySelector('[data-sec=ocr]');s.classList.remove('closed');const t=panel.querySelector('[data-ocr] textarea[data-i="'+i+'"]');if(t){t.focus();t.scrollIntoView({block:'nearest'})}}
-function bindPanel(){
+ const o=pg.ocr,ok=o&&o.sig===geomSig(j);set('ocr',!o?(window.T17VisionEngine&&window.T17VisionEngine.available?'Chưa nhận dạng. OCR chạy offline bằng module Text & Number Vision.':'OCR cần bản desktop có module Text & Number Vision (Cài đặt → AI Module Manager).'):(ok?'<b>'+o.lines.length+' dòng</b> · '+o.words+' từ · tin cậy TB '+Math.round(o.conf*100)+'%<br>'+esc(o.engine.label)+(o.engine.version?' '+esc(o.engine.version):'')+(o.engine.lexicon?' · từ điển':'')+' · '+(o.ms/1000).toFixed(1)+' s'+
+  '<br>Cần xem lại: <b>'+o.review.low+'</b> · đã xác nhận: <b>'+o.review.confirmed+'</b> · đã sửa: <b>'+o.review.edited+'</b>'+(o.compared?' · đã so sánh '+Object.keys(o.compared).length+' bộ máy':''):'Trang đã thay đổi hình học sau khi OCR · bấm Nhận dạng lại'),o&&!ok);
+ {const b=panel.querySelector('[data-ocr]');if(!b||!b.dataset.lock)renderOcrList()}}
+function migrateOcr(o){if(!o||!o.lines)return null;if(o.schema)return Doc.stats(o); // saved by v0.9 or earlier
+ const d=Doc.fromDetections(o.lines.map(l=>({text:l.text,bbox:l.bbox,words:l.words||[],confidence:l.conf})),{engine:'tesseract',languages:o.langs,ms:o.ms,at:o.at,sig:o.sig});
+ o.lines.forEach((l,i)=>{if(l.edited&&d.lines[i])d.lines[i].status='edited'});return Doc.stats(d)}
+function rowHtml(o,l,i){const low=Doc.isLow(o,l),st=l.status,pct=Math.round(l.conf*100);
+ return '<div class="ss-ol st-'+st+(low?' low':'')+(i===U.ocrSel?' sel':'')+'" data-i="'+i+'"><div class="ss-oh"><span class="ss-oc" title="Độ tin cậy của bộ máy OCR">'+pct+'%</span>'+(st!=='auto'?'<span class="ss-os">'+(st==='edited'?'đã sửa':'đã xác nhận')+'</span>':'')+(l.orphan?'<span class="ss-os warn" title="Dòng bạn đã sửa nhưng lần OCR mới không tìm thấy ở vị trí này">giữ lại</span>':'')+
+  '<span class="ss-sp"></span>'+(l.raw?'<button type="button" class="ss-ob" data-oa="revert" title="Đã tự sửa dấu: '+esc(l.raw)+' → '+esc(l.text)+'. Bấm để dùng bản máy đọc gốc">↺</button>':'')+'<button type="button" class="ss-ob'+(st==='confirmed'?' on':'')+'" data-oa="confirm" title="Xác nhận dòng này đúng (Enter)">✓</button></div>'+
+  '<textarea rows="1" spellcheck="false" data-i="'+i+'">'+esc(l.text)+'</textarea>'+(l.alt||[]).map((a,k)=>'<button type="button" class="ss-alt" data-oa="alt" data-k="'+k+'" title="Bộ máy khác đọc là (tin cậy '+Math.round(a.conf*100)+'%). Bấm để dùng bản này">'+esc(a.label||a.engine)+': <b>'+esc(a.text)+'</b></button>').join('')+'</div>'}
+function renderOcrList(force){const rev=panel.querySelector('[data-rev]'),box2=panel.querySelector('[data-ocr]'),pg=U.entry&&U.entry.scan,o=pg&&pg.ocr;if(!rev)return;
+ if(!o||!o.lines.length){rev.hidden=true;box2.innerHTML='';box2.dataset.for='';return}rev.hidden=false;
+ const key=o.at+':'+o.lines.length+':'+U.ocrOnlyLow+':'+(o.compared?Object.keys(o.compared).join():'');if(!force&&box2.dataset.for===key&&box2.childElementCount)return;box2.dataset.for=key;
+ box2.innerHTML=o.lines.map((l,i)=>U.ocrOnlyLow&&!Doc.isLow(o,l)&&i!==U.ocrSel?'':rowHtml(o,l,i)).join('')||'<p class="ss-small">Không còn dòng nào cần xem lại.</p>';zoomLine()}
+function refreshRow(i){const pg=U.entry&&U.entry.scan,o=pg&&pg.ocr,r=panel.querySelector('.ss-ol[data-i="'+i+'"]');if(!o||!r)return;const t=r.querySelector('textarea'),had=document.activeElement===t,pos=had?t.selectionStart:0;
+ const tmp=document.createElement('div');tmp.innerHTML=rowHtml(o,o.lines[i],i);const n=tmp.firstChild;r.replaceWith(n);if(had){const nt=n.querySelector('textarea');nt.focus();nt.setSelectionRange(pos,pos)}}
+function ocrChanged(i){const en=U.entry;if(i!=null)refreshRow(i);updateInfoOnly();drawOverlay();save(en);if(H.history)try{H.history.note&&H.history.note('scan.ocr')}catch(e){}}
+function updateInfoOnly(){const keep=panel.querySelector('[data-ocr]');keep.dataset.lock='1';updateInfo();delete keep.dataset.lock}
+function selectLine(i,focus){U.ocrSel=i;panel.querySelectorAll('.ss-ol.sel').forEach(e=>e.classList.remove('sel'));const r=panel.querySelector('.ss-ol[data-i="'+i+'"]');if(r){r.classList.add('sel');if(focus){const t=r.querySelector('textarea');t.focus();r.scrollIntoView({block:'nearest'})}}zoomLine();drawOverlay()}
+// Zoomed crop of the selected line from the scanned page, low-confidence words outlined.
+function zoomLine(){const z=panel.querySelector('[data-zoom]'),pg=U.entry&&U.entry.scan,o=pg&&pg.ocr,l=o&&o.lines[U.ocrSel],src=pg&&pg.result&&pg.result.canvas;
+ if(!z)return;if(!l||!src||o.sig!==geomSig(pg.job)){z.hidden=true;return}z.hidden=false;
+ const W=src.width,Hh=src.height,b=l.bbox,pad=b.h*Hh*.35,sx=Math.max(0,b.x*W-pad),sy=Math.max(0,b.y*Hh-pad),sw=Math.min(W-sx,b.w*W+2*pad),sh=Math.min(Hh-sy,b.h*Hh+2*pad);
+ const c=z.querySelector('canvas'),maxW=Math.max(200,z.clientWidth||300),k=Math.min(4,maxW/sw,110/sh);c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));
+ const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);
+ x.lineWidth=2;for(const w of l.words||[]){if(!w.bbox||w.conf>=(o.lowBelow||.6)*.75)continue;x.strokeStyle='#f2a65a';x.strokeRect((w.bbox.x*W-sx)*k,(w.bbox.y*Hh-sy)*k,w.bbox.w*W*k,w.bbox.h*Hh*k)}
+ const lw=(l.words||[]).filter(w=>w.conf<(o.lowBelow||.6)*.75).map(w=>w.text);
+ z.querySelector('.ss-zi').textContent='Dòng '+(U.ocrSel+1)+'/'+o.lines.length+' · tin cậy '+Math.round(l.conf*100)+'%'+(lw.length?' · từ cần xem: '+lw.join(', '):'')+(l.changes&&l.changes.length?' · tự sửa dấu: '+l.changes.map(c=>c.from+'→'+c.to).join(', '):'')}
+function focusOcr(i){const s=panel.querySelector('[data-sec=ocr]');s.classList.remove('closed');if(U.ocrOnlyLow){U.ocrOnlyLow=false;panel.querySelector('[data-u=ocrOnlyLow]').checked=false;renderOcrList(true)}selectLine(i,true)}
+// Enter in an OCR line (registered in T17Keys, scope scan): confirm it and go to the next one.
+function ocrField(){const a=document.activeElement;return a&&a.tagName==='TEXTAREA'&&a.closest&&a.closest('.ss-ocr')?a:null}
+function confirmAndNext(e){const t=ocrField();if(!t||e&&e.isComposing)return;const box2=panel.querySelector('[data-ocr]'),o=U.entry.scan.ocr,i=+t.dataset.i;Doc.confirm(o,i);ocrChanged(i);
+ const rows=[...box2.querySelectorAll('.ss-ol')].map(r=>+r.dataset.i),k=rows.indexOf(i);if(k>=0&&k<rows.length-1)selectLine(rows[k+1],true)}
+function nextLow(){const o=U.entry&&U.entry.scan&&U.entry.scan.ocr;if(!o)return msg('Chưa có kết quả OCR');const n=o.lines.length;for(let d=1;d<=n;d++){const i=((U.ocrSel<0?-1:U.ocrSel)+d)%n;if(Doc.isLow(o,o.lines[i])){focusOcr(i);return}}msg('Không còn dòng tin cậy thấp chưa xem')}
+function bindOcrList(){const box2=panel.querySelector('[data-ocr]');
+ box2.addEventListener('focusin',e=>{const t=e.target.closest('textarea');if(t)selectLine(+t.dataset.i)});
+ box2.addEventListener('input',e=>{const t=e.target.closest('textarea');if(!t)return;const o=U.entry.scan.ocr,i=+t.dataset.i,was=o.lines[i].status;Doc.edit(o,i,t.value);if(o.lines[i].status!==was)ocrChanged(i);else{updateInfoOnly();save(U.entry)}});
+ box2.addEventListener('click',e=>{const b=e.target.closest('[data-oa]');if(!b)return;const r=b.closest('.ss-ol'),i=+r.dataset.i,o=U.entry.scan.ocr,a=b.dataset.oa;
+  if(a==='confirm')Doc.confirm(o,i,o.lines[i].status!=='confirmed');else if(a==='revert')Doc.revert(o,i);else if(a==='alt')Doc.useAlt(o,i,+b.dataset.k);
+  ocrChanged(i);selectLine(i,a!=='confirm')})}
+function bindPanel(){bindOcrList();
  panel.addEventListener('click',e=>{const h=e.target.closest('.ss-sec>h3');if(h){const s=h.parentElement;s.classList.toggle('closed');const c=ls('closed',{});c[s.dataset.sec]=s.classList.contains('closed');lss('closed',c);return}
   const m=e.target.closest('[data-mode]');if(m&&U.entry){const pg=page(U.entry);if(pg.job.mode!==m.dataset.mode){pg.job.mode=m.dataset.mode;pg.job.params=Object.assign({},Scan.MODE[m.dataset.mode].params);commit();buildPanel();render();msg('Chế độ '+Scan.MODE[m.dataset.mode].label+' · '+Scan.MODE[m.dataset.mode].desc)}return}
   const t=e.target.closest('[data-ptool]');if(t){setTool(t.dataset.ptool);return}
@@ -284,7 +324,7 @@ function bindPanel(){
   else if(i.dataset.p||i.dataset.angle!=null){commit();if(i.tagName==='SELECT')render()}
   else if(i.dataset.lop!=null){U.lassoOp=i.value;if(U.tool==='lasso')setTool('lasso')}
   else if(i.dataset.lang){U.langs=[...panel.querySelectorAll('[data-lang]:checked')].map(x=>x.dataset.lang);if(!U.langs.length){U.langs=['eng'];i.checked=true}lss('langs',U.langs)}
-  else if(i.dataset.u){const k=i.dataset.u;U[k]=i.type==='checkbox'?i.checked:i.value;lss(k,U[k]);if(k==='showOcr')drawOverlay()}
+  else if(i.dataset.u){const k=i.dataset.u;U[k]=i.type==='checkbox'?i.checked:i.value;lss(k,U[k]);if(k==='showOcr')drawOverlay();if(k==='ocrOnlyLow')renderOcrList(true)}
   else if(i.dataset.cfgfile!=null&&i.files[0]){importCfg(i.files[0]);i.value=''}});
  panel.addEventListener('dblclick',e=>{const i=e.target;if(i.dataset&&i.dataset.p&&i.type==='range'&&U.entry){const pg=page(U.entry),k=i.dataset.p;pg.job.params[k]=Scan.MODE[pg.job.mode].params[k];commit();buildPanel();render()}});
 }
@@ -304,6 +344,9 @@ function act(a){const en=U.entry,pg=en&&page(en);
   case 'popEdit':if(!en||!pg.job.edits.length)return;pg.job.edits.pop();commit();render();return;
   case 'clearEdits':if(!en||!pg.job.edits.length)return;pg.job.edits=[];commit();render();msg('Đã xóa mọi chỉnh tay (Ctrl+Z để lấy lại)');return;
   case 'autoProtect':return autoProtect();case 'ocr':return ocrNow();
+  case 'ocrCancel':try{V().cancel()}catch(e){}return;case 'ocrCompare':return compareNow();case 'ocrNextLow':return nextLow();
+  case 'confirmAll':if(pg&&pg.ocr){pg.ocr.lines.forEach((l,i)=>Doc.confirm(pg.ocr,i));ocrChanged();renderOcrList(true);msg('Đã xác nhận '+pg.ocr.lines.length+' dòng')}else msg('Chưa có kết quả OCR');return;
+  case 'saveJson':if(pg&&pg.ocr){const d=JSON.parse(Doc.toJSON(pg.ocr,{image:en.name,scanMode:pg.job.mode,app:'T17 Sketch Studio'}));if(U.ocrOnlyReviewed)d.lines=d.lines.filter(Doc.reviewed);saveBlob(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}),base(en.name)+'_ocr.json');msg('Đã lưu '+d.lines.length+' dòng (.json)')}else msg('Chưa có kết quả OCR');return;
   case 'copyText':if(pg&&pg.ocr){const t=textOf(pg.ocr);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>msg('Đã sao chép '+t.length+' ký tự'),()=>msg('Không sao chép được'))}else msg('Chưa có kết quả OCR');return;
   case 'saveTxt':if(pg&&pg.ocr)saveBlob(new Blob([textOf(pg.ocr)],{type:'text/plain;charset=utf-8'}),base(en.name)+'_scan.txt');else msg('Chưa có kết quả OCR');return;
   case 'applyPreset':{const v=panel.querySelector('[data-preset]').value;if(!en)return;if(v.startsWith('m:')){pg.job.mode=v.slice(2);pg.job.params=Object.assign({},Scan.MODE[pg.job.mode].params)}else{const p=userPresets()[+v.slice(2)];if(p)applyPreset(pg.job,p)}commit();buildPanel();render();msg('Đã áp dụng preset');return}
@@ -320,20 +363,38 @@ async function importCfg(file){try{const o=JSON.parse(await file.text());if(o.ty
  if(o.preset&&Scan.MODE[o.preset.mode]&&U.entry){const pg=page(U.entry);applyPreset(pg.job,o.preset);if(o.job&&o.job.edits&&confirmJob(o.job))Object.assign(pg.job,{quad:o.job.quad,crop:o.job.crop,rotate:o.job.rotate,angle:o.job.angle,edits:o.job.edits,quadSource:o.job.quad?'manual':null});commit();render()}
  buildPanel();msg('Đã nhập cấu hình Smart Scan')}catch(e){msg('Không nhập được cấu hình: '+e.message)}}
 function confirmJob(j){return Array.isArray(j.edits)&&(!j.quad||j.quad.length===4)}
-function textOf(o){return o.lines.map(l=>l.text).join('\n')}
+function textOf(o){return Doc.toText(o,{onlyReviewed:U.ocrOnlyReviewed})}
 
 /* ---------------- OCR & Semantic Vision ---------------- */
 function V(){const v=window.T17VisionEngine;if(!v||!v.available)throw new Error('OCR / Semantic Vision chỉ có trong bản desktop, với module đã cài trong AI Module Manager');return v}
 async function renderAt(en,limit,noCache){const pg=page(en),sl=Math.min(natural(en),SRC_MAX),m=await Eng.run('process',en.id+'@'+sl,pixels(en,sl),{scanJob:exportJob(pg),limit,noCache:!!noCache});absorb(pg,m.meta);return {canvas:canvasOf(m),meta:m.meta}}
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
-async function runOcr(en){const v=V(),pg=page(en);const r=await renderAt(en,Math.min(OCR_LIMIT,natural(en)*1.2|0),true);const key=(await v.imageKey(en))+':scan:'+hash(JSON.stringify(pg.job))+':'+U.langs.join('+');
- const out=await v.run('t17.text-vision',r.canvas,{imageKey:key,options:{mode:'all',languages:U.langs}});
- const lines=out.detections.filter(d=>d.text).map(d=>({text:d.text,bbox:d.bbox,words:(d.words||[]).map(w=>({text:w.text,bbox:w.bbox})),conf:d.confidence||0}));
- const words=lines.reduce((a,l)=>a+(l.words?l.words.length:l.text.split(/\s+/).length),0),conf=lines.length?lines.reduce((a,l)=>a+l.conf,0)/lines.length:0;
- pg.ocr={lines,words,conf,langs:out.languages,ms:out.ms,at:Date.now(),sig:geomSig(pg.job)};save(en);return pg.ocr}
-async function ocrNow(){const en=U.entry;if(!en)return;busy(true,'OCR · đang đọc chữ…');msg('OCR đang chạy offline (Tesseract · '+U.langs.join(' + ')+')…');
- try{const o=await runOcr(en);if(U.entry===en){updateInfo();drawOverlay();panel.querySelector('[data-sec=ocr]').classList.remove('closed')}msg('OCR xong: '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · sửa trực tiếp trong danh sách')}
- catch(e){msg('OCR: '+e.message)}finally{busy(false)}}
+async function planOk(id){const v=window.T17VisionEngine;if(!v||!v.host)return false;try{const r=await v.host.plan(id);return !!(r&&r.ok)}catch(e){return false}}
+// Which engine to use: the user's choice, or by scan mode (handwriting / sketch -> VietOCR when installed).
+async function engineFor(pg,want){want=want||U.ocrEngine;const hand=await planOk('t17.handwriting-vi');
+ if(want==='vietocr'){if(!hand)throw new Error('Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt (VietOCR)". Mở Cài đặt → AI Module Manager → Install (gói có sẵn trong thư mục model-packs)');return 'vietocr'}
+ if(want==='tesseract')return 'tesseract';
+ return hand&&U.langs.includes('vie')&&['handwriting','sketch'].includes(pg.job.mode)?'vietocr':'tesseract'}
+async function runOcr(en,engine,onProgress){const v=V(),pg=page(en);const eid=engine||await engineFor(pg),E=Doc.ENGINES[eid];
+ const r=await renderAt(en,Math.min(OCR_LIMIT,natural(en)*1.2|0),true);const key=(await v.imageKey(en))+':scan:'+hash(JSON.stringify(pg.job))+':'+U.langs.join('+')+':'+eid;
+ const options=eid==='vietocr'?{correct:U.langs.includes('vie')}:{mode:'all',languages:U.langs};
+ const out=await v.run(E.module,r.canvas,{imageKey:key,options,onProgress});
+ return Doc.fromDetections(out.detections,{engine:eid,module:out.moduleId,version:out.version,languages:out.languages||['vie'],lexicon:out.lexicon,pipeline:out.meta&&out.meta.pipeline,recogniser:out.meta&&out.meta.recogniser,ms:out.ms,sig:geomSig(pg.job)})}
+// New reading for the page; the user's edited / confirmed lines are carried over.
+async function readPage(en,engine,onProgress){const pg=page(en),doc=await runOcr(en,engine,onProgress),c=Doc.carryOver(doc,pg.ocr);pg.ocr=doc;U.ocrSel=-1;save(en);return Object.assign(doc,{carried:c})}
+function ocrRunning(on){const b=panel&&panel.querySelector('[data-ss=ocrCancel]'),g=panel&&panel.querySelector('[data-ss=ocr]');if(b)b.hidden=!on;if(g)g.disabled=on;U.ocrBusy=on}
+const progressMsg=label=>p=>{const t=label+' · dòng '+Math.min(p.total,p.done+1)+'/'+p.total;msg(t);if(H.busy)H.busy(true,t)};
+async function ocrNow(){const en=U.entry;if(!en||U.ocrBusy)return;let eid;try{eid=await engineFor(page(en))}catch(e){msg('OCR: '+e.message);return}const E=Doc.ENGINES[eid];
+ busy(true,'OCR · '+E.label+'…');ocrRunning(true);msg('OCR đang chạy offline ('+E.label+(eid==='tesseract'?' · '+U.langs.join(' + '):'')+')…');
+ try{const o=await readPage(en,eid,progressMsg('OCR · '+E.label));if(U.entry===en){updateInfo();renderOcrList(true);drawOverlay();panel.querySelector('[data-sec=ocr]').classList.remove('closed')}
+  msg('OCR xong ('+E.label+'): '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · '+o.review.low+' dòng cần xem lại'+(o.carried.kept?' · giữ '+o.carried.kept+' dòng bạn đã sửa/xác nhận':''))}
+ catch(e){msg(e.cancelled?'Đã dừng OCR':'OCR: '+e.message)}finally{busy(false);ocrRunning(false)}}
+async function compareNow(){const en=U.entry,pg=en&&page(en),o=pg&&pg.ocr;if(!o||U.ocrBusy){msg('Hãy nhận dạng trước, rồi so sánh');return}
+ const other=o.engine.id==='vietocr'?'tesseract':'vietocr';if(other==='vietocr'&&!await planOk('t17.handwriting-vi')){msg('So sánh cần module "Handwriting OCR tiếng Việt (VietOCR)" (AI Module Manager)');return}
+ const E=Doc.ENGINES[other];busy(true,'So sánh · '+E.label+'…');ocrRunning(true);
+ try{const d=await runOcr(en,other,progressMsg('So sánh · '+E.label));const n=Doc.attachAlt(o,d);Doc.stats(o);save(en);if(U.entry===en){updateInfo();renderOcrList(true)}
+  msg(E.label+' đọc khác ở '+n+' dòng · bấm vào dòng gợi ý dưới ô chữ để dùng bản đó. Không có gì được gộp tự động.')}
+ catch(e){msg(e.cancelled?'Đã dừng':'So sánh: '+e.message)}finally{busy(false);ocrRunning(false)}}
 async function autoProtect(){const en=U.entry;if(!en)return;const pg=page(en);busy(true,'Semantic Vision · tìm ảnh chân dung…');
  try{const v=V(),c=pg.result&&pg.result.canvas;if(!c)throw new Error('Chưa có kết quả scan');const out=await v.run('t17.face-vision',c,{imageKey:(await v.imageKey(en))+':scanface:'+hash(geomSig(pg.job)),options:{smallFaces:true}});
   const faces=out.detections.filter(d=>d.kind==='face');for(const f of faces){const b=f.bbox,cx=b.x+b.w/2,cy=b.y+b.h/2,w=b.w*1.9,h=b.h*2.3;const a=toPage([clamp(cx-w/2,0,1),clamp(cy-h*.42,0,1)]),z=toPage([clamp(cx+w/2,0,1),clamp(cy+h*.58,0,1)]);pg.job.edits.push({op:'protect',rect:[a[0],a[1],z[0],z[1]],auto:'face'})}
@@ -350,7 +411,7 @@ async function pdfPage(en,c){const pg=page(en),colour=(Object.assign({},Scan.MOD
  if(colour==='bw'&&!hasEdits){const d=c.getContext('2d').getImageData(0,0,c.width,c.height);image={kind:'flate',bytes:await deflate(Pdf.grayRows(d,1)),width:c.width,height:c.height,colour:'gray',bpc:1}}
  else if(colour==='gray'&&!hasEdits){const d=c.getContext('2d').getImageData(0,0,c.width,c.height);image={kind:'flate',bytes:await deflate(Pdf.grayRows(d,8)),width:c.width,height:c.height,colour:'gray',bpc:8}}
  else image={kind:'jpeg',bytes:new Uint8Array(await (await toBlob(c,'image/jpeg',.9)).arrayBuffer()),width:c.width,height:c.height,colour:'rgb'};
- let lines=[];if(U.pdfOcr){let o=pg.ocr;if(!o||o.sig!==geomSig(pg.job)){try{o=await runOcr(en)}catch(e){o=null;U.ocrMissing=e.message}}if(o)lines=o.lines}
+ let lines=[];if(U.pdfOcr){let o=pg.ocr;if(!o||o.sig!==geomSig(pg.job)){try{o=await readPage(en)}catch(e){o=null;U.ocrMissing=e.message}}if(o)lines=Doc.linesFor(o,{onlyReviewed:U.ocrOnlyReviewed})}
  return {image,lines,size:U.pdfSize}}
 async function exportCurrent(){const en=U.entry;if(!en){msg('Hãy mở ảnh trước');return}if(U.busyExport)return;U.busyExport=true;U.ocrMissing=null;
  const lim=exportLimit(en);busy(true,'Đang xuất bản scan…');try{const r=await renderAt(en,lim,true);const name=base(en.name)+'_scan';
@@ -376,6 +437,8 @@ function registerKeys(K){if(!K)return;const G='Smart Scan',has=()=>U.active&&!!U
  const T=(id,label,key)=>({id:'scan.tool.'+id,label:'Công cụ: '+label,group:G,scope:sc,keys:[key],enabled:has,run:()=>setTool(id)});
  K.registerAll([
   T('move','Di chuyển / xem','V'),T('corners','Sửa 4 góc giấy (nắn phối cảnh)','K'),T('crop','Cắt khung','X'),T('brush','Cọ khôi phục nét','B'),T('eraser','Tẩy','E'),T('lasso','Lasso (bảo vệ / tẩy / khôi phục)','L'),T('protect','Vùng bảo vệ chữ nhật','P'),
+  {id:'scan.ocrConfirm',label:'OCR: xác nhận dòng đang sửa và sang dòng sau',group:G,scope:sc,keys:['Enter'],input:true,enabled:()=>has()&&!!ocrField(),run:confirmAndNext},
+  {id:'scan.ocrNextLow',label:'OCR: tới dòng tin cậy thấp kế tiếp',group:G,scope:sc,keys:['N'],enabled:()=>has()&&!!(U.entry.scan&&U.entry.scan.ocr),run:nextLow},
   {id:'scan.undo',label:'Hoàn tác (Smart Scan)',group:G,scope:sc,keys:['Ctrl+Z'],repeat:true,enabled:has,run:undo},
   {id:'scan.redo',label:'Làm lại (Smart Scan)',group:G,scope:sc,keys:['Ctrl+Y','Ctrl+Shift+Z'],repeat:true,enabled:has,run:redo},
   {id:'scan.rotateRight',label:'Xoay phải 90°',group:G,scope:sc,keys:['R'],enabled:has,run:()=>rotate(1)},
@@ -406,7 +469,7 @@ function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=sta
   setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel();updateUndo();if(H.onHistory)H.onHistory()}render()},
   forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,undo,redo,
   get history(){return U.entry?hist(page(U.entry)):null},
-  state:U,job:()=>U.entry&&U.entry.scan&&U.entry.scan.job,render,runOcr,setView,setTool,act,engine:Eng,applyCrop,
+  state:U,job:()=>U.entry&&U.entry.scan&&U.entry.scan.job,render,runOcr,readPage,setView,setTool,act,engine:Eng,applyCrop,
   setCrop(r){U.pendingCrop=r;applyCrop()},addEdit(e){const pg=page(U.entry);pg.job.edits.push(e);commit();return render()},setMode(m){const pg=page(U.entry);pg.job.mode=m;pg.job.params=Object.assign({},Scan.MODE[m].params);commit();buildPanel();return render()}}}
 window.T17ScanUI={init};
 })();

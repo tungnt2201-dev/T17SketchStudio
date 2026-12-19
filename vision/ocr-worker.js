@@ -3,7 +3,13 @@
    Nothing is cached in IndexedDB (cacheMethod 'none'), so uninstalling really frees the disk. */
 (function(){ // own scope: runtime scripts loaded with importScripts share the global lexical scope
 'use strict';
-let T=null,files=null,tw=null,twKey='';
+let T=null,files=null,tw=null,twKey='',Vi=null,lexUrl=null;
+// Vietnamese clean-up (vi-text.js, app code): only tokens that are not valid Vietnamese syllables are changed,
+// the raw text is kept next to the corrected one so the UI can show and undo it.
+async function cleanup(out,opt){if(!Vi){importScripts('vi-text.js');Vi=self.T17ViText}
+ if(opt.lexicon&&opt.lexicon!==lexUrl){const r=await fetch(opt.lexicon);if(r.ok){Vi.setLexicon((await r.text()).split(/\r?\n/));lexUrl=opt.lexicon}}else if(!opt.lexicon&&lexUrl){Vi.setLexicon([]);lexUrl=null}
+ for(const d of out){if(!d.text)continue;const raw=Vi.nfc(d.text),r=Vi.correctLine(raw);d.text=r.text;if(r.text!==raw){d.raw=raw;d.changes=r.changes;const t=r.text.split(' ');if(t.length===d.words.length)d.words.forEach((w,i)=>{if(w.text!==t[i]){w.raw=w.text;w.text=t[i];w.corrected=true}})}}
+ return out}
 const post=m=>self.postMessage(m);
 function initRuntime(f){if(T)return;files=f;delete self.module;delete self.exports;importScripts(f['tesseract.min.js']);T=self.Tesseract;if(!T)throw new Error('Không nạp được Tesseract runtime')}
 async function ensure(langs){
@@ -36,6 +42,7 @@ async function recognize(bmp,opt){
   const bx=mode==='all'||mode==='regions'?nb(ln.bbox):union(words.map(w=>w.bbox));
   out.push({kind:'text',label:'text',text:mode==='regions'?null:text,words:mode==='regions'?words.map(w=>({text:'',conf:w.conf,bbox:w.bbox})):words,confidence:words.reduce((a,w)=>a+w.conf,0)/words.length,bbox:bx,maskSource:'bbox'});
  }
+ if(mode==='all'&&opt.correct!==false&&/(^|\+)vie(\+|$)/.test(twKey))await cleanup(out,opt);
  return out;
 }
 function union(bs){let x0=1,y0=1,x1=0,y1=0;for(const b of bs){x0=Math.min(x0,b.x);y0=Math.min(y0,b.y);x1=Math.max(x1,b.x+b.w);y1=Math.max(y1,b.y+b.h)}return {x:x0,y:y0,w:x1-x0,h:y1-y0}}

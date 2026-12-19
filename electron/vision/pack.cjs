@@ -11,7 +11,7 @@ const DATA_EXT = /\.(task|tflite|onnx|traineddata|bin|json|txt|md)$/i;
 const CODE_EXT = /\.(js|cjs|mjs|wasm)$/i;
 const LICENSE_NAMES = /^(LICENSE|LICENSE-[\w-]+|NOTICE|COPYING)$/;
 const PERMISSIONS = new Set(['local-image-processing']);
-const KNOWN_TYPES = new Set(['runtime', 'face-landmarks', 'ocr', 'ocr-language', 'object-detection', 'hand-landmarks', 'pose-landmarks', 'segmentation', 'interactive-segmentation', 'scene-segmentation', 'animal-detection', 'animal-face', 'feet']);
+const KNOWN_TYPES = new Set(['runtime', 'face-landmarks', 'ocr', 'ocr-language', 'object-detection', 'hand-landmarks', 'pose-landmarks', 'segmentation', 'interactive-segmentation', 'scene-segmentation', 'animal-detection', 'animal-face', 'feet', 'handwriting-ocr', 'ocr-lexicon']);
 
 function semver(v) { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '')); return m ? [+m[1], +m[2], +m[3]] : null; }
 function cmpVersion(a, b) { const x = semver(a), y = semver(b); if (!x || !y) return NaN; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; }
@@ -131,7 +131,7 @@ function catalogManifest(c) {
     schemaVersion: 1, id: c.id, name: c.name, version: c.version, type: c.type, kind: c.kind, runtime: c.runtime,
     platform: ['any'], offline: true, models: files.filter(f => isModel(f.path)), assets: files.filter(f => !isModel(f.path)),
     dependencies: c.dependencies.slice(), permissions: ['local-image-processing'], license: c.license, developer: c.developer,
-    description: c.description, tier: c.tier, config: c.config, attribution: c.name + ' — ' + c.developer + '. Nguồn: ' + [...new Set(c.files.map(f => f.source.url))].join(', '),
+    description: c.description, tier: c.tier, config: c.config, attribution: c.name + ' — ' + c.developer + '. Nguồn: ' + [...new Set(c.files.map(f => f.source.url || f.source.origin).filter(Boolean))].join(', '),
     sha256: contentDigest(files)
   };
 }

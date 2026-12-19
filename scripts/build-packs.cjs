@@ -17,7 +17,8 @@ fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(srcCache, { recursive: true
 const NODE_MODULES = { // tarball url -> local package dir (same published bytes)
   'https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-1.5.0.tgz': 'node_modules/@mediapipe/tasks-vision',
   'https://registry.npmjs.org/tesseract.js/-/tesseract.js-7.0.0.tgz': 'node_modules/tesseract.js',
-  'https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-7.0.0.tgz': 'node_modules/tesseract.js-core'
+  'https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-7.0.0.tgz': 'node_modules/tesseract.js-core',
+  'https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz': 'node_modules/onnxruntime-web'
 };
 async function download(url) {
   const f = path.join(srcCache, P.sha256(Buffer.from(url)).slice(0, 16) + '-' + path.basename(new URL(url).pathname));
@@ -29,6 +30,7 @@ async function download(url) {
 }
 async function fileBytes(f) {
   const s = f.source;
+  if (s.local) { const p = path.join(root, s.local); return fs.existsSync(p) ? fs.readFileSync(p) : null; } // built here (scripts/vietocr)
   if (s.member) {
     const local = NODE_MODULES[s.url] && path.join(root, NODE_MODULES[s.url], s.member.replace(/^package\//, ''));
     if (local && fs.existsSync(local)) { const b = fs.readFileSync(local); if (P.sha256(b) === f.sha256) return b; }
@@ -38,10 +40,14 @@ async function fileBytes(f) {
 }
 (async () => {
   const mods = catalog.MODULES.filter(m => m.status === 'available' && (want === 'all' || (want === 'core' ? m.tier === 'core' : want.split(',').includes(m.id))));
-  const license = fs.readFileSync(path.join(root, 'electron/vision/licenses/Apache-2.0.txt'), 'utf8');
-  const built = [];
+  const built = [], skipped = [];
   for (const c of mods) {
+    const license = fs.readFileSync(path.join(root, 'electron/vision/licenses', c.licenseFile || 'Apache-2.0.txt'), 'utf8');
     const files = [];
+    if (c.files.some(f => f.source.local && !fs.existsSync(path.join(root, f.source.local)))) { // e.g. CI without the converted model
+      if (process.argv.includes('--strict')) throw new Error('missing local model files for ' + c.id + ' (see scripts/vietocr/README.md)');
+      console.log('skip', c.id, '(local model files not built: see scripts/vietocr/README.md)'); skipped.push(c.id); continue;
+    }
     for (const f of c.files) {
       const b = await fileBytes(f);
       if (!b || b.length !== f.size || P.sha256(b) !== f.sha256) throw new Error('SHA-256 mismatch for ' + c.id + '/' + f.path);

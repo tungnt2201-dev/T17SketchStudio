@@ -52,7 +52,7 @@ function segment(im,opt){opt=opt||{};const N=im.gray?im:normalise(im),w=N.w,h=N.
  const graphics=[],core=[],marks=[];
  for(const c of comps){const fill=c.area/(c.w*c.h);
   if(c.area<3&&c.h<3){continue}// specks
-  if(c.h>size*3.4||c.w>size*26||(c.w>size*7&&fill<.12&&c.h<size*.6)||(c.w>size*7&&c.h>size*2.2&&fill<.08)||(c.h>size*2.6&&c.w<size*.35)){graphics.push(c);continue}
+  if(c.h>size*3.4||c.w>size*26||(c.w>size*7&&c.h<size*.25)||(c.w>size*7&&fill<.12&&c.h<size*.6)||(c.w>size*7&&c.h>size*2.2&&fill<.08)||(c.h>size*2.6&&c.w<size*.35)){graphics.push(c);continue}
   if(c.h>=size*.62||c.w>=size*1.1)core.push(c);else marks.push(c)}
  if(opt.method!=='chain'){const L=bands(core,marks,size,w,h,opt);if(L)return finishSeg(L,{w,h,g,labels,size,t,graphics})}
  // left-to-right chaining: a component joins the line whose current centre height (near it) matches best

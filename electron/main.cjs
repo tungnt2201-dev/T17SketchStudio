@@ -5,6 +5,9 @@ const vision=require('./vision-main.cjs');
 const harvester=require('./harvester-main.cjs');
 // No background downloads: Chromium would otherwise fetch spell-check dictionaries from Google.
 app.commandLine.appendSwitch('disable-features','SpellcheckService');
+// SharedArrayBuffer for multi-threaded WebAssembly (ONNX handwriting OCR). The window only loads the app's own
+// files and verified model packs (network is blocked), so the cross-origin isolation it normally requires adds nothing.
+app.commandLine.appendSwitch('enable-features','SharedArrayBuffer');
 // registerSchemesAsPrivileged may be called only once: list every custom scheme here.
 protocol.registerSchemesAsPrivileged([...vision.privilegedSchemes,...harvester.privilegedSchemes]);
 let win=null;

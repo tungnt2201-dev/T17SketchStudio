@@ -10,7 +10,10 @@ const NPM = 'https://registry.npmjs.org/';
 const TV_TGZ = NPM + '@mediapipe/tasks-vision/-/tasks-vision-1.5.0.tgz';
 const TJ_TGZ = NPM + 'tesseract.js/-/tesseract.js-7.0.0.tgz';
 const TC_TGZ = NPM + 'tesseract.js-core/-/tesseract.js-core-7.0.0.tgz';
+const ORT_TGZ = NPM + 'onnxruntime-web/-/onnxruntime-web-1.22.0.tgz';
+const GH_LANGDATA = 'https://raw.githubusercontent.com/tesseract-ocr/langdata_lstm/main/';
 const APACHE = { license: 'Apache-2.0', licenseFile: 'Apache-2.0.txt' };
+const MIT_ORT = { license: 'MIT', licenseFile: 'MIT-onnxruntime.txt' };
 
 const MODULES = [
   /* ---------- runtimes (shared, code pinned by hash) ---------- */
@@ -101,6 +104,39 @@ const MODULES = [
     files: [{ path: 'pose_landmarker_lite.task', sha256: '59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a', size: 5777746, source: { url: MP + 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task' } }],
     downloadBytes: 5777746
   },
+  /* ---------- OCR upgrade (v0.10): handwriting engine + Vietnamese word list ---------- */
+  {
+    id: 't17.runtime.onnx', name: 'ONNX Runtime Web', kind: 'runtime', tier: 'optional', status: 'available',
+    version: '1.22.0', type: 'runtime', runtime: 'onnx', developer: 'Microsoft (onnxruntime-web)', ...MIT_ORT,
+    description: 'Bộ chạy model ONNX bằng WebAssembly SIMD (CPU), dùng cho OCR chữ viết tay tiếng Việt.',
+    dependencies: [],
+    files: [
+      { path: 'ort.wasm.min.js', sha256: '65e09376df69107e881b5c34d2d37aed333a366b6d941073ec518168e269b87d', size: 48327, source: { url: ORT_TGZ, member: 'package/dist/ort.wasm.min.js' } },
+      { path: 'ort-wasm-simd-threaded.mjs', sha256: '30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8', size: 20856, source: { url: ORT_TGZ, member: 'package/dist/ort-wasm-simd-threaded.mjs' } },
+      { path: 'ort-wasm-simd-threaded.wasm', sha256: '71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4', size: 11210254, source: { url: ORT_TGZ, member: 'package/dist/ort-wasm-simd-threaded.wasm' } }
+    ],
+    downloadBytes: 20387966
+  },
+  {
+    id: 't17.handwriting-vi', name: 'Handwriting OCR tiếng Việt (VietOCR)', kind: 'model', tier: 'optional', status: 'available',
+    version: '1.0.0', type: 'handwriting-ocr', runtime: 'onnx', developer: 'pbcquoc/vietocr (vgg_transformer) · chuyển ONNX & nén int8 bởi T17', ...APACHE,
+    description: 'Đọc chữ viết tay và chữ in tiếng Việt có dấu theo từng dòng (mạng VGG + Transformer, ~40 MB). Chậm hơn Tesseract (khoảng 1–2 giây/dòng trên CPU) nhưng ít lỗi hơn nhiều với chữ viết tay. Ảnh không rời khỏi máy.',
+    dependencies: ['t17.runtime.onnx'], task: 'handwriting', localOnly: true,
+    files: [
+      { path: 'vietocr_vgg_transformer_enc.w8.onnx', role: 'encoder', sha256: '9a6e6361dec608d75f6141714368ee014246720ebbf2a70a824762acd408ae59', size: 29366394, source: { local: '.cache/vietocr-onnx/vietocr_vgg_transformer_enc.w8.onnx', origin: 'https://vocr.vn/data/vietocr/vgg_transformer.pth' } },
+      { path: 'vietocr_vgg_transformer_dec.w8.onnx', role: 'decoder', sha256: 'e20006f9ff3446e595e35669c9d3c3bfee2831660a216bcda87bca9914570a61', size: 11115180, source: { local: '.cache/vietocr-onnx/vietocr_vgg_transformer_dec.w8.onnx', origin: 'https://vocr.vn/data/vietocr/vgg_transformer.pth' } },
+      { path: 'vocab.json', role: 'vocab', sha256: 'e1f16fc4561b11487b6d131a8f780cbdb571d6b63e9be3be87697e77488a3d5b', size: 762, source: { local: '.cache/vietocr-onnx/vocab.json', origin: 'https://github.com/pbcquoc/vietocr' } }
+    ],
+    downloadBytes: 29366394 + 11115180 + 762
+  },
+  {
+    id: 't17.ocr-lexicon.vie', name: 'Từ điển tiếng Việt cho OCR', kind: 'data', tier: 'optional', status: 'available',
+    version: '1.0.0', type: 'ocr-lexicon', runtime: 'none', developer: 'Tesseract OCR (langdata_lstm vie.wordlist)', ...APACHE,
+    description: '7.300 từ tiếng Việt thông dụng, giúp bước sửa dấu chọn đúng từ khi có nhiều khả năng. Dùng cho cả Tesseract và chữ viết tay.',
+    dependencies: [], config: { language: 'vie' },
+    files: [{ path: 'vie.wordlist.txt', role: 'wordlist', sha256: 'c4a84beef1ab5fea05e5dbb297da983cf671ecce75d07963a8e40123d951c9e0', size: 43046, source: { url: GH_LANGDATA + 'vie/vie.wordlist' } }],
+    downloadBytes: 43046
+  },
   /* ---------- Planned: registered so the UI and dependency checks know them, not installable yet ---------- */
   { id: 't17.feet-vision', name: 'Feet Vision', kind: 'model', tier: 'optional', status: 'planned', version: '0.0.0', type: 'feet', runtime: 'onnx', developer: 'T17', license: 'TBD', description: 'Bàn chân, giày dép, hướng đặt chân. Chưa có model phân phối phù hợp.', dependencies: [], files: [] },
   { id: 't17.animal-face', name: 'Animal Face', kind: 'model', tier: 'optional', status: 'planned', version: '0.0.0', type: 'animal-face', runtime: 'onnx', developer: 'T17', license: 'TBD', description: 'Mắt, tai, mõm, khuôn mặt động vật.', dependencies: ['t17.animal-vision'], files: [] },
@@ -131,7 +167,7 @@ const MODULES = [
   },
 ];
 
-const RUNTIMES = { mediapipe: { api: 1, module: 't17.runtime.mediapipe' }, tesseract: { api: 1, module: 't17.runtime.tesseract' }, onnx: { api: 0, module: null } };
+const RUNTIMES = { mediapipe: { api: 1, module: 't17.runtime.mediapipe' }, tesseract: { api: 1, module: 't17.runtime.tesseract' }, onnx: { api: 1, module: 't17.runtime.onnx' }, none: { api: 1, module: null } }; // none = data used by app code (word lists)
 const ALLOWED_HOSTS = ['storage.googleapis.com', 'raw.githubusercontent.com', 'registry.npmjs.org'];
 
 const byId = new Map(MODULES.map(m => [m.id, m]));
