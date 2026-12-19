@@ -53,7 +53,7 @@ async function addCollage(page, name, mp, layout, withText) {
 const idle = page => page.waitForFunction(() => !document.getElementById('busy').classList.contains('on'), null, { timeout: 120000 }).then(() => page.waitForTimeout(150));
 async function analyze(page, mods, opts) {
   return page.evaluate(async ([mods, opts]) => {
-    const U = T17SemanticUI.state; for (const m of ['t17.face-vision', 't17.text-vision', 't17.object-vision', 't17.hand-vision', 't17.pose-vision']) U.modules[m] = mods.includes(m);
+    const U = T17SemanticUI.state; for (const m of ['t17.face-vision', 't17.text-vision', 't17.object-vision', 't17.hand-vision', 't17.pose-vision', 't17.segmentation', 't17.animal-vision']) U.modules[m] = mods.includes(m);
     Object.assign(U, opts || {}); const t0 = performance.now(); await T17SemanticUI.analyze();
     const sc = T17App.entry().scene; return { ms: Math.round(performance.now() - t0), report: (document.querySelector('.sv-report') || {}).textContent || '', objects: sc ? sc.objects.map(o => ({ id: o.id, kind: o.kind, text: o.text, conf: o.confidence, lm: o.landmarks ? o.landmarks.length : 0, edited: o.userEdited, name: o.name, modelId: o.modelId })) : [] };
   }, [mods, opts || {}]);
@@ -150,6 +150,75 @@ async function peakDuring(app, fn) { let peak = await memMB(app), on = true; con
       if (inPoly(f.features.leftEye, nx, ny) || inPoly(f.features.rightEye, nx, ny)) { e += d; ne++; } else if (inPoly(f.features.lips, nx, ny) || nx < f.bbox.x - .1 || nx > f.bbox.x + f.bbox.w + .1) { o += d; no++; } }
     return { eyes: e / Math.max(1, ne), other: o / Math.max(1, no), ne }; });
   check('F6. Mức bảo vệ theo từng bộ phận chỉ đổi vùng bộ phận đó', pw.ne > 10 && pw.eyes > 4 * Math.max(.5, pw.other), 'chênh lệch TB trong mắt ' + pw.eyes.toFixed(1) + ' / ở môi và nền ' + pw.other.toFixed(2) + ' (' + pw.ne + ' px mắt)');
+  /* ---------- Segmentation, Animal Vision, Magic Select (optional packs installed in the app) ---------- */
+  for (const id of ['t17.object-vision', 't17.segmentation', 't17.animal-vision', 't17.magic-select']) { const r0 = await host(page, 'installFile', { file: packFile(id) }); if (!r0.ok) throw new Error('install ' + id + ': ' + r0.error); }
+  await page.evaluate(() => T17SemanticUI.refreshModules());
+  const segOf = a => a.objects.filter(o => o.kind === 'segment');
+  const maskInfo = () => page.evaluate(() => T17App.entry().scene.objects.filter(o => o.mask && o.mask.type === 'raster').map(o => ({ id: o.id, kind: o.kind, label: o.label, cov: T17RasterMask.area(o.mask), bbox: o.bbox })));
+  a = await analyze(page, ['t17.segmentation']);
+  let mi = await maskInfo(); const lab = l => mi.find(x => x.label === l);
+  metrics.segmentation = { ms: a.ms, labels: mi.map(x => x.label + ' ' + (x.cov * 100).toFixed(1) + '%') };
+  check('S1. Person Segmentation: người, tóc, da mặt, quần áo theo điểm ảnh (ảnh thật)', lab('person') && lab('hair') && lab('face-skin') && lab('clothes') && lab('person').cov > .25 && lab('person').cov < .6 && lab('hair').bbox.y < lab('face-skin').bbox.y && lab('clothes').bbox.y > lab('face-skin').bbox.y,
+    mi.map(x => x.label + ' ' + (x.cov * 100).toFixed(1) + '%').join(', ') + ' · ' + a.report.trim());
+  await addFile(page, path.join(PHOTOS, 'chelsea.png'));
+  a = await analyze(page, ['t17.segmentation', 't17.animal-vision']); mi = await maskInfo();
+  const cat = mi.find(x => x.kind === 'animal' && x.label === 'cat');
+  check('S2. Ảnh mèo: không nhận nhầm thành người; Animal Vision tìm ra mèo kèm mask', segOf(a).length === 0 && cat && cat.cov > .4, 'segment người: ' + segOf(a).length + ' · ' + a.objects.filter(o => o.kind === 'animal').map(o => o.name + ' ' + Math.round(o.conf * 100) + '%').join(', ') + (cat ? ' · mask ' + (cat.cov * 100).toFixed(0) + '% ảnh' : '') + ' · ' + a.report.trim());
+  await addFile(page, path.join(PHOTOS, 'coffee.png'));
+  a = await analyze(page, ['t17.segmentation', 't17.animal-vision']);
+  check('S3. Ảnh không có người / động vật → không có kết quả, không lỗi', a.objects.length === 0 && !/Lỗi/.test(a.report), a.report.trim());
+  // Magic Select: one stroke drawn with the mouse on the overlay, then a negative (Alt) stroke
+  await addFile(page, path.join(PHOTOS, 'astronaut.png'), 'astro-magic.png');
+  a = await analyze(page, ['t17.segmentation']);
+  await page.evaluate(() => T17SemanticUI.startMagic()); await page.waitForTimeout(300);
+  const cbox = await page.locator('.wrap canvas').boundingBox();
+  const tMagic = Date.now();
+  await page.mouse.move(cbox.x + cbox.width * .35, cbox.y + cbox.height * .6); await page.mouse.down(); await page.mouse.move(cbox.x + cbox.width * .45, cbox.y + cbox.height * .65, { steps: 6 }); await page.mouse.up();
+  await page.waitForFunction(() => !T17SemanticUI.magic.busy && T17SemanticUI.magic.objId, null, { timeout: 120000 });
+  const magicMs = Date.now() - tMagic;
+  const m1 = await page.evaluate(() => { const sc = T17App.entry().scene, o = T17Semantic.find(sc, T17SemanticUI.magic.objId), p = sc.objects.find(x => x.label === 'person'), W = 256, H = 256;
+    const a = T17RasterMask.sample(o.mask, W, H), b = T17RasterMask.sample(p.mask, W, H); let i = 0, u = 0; for (let k = 0; k < a.length; k++) { const x = a[k] >= .5, y = b[k] >= .5; if (x && y) i++; if (x || y) u++; }
+    return { cov: T17RasterMask.area(o.mask), iou: i / u, strokes: T17SemanticUI.magic.strokes.length, n: sc.objects.filter(x => x.label === 'magic-select').length }; });
+  if (fs.existsSync('/mnt/project-files/semantic-vision')) await page.screenshot({ path: path.join(ROOT, '.cache', 'ui-magic-select.png') });
+  await page.evaluate(async () => { const m = T17SemanticUI.magic; m.strokes.push({ negative: true, points: [[.33, .45], [.45, .45]] }); await T17SemanticUI.runMagic(T17App.entry()); });
+  const m2 = await page.evaluate(() => { const o = T17Semantic.find(T17App.entry().scene, T17SemanticUI.magic.objId); return { cov: T17RasterMask.area(o.mask), n: T17App.entry().scene.objects.filter(x => x.label === 'magic-select').length }; });
+  await page.evaluate(() => T17SemanticUI.endMagic());
+  metrics.magicMs = magicMs;
+  check('S4. Magic Select: tô một nét bằng chuột → mask cả người; nét trừ (Alt) thu nhỏ cùng vùng đó', m1.n === 1 && m1.iou > .7 && m2.n === 1 && m2.cov < m1.cov * .97,
+    'mask ' + (m1.cov * 100).toFixed(1) + '% ảnh, trùng mask Person Segmentation IoU ' + m1.iou.toFixed(2) + ' · sau nét trừ ' + (m2.cov * 100).toFixed(1) + '% · ' + (magicMs / 1000).toFixed(1) + ' s/lần (CPU)');
+  // pixel-mask protection: hair "preserve" changes pixels inside the hair only; hair -> Sketch Focus polygons
+  const hp = await page.evaluate(async () => {
+    const en = T17App.entry(), sc = en.scene; for (const o of sc.objects.slice()) if (o.label !== 'hair') T17Semantic.removeObject(sc, o.id);
+    const hair = sc.objects[0]; const grab = () => { const c = document.querySelector('.wrap canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height); };
+    const wait = () => new Promise(r => { const t = setInterval(() => { if (!document.getElementById('busy').classList.contains('on')) { clearInterval(t); r(); } }, 50); });
+    await T17App.render(); await wait(); const off = grab(); T17Semantic.updateObject(sc, hair.id, { protect: { enabled: true, mode: 'preserve', amount: 1 } }); await T17App.render(); await wait(); const on = grab();
+    const W = on.width, H = on.height, al = T17RasterMask.sample(hair.mask, W, H), b = hair.bbox; let ins = 0, ni = 0, out = 0, no = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x, i = k * 4, d = Math.abs(on.data[i] - off.data[i]) + Math.abs(on.data[i + 1] - off.data[i + 1]) + Math.abs(on.data[i + 2] - off.data[i + 2]), nx = x / W, ny = y / H;
+      if (al[k] > .9) { ins += d; ni++; } else if (nx < b.x - .08 || nx > b.x + b.w + .08 || ny > b.y + b.h + .08) { out += d; no++; } }
+    T17SemanticUI.selection.clear(); T17SemanticUI.selection.add(hair.id); T17SemanticUI.renderPanel(); document.querySelector('[data-sv="toSelection"]').click();
+    const shapes = T17App.focus.getState().mask.shapes.map(s => s.type + ':' + (s.points ? s.points.length : 0)); document.querySelector('#focusClear').click(); T17App.setApp('studio');
+    return { inside: ins / Math.max(1, ni), outside: out / Math.max(1, no), ni, shapes }; });
+  check('S5. Bảo vệ theo mask điểm ảnh (Tóc: giữ ảnh gốc) chỉ đổi vùng tóc; tóc → vùng chọn Sketch Focus', hp.ni > 50 && hp.inside > 10 && hp.outside < .5 && hp.shapes.length >= 1 && hp.shapes.every(x => /^polygon:\d+/.test(x)),
+    'chênh lệch TB trong tóc ' + hp.inside.toFixed(1) + ' / ngoài ' + hp.outside.toFixed(2) + ' · Sketch Focus nhận ' + hp.shapes.join(', '));
+  // Sketch Focus also applies the protection rules (face "preserve" here)
+  a = await analyze(page, ['t17.face-vision']);
+  const fp = await page.evaluate(async () => {
+    const en = T17App.entry(), sc = en.scene, f = sc.objects.find(o => o.kind === 'face'); for (const o of sc.objects.slice()) if (o !== f) T17Semantic.removeObject(sc, o.id);
+    T17Semantic.updateObject(sc, f.id, { protect: { enabled: true, mode: 'preserve', amount: 1 } });
+    T17App.setApp('focus'); const st = T17App.focus.getState().settings; const grab = () => { const c = document.querySelector('#focusStage canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height); };
+    const rerender = async () => { T17App.focus.setSettings(st); await new Promise(r => setTimeout(r, 2500)); };
+    T17SemanticUI.state.protect.enabled = false; await rerender(); const off = grab(); T17SemanticUI.state.protect.enabled = true; await rerender(); const on = grab();
+    const W = on.width, H = on.height, b = f.bbox; let ins = 0, ni = 0, out = 0, no = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, d = Math.abs(on.data[i] - off.data[i]) + Math.abs(on.data[i + 1] - off.data[i + 1]) + Math.abs(on.data[i + 2] - off.data[i + 2]), nx = x / W, ny = y / H;
+      if (nx > b.x + b.w * .25 && nx < b.x + b.w * .75 && ny > b.y + b.h * .25 && ny < b.y + b.h * .75) { ins += d; ni++; } else if (nx < b.x - .12 || nx > b.x + b.w + .12 || ny > b.y + b.h + .12) { out += d; no++; } }
+    T17App.setApp('studio'); return { inside: ins / ni, outside: out / no }; });
+  check('S6. Sketch Focus cũng áp dụng vùng bảo vệ (mặt: giữ ảnh gốc)', fp.inside > 8 && fp.outside < .5, 'chênh lệch TB trong mặt ' + fp.inside.toFixed(1) + ' / ngoài ' + fp.outside.toFixed(2));
+  // uninstall the optional packs again (Face Vision cannot be removed while Segmentation depends on it)
+  let ru = await host(page, 'uninstall', 't17.face-vision');
+  const blocked = !ru.ok && /segmentation/.test((ru.dependents || []).join() + ru.error);
+  for (const id of ['t17.animal-vision', 't17.magic-select', 't17.segmentation', 't17.object-vision']) { const r0 = await host(page, 'uninstall', id); if (!r0.ok) throw new Error('uninstall ' + id + ': ' + r0.error); }
+  check('S7. Gỡ được các module tùy chọn; Face Vision không gỡ được khi Segmentation còn dùng', blocked, ru.error || '');
+  await page.evaluate(() => T17SemanticUI.refreshModules());
   /* ---------- 4. multiple faces ---------- */
   await addCollage(page, 'group.png', 2, [['astronaut.png', .2, .5, .7], ['camera.png', .55, .45, .6], ['astronaut.png', .85, .6, .35]]);
   a = await analyze(page, ['t17.face-vision']);

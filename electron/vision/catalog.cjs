@@ -103,10 +103,32 @@ const MODULES = [
   },
   /* ---------- Planned: registered so the UI and dependency checks know them, not installable yet ---------- */
   { id: 't17.feet-vision', name: 'Feet Vision', kind: 'model', tier: 'optional', status: 'planned', version: '0.0.0', type: 'feet', runtime: 'onnx', developer: 'T17', license: 'TBD', description: 'Bàn chân, giày dép, hướng đặt chân. Chưa có model phân phối phù hợp.', dependencies: [], files: [] },
-  { id: 't17.animal-vision', name: 'Animal Vision', kind: 'model', tier: 'optional', status: 'planned', version: '0.0.0', type: 'animal-detection', runtime: 'mediapipe', developer: 'T17', license: 'TBD', description: 'Nhận diện chi tiết loài động vật. Hiện Object Vision đã phát hiện chó, mèo, chim, ngựa, bò… ở mức khung bao.', dependencies: ['t17.runtime.mediapipe'], files: [] },
   { id: 't17.animal-face', name: 'Animal Face', kind: 'model', tier: 'optional', status: 'planned', version: '0.0.0', type: 'animal-face', runtime: 'onnx', developer: 'T17', license: 'TBD', description: 'Mắt, tai, mõm, khuôn mặt động vật.', dependencies: ['t17.animal-vision'], files: [] },
   { id: 't17.scene-vision', name: 'Scene Vision', kind: 'model', tier: 'optional', status: 'planned', version: '0.0.0', type: 'scene-segmentation', runtime: 'onnx', developer: 'T17', license: 'TBD', description: 'Trời, cây, núi, nước, đường, cảnh vật.', dependencies: [], files: [] },
-  { id: 't17.segmentation', name: 'Segmentation', kind: 'model', tier: 'optional', status: 'planned', version: '0.0.0', type: 'segmentation', runtime: 'mediapipe', developer: 'T17', license: 'TBD', description: 'Mask chủ thể chính xác theo pixel.', dependencies: ['t17.runtime.mediapipe'], files: [] }
+  {
+    id: 't17.segmentation', name: 'Person Segmentation', kind: 'model', tier: 'optional', status: 'available',
+    version: '1.0.0', type: 'segmentation', runtime: 'mediapipe', developer: 'Google (MediaPipe Selfie Multiclass 256×256)', ...APACHE,
+    description: 'Mask theo điểm ảnh cho người: tóc, da mặt, da người, quần áo, phụ kiện và toàn bộ người (tách khỏi nền). Chỉ chạy khi ảnh có khuôn mặt (dùng Face Vision để tránh nhận nhầm). Phù hợp nhất với chân dung / người cỡ vừa.',
+    dependencies: ['t17.runtime.mediapipe', 't17.face-vision'], task: 'segment',
+    files: [{ path: 'selfie_multiclass_256x256.tflite', role: 'segmenter', sha256: 'c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0', size: 16371837, source: { url: MP + 'image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite' } }],
+    downloadBytes: 16371837
+  },
+  {
+    id: 't17.magic-select', name: 'Magic Select', kind: 'model', tier: 'optional', status: 'available',
+    version: '1.0.0', type: 'interactive-segmentation', runtime: 'mediapipe', developer: 'Google (MediaPipe Interactive Segmenter · MagicTouch v2)', ...APACHE,
+    description: 'Tô một nét lên vật bất kỳ để lấy mask theo điểm ảnh của vật đó; tô thêm để mở rộng, giữ Alt khi tô để trừ bớt. Trên CPU mỗi lần tính mất vài giây.',
+    dependencies: ['t17.runtime.mediapipe'], task: 'interactive',
+    files: [{ path: 'interactive_segmentation.task', role: 'interactive', sha256: '38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03', size: 30525312, source: { url: MP + 'interactive_segmenter_v2/magic_touch/int8/1/interactive_segmentation.task' } }],
+    downloadBytes: 30525312
+  },
+  {
+    id: 't17.animal-vision', name: 'Animal Vision', kind: 'model', tier: 'optional', status: 'available',
+    version: '1.0.0', type: 'animal-detection', runtime: 'mediapipe', developer: 'Google (MediaPipe DeepLab-v3) + Object Vision · tích hợp T17', ...APACHE,
+    description: 'Tìm chó, mèo, chim, ngựa, bò, cừu, voi, gấu, ngựa vằn, hươu cao cổ. Chó, mèo, chim, ngựa, bò, cừu có mask theo điểm ảnh; voi, gấu, ngựa vằn, hươu chỉ có khung (dùng Magic Select để lấy mask). Không phân biệt giống loài.',
+    dependencies: ['t17.runtime.mediapipe', 't17.object-vision'], task: 'animal',
+    files: [{ path: 'deeplab_v3.tflite', role: 'deeplab', sha256: 'ff36e24d40547fe9e645e2f4e8745d1876d6e38b332d39a82f0bf0f5d1d561b3', size: 2780176, source: { url: MP + 'image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite' } }],
+    downloadBytes: 2780176
+  },
 ];
 
 const RUNTIMES = { mediapipe: { api: 1, module: 't17.runtime.mediapipe' }, tesseract: { api: 1, module: 't17.runtime.tesseract' }, onnx: { api: 0, module: null } };

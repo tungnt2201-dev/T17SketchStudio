@@ -3,26 +3,37 @@
    installed modules the app stays in Classic Only and this UI only explains how to enable it. */
 (function(){
 'use strict';
-const Scene=window.T17Semantic,Apply=window.T17SemanticApply,Eng=window.T17VisionEngine,FD=window.T17FaceDetail,host=Eng&&Eng.host;
+const Scene=window.T17Semantic,Apply=window.T17SemanticApply,Eng=window.T17VisionEngine,FD=window.T17FaceDetail,RM=window.T17RasterMask,host=Eng&&Eng.host;
 const $=id=>document.getElementById(id);
 const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=n=>'<svg class="i"><use href="#i-'+n+'"/></svg>';
 const MB=b=>b==null?'–':b<1048576?(b/1024).toFixed(0)+' KB':(b/1048576).toFixed(1)+' MB';
-const KIND_VI={face:'Khuôn mặt',text:'Chữ / số',object:'Đồ vật',hand:'Bàn tay',pose:'Tư thế',region:'Vùng thủ công',group:'Nhóm'};
-const TASK_KIND={face:'face',ocr:'text',object:'object',hand:'hand',pose:'pose'};
+const KIND_VI={animal:'Động vật',segment:'Vùng người (mask)',face:'Khuôn mặt',text:'Chữ / số',object:'Đồ vật',hand:'Bàn tay',pose:'Tư thế',region:'Vùng thủ công',group:'Nhóm'};
+const TASK_KIND={face:'face',ocr:'text',object:'object',hand:'hand',pose:'pose',segment:'segment',animal:'animal'};
+// Vietnamese names for model labels (COCO objects, hands, pose); the label itself stays in English for the data.
+const LABEL_VI={person:'Người',bicycle:'Xe đạp',car:'Ô tô',motorcycle:'Xe máy',airplane:'Máy bay',bus:'Xe buýt',train:'Tàu hỏa',truck:'Xe tải',boat:'Thuyền','traffic light':'Đèn giao thông','fire hydrant':'Trụ cứu hỏa','stop sign':'Biển dừng','parking meter':'Đồng hồ đỗ xe',bench:'Ghế dài',
+ bird:'Chim',cat:'Mèo',dog:'Chó',horse:'Ngựa',sheep:'Cừu',cow:'Bò',elephant:'Voi',bear:'Gấu',zebra:'Ngựa vằn',giraffe:'Hươu cao cổ',backpack:'Ba lô',umbrella:'Ô (dù)',handbag:'Túi xách',tie:'Cà vạt',suitcase:'Va li',frisbee:'Đĩa ném',skis:'Ván trượt tuyết',snowboard:'Ván trượt',
+ 'sports ball':'Quả bóng',kite:'Diều','baseball bat':'Gậy bóng chày','baseball glove':'Găng bóng chày',skateboard:'Ván trượt',surfboard:'Ván lướt sóng','tennis racket':'Vợt tennis',bottle:'Chai','wine glass':'Ly rượu',cup:'Cốc',fork:'Nĩa',knife:'Dao',spoon:'Thìa',bowl:'Bát',
+ banana:'Chuối',apple:'Táo',sandwich:'Bánh mì kẹp',orange:'Cam',broccoli:'Bông cải',carrot:'Cà rốt','hot dog':'Xúc xích',pizza:'Pizza',donut:'Bánh vòng',cake:'Bánh ngọt',chair:'Ghế',couch:'Ghế sofa','potted plant':'Chậu cây',bed:'Giường','dining table':'Bàn ăn',toilet:'Bồn cầu',
+ tv:'Tivi',laptop:'Laptop',mouse:'Chuột máy tính',remote:'Điều khiển',keyboard:'Bàn phím','cell phone':'Điện thoại',microwave:'Lò vi sóng',oven:'Lò nướng',toaster:'Máy nướng bánh',sink:'Bồn rửa',refrigerator:'Tủ lạnh',book:'Sách',clock:'Đồng hồ',vase:'Bình hoa',scissors:'Kéo',
+ 'teddy bear':'Gấu bông','hair drier':'Máy sấy tóc',toothbrush:'Bàn chải','hand-left':'Bàn tay trái','hand-right':'Bàn tay phải',hand:'Bàn tay','person-pose':'Tư thế người'};
+const REGION_TREAT=[['face','Vẽ nét dịu hơn (như mặt)'],['preserve','Giữ nguyên ảnh gốc'],['stylize','Giữ nét đậm, dễ đọc'],['hide','Che vùng (làm mờ)']];
+const MASK_COLOR={person:'#7aa2ff',hair:'#ffb35c','face-skin':'#ff7aa8','body-skin':'#ffd6a0',clothes:'#4cd6c8',others:'#c9a0ff',animal:'#9be36b','magic-select':'#ffe066'};
 const OCR_MODES=[['all','All Text · toàn bộ văn bản'],['numbers','Numbers Only · số, ngày, số đo'],['alnum','Alphanumeric · mã chữ + số'],['regions','Detect Regions · chỉ vùng chữ']];
 const TEXT_TREAT=[['preserve','Preserve Text · giữ nguyên chữ (bỏ qua filter)'],['stylize','Stylize Text · vẫn vẽ nhưng giữ dễ đọc'],['hide','Hide Text · che vùng chữ (không phục hồi nền)'],['none','Không xử lý riêng']];
 const LS=k=>{try{return JSON.parse(localStorage.getItem('t17v.'+k))}catch(e){return null}},SS=(k,v)=>{try{localStorage.setItem('t17v.'+k,JSON.stringify(v))}catch(e){}};
 const U=Object.assign({modules:{},ocrMode:'all',langs:['vie','eng'],textTreat:'preserve',gpu:false,smallFaces:true,overlay:true,kinds:{face:true,landmarks:true,parts:true,text:true,object:true,hand:true,pose:true,region:true,group:true},
   protect:{enabled:true,faceCalm:.7,faceFeather:.5,textFeather:.25}},LS('ui')||{});
-U.kinds=Object.assign({parts:true},U.kinds);if(!Array.isArray(U.partSel))U.partSel=['leftEye','rightEye','leftIris','rightIris','leftBrow','rightBrow','nose','lips'];
+U.kinds=Object.assign({parts:true,segment:true,animal:true},U.kinds);if(!Array.isArray(U.partSel))U.partSel=['leftEye','rightEye','leftIris','rightIris','leftBrow','rightBrow','nose','lips'];
 const saveUI=()=>SS('ui',U);
-let editParts=false;// Face Details: dragging the points of the selected face's parts
+let editParts=false;
+const magic={active:false,strokes:[],objId:null,busy:false};// Magic Select session (interactive segmentation)// Face Details: dragging the points of the selected face's parts
 let App=null,mods=[],running=false,sel=new Set(),drawKind=null,lastReport='',pane=null;
 
 /* ---------------- module list ---------------- */
 async function refreshModules(){if(!host){mods=[];return mods}const r=await host.list();mods=r.ok?r.value:[];updatePill();return mods}
-const analyzers=()=>mods.filter(m=>m.kind==='model'&&m.task&&m.status!=='planned');
+const analyzers=()=>mods.filter(m=>m.kind==='model'&&m.task&&m.task!=='interactive'&&m.status!=='planned');
+const magicModule=()=>mods.find(m=>m.task==='interactive');
 const usable=m=>m.status==='installed'&&m.state==='enabled';
 function updatePill(){const p=$('aiPill');if(!p)return;const n=mods.filter(m=>m.kind==='model'&&usable(m)).length;p.innerHTML='<i></i>'+(n?'Offline · AI cục bộ ('+n+')':'Offline · Classic Only');p.title=n?'Các model nhận diện chạy trên máy này, không gửi ảnh ra Internet':'Không có model AI nào đang bật — bộ lọc cổ điển chạy đầy đủ'}
 
@@ -50,7 +61,7 @@ async function analyze(){
    const memBefore=await renderMem();App.busy(true,'Đang phân tích: '+m.name+'…');App.msg('Semantic Vision · '+m.name+' (chạy cục bộ)…');
    const res=await Eng.run(m.id,en.img,{imageKey:en.key,options:optionsFor(m)});
    const dets=res.detections.map(d=>{if(d.kind==='text'){d.textClass=Scene.classifyText(d.text);d.name=(d.text||'Vùng chữ').slice(0,40);d.protect={enabled:U.textTreat!=='none',mode:U.textTreat,amount:1}}
-    else if(d.kind==='face')d.name='Khuôn mặt';else d.name=d.label;return d});
+    else if(d.kind==='face')d.name='Khuôn mặt';else d.name=d.name||LABEL_VI[d.label]||d.label;return d});
    const st=Scene.mergeAnalysis(scene,{moduleId:m.id,version:res.version,ms:res.ms,loadMs:res.loadMs,options:optionsFor(m),topology:res.topology},dets);
    const memAfter=await renderMem();if(memBefore&&memAfter&&!res.cached&&res.loadMs)SS('ram.'+m.id,Math.max(0,memAfter-memBefore));
    report.push(m.name+': '+res.detections.length+' kết quả · '+(res.cached?'cache':(res.loadMs?'nạp '+res.loadMs+' ms + ':'')+res.ms+' ms')+(st.kept?' · giữ '+st.kept+' chỉnh sửa tay':'')+(st.skipped?' · bỏ '+st.skipped+' trùng':''));
@@ -65,11 +76,20 @@ function cancel(){Eng.cancel();App.msg('Đã hủy phân tích, runtime đã đ�
 /* ---------------- Studio post-process ---------------- */
 function needs(en){return !!(en&&en.scene&&Apply.hasWork(en.scene,U.protect))}
 async function postProcess(en,r,ctx){
- const sc=en.scene,needCalm=Apply.active(sc,'face','face').length>0;
+ const sc=en.scene,needCalm=Apply.active(sc,null,'face').length>0;
  const calm=needCalm?await ctx.renderWith(Apply.calmConfig(ctx.cfg,U.protect.faceCalm)):null;
  const orig=ctx.original();if(orig.width!==r.width||orig.height!==r.height)return r;
  const out=Apply.composite({styled:r.data,calm:calm&&calm.data,original:orig.data,w:r.width,h:r.height,scene:sc,settings:U.protect});
  return Object.assign({},r,{data:out.data,ms:r.ms+(calm?calm.ms:0),semantic:out.info});
+}
+
+// Sketch Focus: same protection rules on the Focus render (synchronous; calm variant = gentler Focus settings).
+function focusPost(en,img,ctx){
+ const sc=en.scene,needCalm=Apply.active(sc,null,'face').length>0,a=U.protect.faceCalm,s=ctx.settings||{};
+ const calm=needCalm?ctx.renderWith({strength:(s.strength||.7)*(1-.45*a),detail:Math.min(1,(s.detail||.5)+(1-(s.detail||.5))*.35*a),texture:(s.texture||0)*(1-.6*a),splatter:0,contrast:(s.contrast||.5)*(1-.2*a)}):null;
+ const o=ctx.original;if(!o||o.width!==img.width||o.height!==img.height)return img;
+ const out=Apply.composite({styled:img.data,calm:calm&&calm.data,original:o.data,w:img.width,h:img.height,scene:sc,settings:U.protect});
+ return {width:img.width,height:img.height,data:out.data};
 }
 
 /* ---------------- overlay (SVG over the Studio canvas) ---------------- */
@@ -80,13 +100,15 @@ function drawOverlay(){
  if(svg)svg.remove();svg=null;const en=curEn;if(!curWrap||!curWrap.isConnected||!en||App.entry()!==en)return;
  const c=curWrap.querySelector('canvas');if(!c)return;const W=c.width,H=c.height;
  svg=el('svg',{class:'sv-overlay',viewBox:'0 0 '+W+' '+H,width:W,height:H});svg.style.width=W+'px';svg.style.height=H+'px';
- if(drawKind)svg.classList.add('drawing');curWrap.append(svg);bindOverlay(W,H);
+ if(drawKind||magic.active)svg.classList.add('drawing');curWrap.append(svg);bindOverlay(W,H);
+ if(magic.active)for(const st of magic.strokes)svg.append(el('polyline',{points:st.points.map(p=>(p[0]*W).toFixed(1)+','+(p[1]*H).toFixed(1)).join(' '),class:'sv-stroke'+(st.negative?' neg':'')}));
  const sc=en.scene;if(!sc||!U.overlay)return;const fs=Math.max(11,Math.round(Math.max(W,H)/80));
  for(const o of sc.objects){
   if(o.hidden||U.kinds[o.kind]===false)continue;const b=o.bbox,g=el('g',{class:'sv-obj k-'+o.kind+(sel.has(o.id)?' on':'')+(o.locked?' locked':''),'data-id':o.id});
   if(U.kinds.landmarks!==false&&o.landmarks){const topo=sc.topologies[o.landmarkSet];
    if(topo&&topo.edges){let d='';for(const [a,z] of topo.edges){const p=o.landmarks[a],q=o.landmarks[z];if(p&&q)d+='M'+(p[0]*W).toFixed(1)+' '+(p[1]*H).toFixed(1)+'L'+(q[0]*W).toFixed(1)+' '+(q[1]*H).toFixed(1)}g.append(el('path',{d,class:'sv-mesh'}))}
    if(o.kind!=='face'||!topo)for(const p of o.landmarks)g.append(el('circle',{cx:p[0]*W,cy:p[1]*H,r:Math.max(1.5,fs/6),class:'sv-pt'}))}
+  if(o.mask&&o.mask.type==='raster'&&RM){const m=o.mask;g.append(el('image',{href:rasterURL(m,MASK_COLOR[o.label]||MASK_COLOR[o.kind]||'#7aa2ff'),x:m.box.x*W,y:m.box.y*H,width:m.box.w*W,height:m.box.h*H,preserveAspectRatio:'none',class:'sv-raster'+(sel.has(o.id)?' on':'')}))}
   g.append(el('rect',{x:b.x*W,y:b.y*H,width:b.w*W,height:b.h*H,class:'sv-box'}));
   if(o.kind==='face'&&o.features&&U.kinds.parts!==false&&(sel.has(o.id)||sel.size===0)){const editing=editParts&&sel.has(o.id)&&sel.size===1&&!o.locked;
    // big skin areas first, small features on top, point handles above every polygon
@@ -99,12 +121,17 @@ function drawOverlay(){
   svg.append(g);
  }
 }
+const rasterCache=new WeakMap();
+function rasterURL(m,color){let c=rasterCache.get(m);if(c&&c.color===color)return c.url;const cv=document.createElement('canvas');cv.width=m.w;cv.height=m.h;const x=cv.getContext('2d'),id=x.createImageData(m.w,m.h),g=RM.grid(m);
+ const r=parseInt(color.slice(1,3),16),gg=parseInt(color.slice(3,5),16),bb=parseInt(color.slice(5,7),16);for(let i=0;i<g.length;i++){id.data[i*4]=r;id.data[i*4+1]=gg;id.data[i*4+2]=bb;id.data[i*4+3]=Math.round(g[i]*120)}
+ x.putImageData(id,0,0);const url=cv.toDataURL();rasterCache.set(m,{color,url});return url}
 function partGroup(k){if(!FD)return 'x';for(const [g,ks] of Object.entries(FD.GROUPS))if(ks.includes(k))return g;return 'x'}
 function bindOverlay(W,H){
  const pt=e=>{const m=svg.getScreenCTM().inverse(),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return [Math.max(0,Math.min(1,p.x/W)),Math.max(0,Math.min(1,p.y/H))]};
  let drag=null;
  svg.addEventListener('pointerdown',e=>{
   const en=curEn,sc=en&&en.scene;if(e.button!==0)return;const g=e.target.closest('.sv-obj'),h=e.target.dataset&&e.target.dataset.h;
+  if(magic.active){e.stopPropagation();e.preventDefault();if(magic.busy)return;const p=pt(e);drag={mode:'stroke',negative:e.altKey,points:[p],line:el('polyline',{class:'sv-stroke'+(e.altKey?' neg':'')})};svg.append(drag.line);svg.setPointerCapture(e.pointerId);return}
   if(drawKind){e.stopPropagation();e.preventDefault();ensureScene(en).then(()=>{});const p=pt(e);drag={mode:'draw',p0:p,p1:p,rect:el('rect',{class:'sv-draft'})};svg.append(drag.rect);svg.setPointerCapture(e.pointerId);return}
   if(!g||!sc)return;e.stopPropagation();const id=g.dataset.id,o=Scene.find(sc,id);if(!o)return;
   const part=e.target.dataset&&e.target.dataset.part;
@@ -115,6 +142,7 @@ function bindOverlay(W,H){
   drag={mode:h||'move',id,p0:pt(e),b0:Object.assign({},o.bbox),moved:false};svg.setPointerCapture(e.pointerId);drawOverlay();
  });
  svg.addEventListener('pointermove',e=>{if(!drag)return;const p=pt(e);
+  if(drag.mode==='stroke'){const q=drag.points[drag.points.length-1];if(Math.hypot((p[0]-q[0])*W,(p[1]-q[1])*H)>3)drag.points.push(p);drag.line.setAttribute('points',drag.points.map(p=>(p[0]*W).toFixed(1)+','+(p[1]*H).toFixed(1)).join(' '));return}
   if(drag.mode==='draw'){drag.p1=p;const [x0,y0]=drag.p0;drag.rect.setAttribute('x',Math.min(x0,p[0])*W);drag.rect.setAttribute('y',Math.min(y0,p[1])*H);drag.rect.setAttribute('width',Math.abs(p[0]-x0)*W);drag.rect.setAttribute('height',Math.abs(p[1]-y0)*H);return}
   const dx=p[0]-drag.p0[0],dy=p[1]-drag.p0[1];
   if(drag.mode==='vertex'||drag.mode==='part'){const pts=drag.pts0.map((q,i)=>drag.mode==='part'||i===drag.i?[q[0]+dx,q[1]+dy]:q);Scene.setPart(curEn.scene,drag.id,drag.part,pts);drag.moved=true;drawOverlay();return}
@@ -124,6 +152,7 @@ function bindOverlay(W,H){
    if(drag.mode.includes('n')){b.y=Math.min(drag.b0.y+drag.b0.h-.005,drag.b0.y+dy);b.h=drag.b0.y+drag.b0.h-b.y}if(drag.mode.includes('s'))b.h=Math.max(.005,drag.b0.h+dy)}
   drag.moved=true;Scene.updateObject(curEn.scene,drag.id,{bbox:b});drawOverlay()});
  const end=async e=>{if(!drag)return;const d=drag;drag=null;const en=curEn;
+  if(d.mode==='stroke'){magic.strokes.push({negative:d.negative,points:d.points.slice(0,200)});runMagic(en);return}
   if(d.mode==='draw'){const [x0,y0]=d.p0,[x1,y1]=d.p1;if(Math.abs(x1-x0)>.005&&Math.abs(y1-y0)>.005){const sc=await ensureScene(en);
     const o=Scene.addObject(sc,{kind:drawKind,label:drawKind==='region'?'region':drawKind,name:KIND_VI[drawKind]+' (vẽ tay)',bbox:{x:Math.min(x0,x1),y:Math.min(y0,y1),w:Math.abs(x1-x0),h:Math.abs(y1-y0)},text:drawKind==='text'?'':null,
      protect:drawKind==='text'?{enabled:U.textTreat!=='none',mode:U.textTreat,amount:1}:drawKind==='face'?{enabled:true,mode:'face',amount:.7}:{enabled:false,mode:'preserve',amount:1}});
@@ -159,8 +188,9 @@ function renderPanel(note){
   const miss=Scene.moduleStatus(sc,id=>mods.some(m=>m.id===id&&usable(m))).filter(x=>!x.available);
   if(miss.length)h.push('<div class="sv-note warn">Dữ liệu này được tạo bởi module hiện không khả dụng: '+miss.map(x=>esc(x.id)).join(', ')+'. Vẫn xem / sửa / dùng mask được; muốn phân tích lại hãy cài hoặc bật lại trong AI Module Manager.</div>');
   h.push('<div class="sv-sec"><div class="sv-t">Hiển thị</div><div class="sv-row"><label class="sv-chk"><input type="checkbox" data-u="overlay"'+(U.overlay?' checked':'')+'>Overlay</label>'+
-   ['face','landmarks','parts','text','object','hand','pose'].map(k=>'<label class="sv-chk"><input type="checkbox" data-kind="'+k+'"'+(U.kinds[k]!==false?' checked':'')+'>'+(k==='landmarks'?'Landmark':k==='parts'?'Bộ phận mặt':KIND_VI[k])+'</label>').join('')+'</div></div>');
-  h.push('<div class="sv-sec"><div class="sv-t">Đối tượng ('+sc.objects.length+')<span class="sv-sp"></span><button class="sv-ib" data-sv="draw:region" title="Vẽ thêm vùng thủ công">＋ Vùng</button><button class="sv-ib" data-sv="draw:text" title="Vẽ thêm vùng chữ">＋ Chữ</button><button class="sv-ib" data-sv="draw:face" title="Vẽ thêm khuôn mặt">＋ Mặt</button></div>');
+   ['face','landmarks','parts','text','segment','animal','object','hand','pose'].map(k=>'<label class="sv-chk"><input type="checkbox" data-kind="'+k+'"'+(U.kinds[k]!==false?' checked':'')+'>'+(k==='landmarks'?'Landmark':k==='parts'?'Bộ phận mặt':KIND_VI[k])+'</label>').join('')+'</div></div>');
+  h.push('<div class="sv-sec"><div class="sv-t">Đối tượng ('+sc.objects.length+')<span class="sv-sp"></span>'+(magicModule()&&usable(magicModule())?'<button class="sv-ib'+(magic.active?' on':'')+'" data-sv="magic" title="Magic Select (W): tô lên một vật để lấy mask theo điểm ảnh">✦ Magic</button>':'')+'<button class="sv-ib" data-sv="draw:region" title="Vẽ thêm vùng thủ công">＋ Vùng</button><button class="sv-ib" data-sv="draw:text" title="Vẽ thêm vùng chữ">＋ Chữ</button><button class="sv-ib" data-sv="draw:face" title="Vẽ thêm khuôn mặt">＋ Mặt</button></div>');
+  if(magic.active)h.push('<div class="sv-note">Magic Select: tô một nét lên vật cần chọn · tô thêm để mở rộng · giữ <b>Alt</b> khi tô để trừ bớt · <b>Enter</b> hoặc Esc để xong'+(magic.busy?' · <b>đang tính…</b>':'')+' <button class="sv-ib" data-sv="magicDone">Xong</button></div>');
   if(drawKind)h.push('<div class="sv-note">Kéo trên ảnh để vẽ '+KIND_VI[drawKind].toLowerCase()+' · Esc để hủy</div>');
   h.push('<div class="sv-list">'+(sc.objects.length?sc.objects.map(o=>'<div class="sv-item'+(sel.has(o.id)?' on':'')+(o.hidden?' hid':'')+'" data-obj="'+esc(o.id)+'"><span class="sv-k k-'+o.kind+'"></span><span class="sv-nm">'+esc(o.kind==='text'&&o.text?o.text:o.name)+'</span><span class="sv-cf">'+(o.confidence!=null?Math.round(o.confidence*100)+'%':o.source.type==='manual'?'tay':'')+'</span>'+
    '<button class="sv-ib'+(o.protect.enabled?' on':'')+'" data-tog="protect" title="Bảo vệ vùng khi dựng">🛡</button><button class="sv-ib'+(o.hidden?'':' on')+'" data-tog="hidden" title="Ẩn/hiện overlay">👁</button><button class="sv-ib'+(o.locked?' on':'')+'" data-tog="locked" title="Khóa">🔒</button></div>').join(''):'<div class="sv-note">Không tìm thấy đối tượng nào. Bạn có thể vẽ vùng thủ công.</div>')+'</div>');
@@ -170,7 +200,7 @@ function renderPanel(note){
     '<input class="sv-in" data-f="name" value="'+esc(o.name)+'" placeholder="Tên"><input class="sv-in" data-f="label" value="'+esc(o.label)+'" placeholder="Nhãn / class">'+
     (o.kind==='text'||o.text!=null?'<textarea class="sv-in" data-f="text" rows="2" placeholder="Nội dung chữ (sửa tay được)">'+esc(o.text||'')+'</textarea><div class="sv-t2">Loại: '+esc(o.textClass||Scene.classifyText(o.text))+'</div>':'')+
     (o.maskSource==='bbox'&&o.kind!=='face'?'<div class="sv-note">Vùng này chỉ là khung bao (không phải mask chính xác). Dùng “Chuyển thành vùng chọn” rồi sửa bằng Lasso/Đa giác trong Sketch Focus.</div>':'')+
-    '<div class="sv-row"><select class="sv-in" data-p="mode">'+(o.kind==='face'?[['face','Bảo vệ chi tiết mặt']]:TEXT_TREAT.slice(0,3)).map(([v,t])=>'<option value="'+v+'"'+(o.protect.mode===v?' selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
+    '<div class="sv-row"><select class="sv-in" data-p="mode">'+(o.kind==='face'?[['face','Bảo vệ chi tiết mặt']]:o.kind==='text'?TEXT_TREAT.slice(0,3):REGION_TREAT).map(([v,t])=>'<option value="'+v+'"'+(o.protect.mode===v?' selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
     '<div class="sv-prm"><span>Mức bảo vệ</span><input type="range" min="0" max="100" data-p="amount" value="'+Math.round(o.protect.amount*100)+'"></div>'+
     '<div class="sv-row">'+(o.members||(o.words&&o.words.length>1)?'<button class="sv-btn sm" data-sv="split">Tách</button>':'')+'<button class="sv-btn sm" data-sv="delete"'+(o.locked?' disabled':'')+'>Xóa</button></div></div>');
    if(o.kind==='face')h.push(faceDetailHtml(o))}
@@ -187,6 +217,23 @@ function renderPanel(note){
  }
  pane.innerHTML=h.join('');
 }
+/* ---------------- Magic Select (MediaPipe Interactive Segmenter, MagicTouch) ---------------- */
+async function startMagic(){const en=App.entry();if(!en){App.msg('Hãy mở ảnh trước');return}await ensureScene(en);drawKind=null;editParts=false;Object.assign(magic,{active:true,strokes:[],objId:null,busy:false});showPane();renderPanel();drawOverlay();App.msg('Magic Select: tô một nét lên vật cần chọn (Alt = trừ bớt)')}
+function endMagic(){Object.assign(magic,{active:false,strokes:[],objId:null});renderPanel();drawOverlay()}
+async function runMagic(en){
+ const m=magicModule();if(!m||!usable(m)){App.msg('Hãy cài và bật Magic Select trong AI Module Manager');endMagic();return}
+ if(!magic.strokes.some(s=>!s.negative)){App.msg('Nét đầu tiên phải là nét chọn (không giữ Alt)');magic.strokes=[];drawOverlay();return}
+ magic.busy=true;renderPanel();drawOverlay();App.busy(true,'Magic Select đang tính mask (chạy cục bộ, vài giây trên CPU)…');
+ try{const sc=await ensureScene(en),res=await Eng.run(m.id,en.img,{imageKey:en.key,options:{imageKey:en.key,strokes:magic.strokes}});const d=res.detections[0];
+  if(!d){App.msg('Magic Select không tìm được vùng nào — thử tô vào giữa vật');return}
+  let o=magic.objId&&Scene.find(sc,magic.objId);
+  if(o){o.mask=d.mask;o.bbox=d.bbox;o.confidence=d.confidence;o.userEdited=true;o.maskSource='segmentation';sc.updatedAt=new Date().toISOString()}
+  else{const n=sc.objects.filter(x=>x.label==='magic-select').length+1;o=Scene.addObject(sc,{kind:'region',label:'magic-select',name:'Vùng chọn '+n,bbox:d.bbox,mask:d.mask,maskSource:'segmentation',confidence:d.confidence,modelId:m.id,modelVersion:res.version,protect:{enabled:false,mode:'preserve',amount:1}});magic.objId=o.id}
+  sel.clear();sel.add(o.id);App.msg('Magic Select: '+Math.round(RM.area(o.mask)*100)+'% ảnh · '+res.ms+' ms'+(res.loadMs?' (nạp '+res.loadMs+' ms)':''));
+ }catch(e){App.msg('Magic Select lỗi: '+e.message)}
+ finally{magic.busy=false;App.busy(false);if(en===App.entry())changed(en,{rerender:false})}
+}
+
 /* ---------------- Face Details (parts, pose, gaze, expression) ---------------- */
 const pct=v=>v==null?'–':Math.round(v*100)+'%';
 function faceDetailHtml(o){
@@ -224,6 +271,8 @@ function bindPanel(){
   if(a==='analyze')return analyze();if(a==='cancel')return cancel();if(a==='manager')return openManager();
   if(a.startsWith('draw:')){drawKind=drawKind===a.slice(5)?null:a.slice(5);if(en&&!en.scene)await ensureScene(en);renderPanel();drawOverlay();return}
   if(!sc)return;const s=selected(sc);
+  if(a==='magic'){magic.active?endMagic():startMagic();return}
+  if(a==='magicDone'){endMagic();return}
   if(a==='editParts'){editParts=!editParts;renderPanel();drawOverlay();return}
   if(a.startsWith('parts')&&s[0]&&s[0].kind==='face'){const o=s[0];
    if(a==='partsReset'){o.partProtect=null;changed(en);return}
@@ -345,10 +394,12 @@ function init(app){
  document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="vision:"]');if(!b||b.disabled)return;const a=b.dataset.act.slice(7);document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
   if(a==='manager')openManager();else if(a==='panel')showPane();else if(a==='analyze'){showPane();analyze()}});
  document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
+  if((e.key==='Enter'||e.key==='Escape')&&magic.active){endMagic();e.preventDefault();return}
+  if((e.key==='w'||e.key==='W')&&!e.ctrlKey&&!e.metaKey&&App.state.app==='studio'&&App.entry()&&magicModule()&&usable(magicModule())){magic.active?endMagic():startMagic();return}
   if(e.key==='Escape'){if(drawKind){drawKind=null;renderPanel();drawOverlay()}if(editParts){editParts=false;renderPanel();drawOverlay()}if(mgrEl&&!mgrEl.hidden)mgrEl.hidden=true}
   else if((e.key==='a'||e.key==='A')&&!e.ctrlKey&&!e.metaKey&&App.state.app==='studio'&&App.entry()){showPane();analyze()}
   else if(e.key==='Delete'&&sel.size&&App.state.app==='studio'){const en=App.entry();if(en&&en.scene){for(const id of sel)Scene.removeObject(en.scene,id);sel.clear();changed(en)}}});
  const film=$('film');if(film)film.addEventListener('click',()=>setTimeout(()=>{sel.clear();renderPanel()},0));
 }
-window.T17SemanticUI={init,attach,needs,postProcess,analyze,cancel,openManager,renderPanel,refreshModules,state:U,get selection(){return sel},get editParts(){return editParts},set editParts(v){editParts=!!v;renderPanel();drawOverlay()}};
+window.T17SemanticUI={init,attach,needs,postProcess,analyze,cancel,openManager,renderPanel,refreshModules,state:U,get selection(){return sel},focusPost,magic,startMagic,endMagic,runMagic,get editParts(){return editParts},set editParts(v){editParts=!!v;renderPanel();drawOverlay()}};
 })();

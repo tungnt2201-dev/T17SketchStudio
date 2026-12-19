@@ -4,8 +4,8 @@
    nose and mouth are not buried under hatching/splatter. Text: Preserve (original pixels, filter skipped),
    Stylize (style kept, letters re-inked for legibility) or Hide (covered with a blur of the surroundings;
    this is NOT inpainting / background reconstruction). Works in the browser and in Node (tests). */
-(function(root,factory){const node=typeof module==='object'&&module.exports;const M=node?require('../focus-mask.js'):root.T17FocusMask;const S=node?require('./semantic-scene.js'):root.T17Semantic;const FD=node?require('./face-detail.js'):root.T17FaceDetail;
- const api=factory(M,S,FD);if(typeof module==='object'&&module.exports)module.exports=api;else root.T17SemanticApply=api})(typeof self!=='undefined'?self:this,function(Mask,Scene,FD){
+(function(root,factory){const node=typeof module==='object'&&module.exports;const M=node?require('../focus-mask.js'):root.T17FocusMask;const S=node?require('./semantic-scene.js'):root.T17Semantic;const FD=node?require('./face-detail.js'):root.T17FaceDetail,RM=node?require('./raster-mask.js'):root.T17RasterMask;
+ const api=factory(M,S,FD,RM);if(typeof module==='object'&&module.exports)module.exports=api;else root.T17SemanticApply=api})(typeof self!=='undefined'?self:this,function(Mask,Scene,FD,RM){
 'use strict';
 const clamp01=v=>v<0?0:v>1?1:v;
 const DEFAULTS={enabled:true,faceFeather:.5,textFeather:.25,faceCalm:.7};
@@ -15,9 +15,11 @@ function hasWork(scene,settings){return !!(settings&&settings.enabled!==false&&s
 // Weighted mask: each object contributes its own protect.amount (max over overlapping objects).
 function maskOf(objs,w,h,featherPx,shapeFn){
  const a=new Float32Array(w*h);
- for(const o of objs){const one=Mask.rasterize({shapes:(shapeFn||Scene.shapesOf)(o),inverted:false},w,h),k=clamp01(o.protect.amount);for(let i=0;i<a.length;i++){const v=one[i]*k;if(v>a[i])a[i]=v}}
+ for(const o of objs){const k=clamp01(o.protect.amount);
+  const one=!shapeFn&&RM&&o.mask&&o.mask.type==='raster'?RM.sample(o.mask,w,h):!shapeFn&&o.kind==='group'&&o.members&&RM&&o.members.some(m=>m.mask&&m.mask.type==='raster')?groupAlpha(o,w,h):Mask.rasterize({shapes:(shapeFn||Scene.shapesOf)(o),inverted:false},w,h);for(let i=0;i<a.length;i++){const v=one[i]*k;if(v>a[i])a[i]=v}}
  return featherPx>.5?Mask.feather(a,w,h,featherPx):a;
 }
+function groupAlpha(g,w,h){const a=new Float32Array(w*h);for(const m of g.members){const one=m.mask&&m.mask.type==='raster'?RM.sample(m.mask,w,h):Mask.rasterize({shapes:Scene.shapesOf(m),inverted:false},w,h);for(let i=0;i<a.length;i++)if(one[i]>a[i])a[i]=one[i]}return a}
 function featureShapes(o){const f=o.features;if(!f)return [];return Object.values(f).filter(p=>p&&p.length>=3).map(points=>({type:'polygon',points}))}
 // Face Details: each facial part can carry its own protection level. Inside a part, that level replaces
 // the face's overall level (up or down); parts without a level of their own simply follow the face.
@@ -49,7 +51,7 @@ function blurRGB(src,w,h,r){const n=w*h,out=new Uint8ClampedArray(src.length),ch
 // styled/calm/original: Uint8ClampedArray RGBA of the same w*h. calm may be null (no faces).
 function composite({styled,calm,original,w,h,scene,settings}){
  const st=Object.assign({},DEFAULTS,settings||{}),out=new Uint8ClampedArray(styled);
- const dim=Math.max(w,h),faces=active(scene,'face','face'),pres=active(scene,null,'preserve'),styl=active(scene,null,'stylize'),hide=active(scene,null,'hide');
+ const dim=Math.max(w,h),faces=active(scene,null,'face'),pres=active(scene,null,'preserve'),styl=active(scene,null,'stylize'),hide=active(scene,null,'hide');
  const info={faces:faces.length,preserve:pres.length,stylize:styl.length,hide:hide.length};
  if(faces.length&&calm){
   const fs=boxSize(faces,w,h),fa=maskOf(faces,w,h,Math.max(2,fs*.12*st.faceFeather*2)),pm=partsMask(faces,w,h,Math.max(1.5,fs*.04));

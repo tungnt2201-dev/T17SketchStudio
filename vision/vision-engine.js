@@ -7,7 +7,7 @@
 const host=window.T17VisionHost||null;
 const IDLE_MS=90000,CACHE_MAX=24;
 const WORKER={mediapipe:'vision/mp-worker.js',tesseract:'vision/ocr-worker.js'};
-const RT_OF={face:'mediapipe',object:'mediapipe',hand:'mediapipe',pose:'mediapipe',ocr:'tesseract'};
+const RT_OF={face:'mediapipe',object:'mediapipe',hand:'mediapipe',pose:'mediapipe',segment:'mediapipe',interactive:'mediapipe',animal:'mediapipe',ocr:'tesseract'};
 const rts={};// rt -> {w,job,waits,loaded:Map(task->key),runtimeKey,idle,busy}
 const cache=new Map();const listeners=new Set();let lastStats={};
 function emit(ev){for(const f of listeners)try{f(ev)}catch(e){}}
@@ -40,7 +40,7 @@ async function run(moduleId,img,opts){
   let loadMs=0,topology=null,delegate=null;const langs=task==='ocr'?pickLangs(plan,opts.options):null;
   const lkey=plan.id+'@'+plan.version+(langs?':'+langs.join('+'):'')+(opts.options&&opts.options.gpu?':gpu':'');
   if(r.loaded.get(task)!==lkey){const t0=performance.now();
-   const res=await call(r,{type:'load',task,moduleId:plan.id,version:plan.version,files:plan.files,languages:langs,options:opts.options||{}});
+   const res=await call(r,{type:'load',task,moduleId:plan.id,version:plan.version,files:Object.assign({},...Object.values(plan.deps||{}),plan.files),languages:langs,options:opts.options||{}});
    loadMs=Math.round(performance.now()-t0);topology=res.topology;delegate=res.delegate;r.loaded.set(task,lkey);r.topology=r.topology||{};if(topology)r.topology[task]=topology}
   else topology=r.topology&&r.topology[task]||null;
   const bmp=await bitmapOf(img,task==='ocr'?4000:4096);

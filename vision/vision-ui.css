@@ -53,3 +53,7 @@
 .sv-parts{display:flex;flex-direction:column;gap:2px;margin:4px 0 6px}.sv-part-row{display:grid;grid-template-columns:auto auto 1fr 80px 24px;gap:6px;align-items:center;font-size:12px}.sv-part-row input[type=range]{width:80px}.sv-part-row em{font-style:normal;font-size:11px;color:var(--muted);text-align:right}
 .sv-pk{width:8px;height:8px;border-radius:50%;display:inline-block}
 .sv-dim.sm{font-size:10.5px;line-height:1.35;margin-top:6px}
+/* segmentation masks, Magic Select strokes */
+.sv-raster{pointer-events:none;opacity:.9}.sv-raster.on{opacity:1}
+.sv-stroke{fill:none;stroke:#7dff9a;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-opacity:.8;vector-effect:non-scaling-stroke;pointer-events:none}.sv-stroke.neg{stroke:#ff5c7a}
+.sv-obj.k-animal .sv-box{stroke:#9be36b}.sv-obj.k-segment .sv-box{stroke:#7aa2ff;stroke-dasharray:3 4;stroke-width:1.2}.k-animal.sv-k{background:#9be36b}.k-segment.sv-k{background:#7aa2ff}

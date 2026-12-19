@@ -2,10 +2,10 @@
    Coordinates are normalised to the original image (0..1), so one scene works at preview, export
    and Sketch Focus resolutions. Works in the browser (window.T17Semantic) and in Node (tests).
    A scene is plain JSON: it is saved per image and can be exported / imported. */
-(function(root,factory){const FD=typeof module==='object'&&module.exports?require('./face-detail.js'):root.T17FaceDetail;const api=factory(FD);if(typeof module==='object'&&module.exports)module.exports=api;else root.T17Semantic=api})(typeof self!=='undefined'?self:this,function(FD){
+(function(root,factory){const node=typeof module==='object'&&module.exports;const FD=node?require('./face-detail.js'):root.T17FaceDetail,RM=node?require('./raster-mask.js'):root.T17RasterMask;const api=factory(FD,RM);if(typeof module==='object'&&module.exports)module.exports=api;else root.T17Semantic=api})(typeof self!=='undefined'?self:this,function(FD,RM){
 'use strict';
 const SCHEMA='t17.semantic-scene',VERSION=1;
-const KINDS=['face','text','object','hand','pose','region','group'];
+const KINDS=['face','text','object','hand','pose','animal','segment','region','group'];
 const clamp01=v=>v<0?0:v>1?1:v;
 const r4=v=>Math.round(v*1e4)/1e4;
 let counter=0;
@@ -53,6 +53,7 @@ function moveGeometry(o,a,b){
  if(!a.w||!a.h)return;const sx=b.w/a.w,sy=b.h/a.h,f=p=>[r4(b.x+(p[0]-a.x)*sx),r4(b.y+(p[1]-a.y)*sy)];
  if(o.landmarks)o.landmarks=o.landmarks.map(f);
  if(o.mask&&o.mask.points)o.mask={type:o.mask.type,points:o.mask.points.map(f)};
+ else if(o.mask&&o.mask.type==='raster'&&RM)o.mask=RM.translate(o.mask,a,b);
  if(o.features)for(const k in o.features)o.features[k]=o.features[k].map(f);
  if(o.words)o.words=o.words.map(w=>Object.assign({},w,{bbox:normBox({x:b.x+(w.bbox.x-a.x)*sx,y:b.y+(w.bbox.y-a.y)*sy,w:w.bbox.w*sx,h:w.bbox.h*sy})}));
 }
@@ -112,7 +113,7 @@ function mergeAnalysis(s,run,detections){
  const guard=kept.filter(o=>o.modelId===run.moduleId||o.source.type==='manual');
  const added=[];let skipped=0;
  for(const d of detections){const obj=makeObject(Object.assign({},d,{modelId:run.moduleId,modelVersion:run.version,source:{type:'model',at:now()}}));
-  if(guard.some(k=>k.kind===obj.kind&&(iou(k.bbox,obj.bbox)>.5||(k.origin&&iou(k.origin,obj.bbox)>.5)))){skipped++;continue}added.push(obj)}
+  if(guard.some(k=>k.kind===obj.kind&&(obj.kind!=='segment'||k.label===obj.label)&&(iou(k.bbox,obj.bbox)>.5||(k.origin&&iou(k.origin,obj.bbox)>.5)))){skipped++;continue}added.push(obj)}
  s.objects=kept.concat(added);
  s.analyses=s.analyses.filter(a=>a.moduleId!==run.moduleId);
  s.analyses.push({moduleId:run.moduleId,version:run.version,at:now(),ms:run.ms||null,loadMs:run.loadMs||null,options:run.options||null,count:added.length});
@@ -124,11 +125,15 @@ function classifyText(t){t=String(t||'').trim();if(!t)return 'text';const d=/\d/
 
 // Shape for Sketch Focus / masks (T17FocusMask-compatible, normalised).
 function shapeOf(o){
+ if(o.mask&&o.mask.type==='raster'&&RM){const p=RM.toPolygons(o.mask,{max:1})[0];if(p)return {type:'polygon',points:p}}
  if(o.mask&&o.mask.points&&o.mask.points.length>=3)return {type:'polygon',points:o.mask.points.map(p=>[p[0],p[1]])};
  const b=o.bbox;if(o.kind==='face')return {type:'ellipse',cx:b.x+b.w/2,cy:b.y+b.h/2,rx:b.w/2,ry:b.h/2};
  return {type:'rect',x0:b.x,y0:b.y,x1:b.x+b.w,y1:b.y+b.h};
 }
-function shapesOf(o){return o.kind==='group'&&o.members?o.members.map(shapeOf):[shapeOf(o)]}
+// Pixel masks become their outer contours (editable polygons); holes are not kept.
+function shapesOf(o){if(o.kind==='group'&&o.members)return o.members.flatMap(shapesOf);
+ if(o.mask&&o.mask.type==='raster'&&RM){const ps=RM.toPolygons(o.mask);if(ps.length)return ps.map(points=>({type:'polygon',points}))}
+ return [shapeOf(o)]}
 
 const MAX_OBJECTS=2000;
 // Loads untrusted JSON (imported file or saved project): keeps only known fields, clamps numbers.
@@ -139,7 +144,7 @@ function sanitize(json){
  const pts=a=>Array.isArray(a)?a.slice(0,5000).filter(p=>Array.isArray(p)&&isFinite(p[0])&&isFinite(p[1])).map(p=>[clamp01(+p[0]),clamp01(+p[1])]):null;
  const one=o=>{const m=makeObject({id:typeof o.id==='string'?o.id.slice(0,80):undefined,kind:o.kind,label:String(o.label||'').slice(0,80),name:String(o.name||'').slice(0,120),confidence:isFinite(o.confidence)?o.confidence:null,
    bbox:o.bbox||{},landmarks:pts(o.landmarks),landmarkSet:typeof o.landmarkSet==='string'?o.landmarkSet.slice(0,60):null,
-   mask:o.mask&&o.mask.points?{type:'polygon',points:pts(o.mask.points)}:null,maskSource:['landmarks','bbox','manual','model','merge'].includes(o.maskSource)?o.maskSource:'bbox',
+   mask:o.mask&&o.mask.type==='raster'?(RM?RM.sanitize(o.mask):null):o.mask&&o.mask.points?{type:'polygon',points:pts(o.mask.points)}:null,maskSource:['landmarks','bbox','manual','model','merge','segmentation'].includes(o.maskSource)?o.maskSource:'bbox',
    features:o.features&&typeof o.features==='object'?Object.fromEntries(Object.entries(o.features).slice(0,16).map(([k,v])=>[String(k).slice(0,30),pts(v)||[]])):null,
    text:o.text==null?null:String(o.text).slice(0,5000),textClass:['text','number','alphanumeric'].includes(o.textClass)?o.textClass:null,
    words:Array.isArray(o.words)?o.words.slice(0,500).map(w=>({text:String(w.text||'').slice(0,200),conf:isFinite(w.conf)?+w.conf:null,bbox:normBox(w.bbox||{})})):null,
