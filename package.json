@@ -1,14 +1,15 @@
 {
   "name": "t17-sketch-studio",
-  "version": "0.2.0",
-  "description": "Offline portable photo-to-sketch studio",
+  "version": "0.3.0",
+  "description": "Offline portable photo-to-sketch studio (classical image stylisation, no AI)",
   "main": "electron/main.cjs",
   "license": "MIT",
   "private": true,
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable",
-    "test": "node --check filters-v2.js && node --check electron/main.cjs && node --test tests/*.test.cjs"
+    "test": "node scripts/check-syntax.cjs && node --test tests/filters.test.cjs",
+    "quality": "node scripts/quality-report.cjs"
   },
   "devDependencies": {
     "electron": "^33.4.11",
@@ -21,6 +22,8 @@
     "files": [
       "index.html",
       "filters-v2.js",
+      "filters-worker.js",
+      "filters/**/*",
       "electron/**/*",
       "package.json"
     ],

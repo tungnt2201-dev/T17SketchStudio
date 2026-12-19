@@ -1,58 +1,131 @@
-# T17 Sketch Studio v0.2
+# T17 Sketch Studio v0.3
 
-**10 non-AI offline photo filters · Windows portable · JavaScript Canvas**
+**Offline photo stylisation tool · 17 styles in 4 medium groups · Windows portable · JavaScript + Canvas**
 
-## Effects
+T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
+(edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
+pigment models). It is **not generative AI**: nothing is invented, no model is downloaded, no image leaves
+your computer. The result is always a re-interpretation of the photo's own shapes and tones, so the
+quality depends a lot on the source photo.
 
-1. Pencil Graphite — shadows plus pencil detail, darker than v0.1
-2. Clean Line Art — outlines for coloring-page style
-3. Crosshatch Shading — image-adaptive diagonal stroke density
-4. Pen & Ink — classic ink with controlled hatching
-5. Charcoal Drawing — granular dark tonal sketch
-6. Ink Wash — tonal ink illustration
-7. Color Pencil — keeps the source colors and edges
-8. Cartoon Color — quantized colors and stronger outlines
-9. Posterize — reduced palette print look
-10. Halftone Print — tonal dot-screen print
+## What changed in v0.3
 
-The four original filters were often too pale, and crosshatching appeared even over white areas. V0.2 changes the processing engine to preserve tonal mass and gates hatching on photo darkness.
+v0.2 computed every pixel independently from three numbers (darkness, one Sobel edge, a blur difference)
+and drew hatching as a perfect ruled grid. Every style was basically "grey photo + one edge layer", which
+looked mechanical. v0.3 replaces the core with a layered pipeline:
 
-## Usage
+| Stage | Engine | What it does |
+|---|---|---|
+| Tone | `filters/tone-engine.js` | Robust levels with key adaptation (dark photos are lifted, as an artist would), guided-filter abstraction that groups light/dark masses, soft tonal bands |
+| Edges | `filters/edge-engine.js` | Two-scale DoG contours with compression for low-contrast edges, hierarchy (major contours thick, minor thin), hysteresis and small-fragment cleanup, structure-tensor flow field |
+| Strokes | `filters/stroke-engine.js` | Hand-drawn lines (wobble, pressure, pen lifts), hatching built from individual tapered strokes gated by darkness bands, flow-aligned stroke textures (LIC) |
+| Texture | `filters/texture-engine.js` | Drawing / cold-press paper tooth, fibres, splatter, organic wash borders |
+| Composite | `filters/composite-engine.js` | Ink/graphite over paper, transparent pigment model with edge darkening and granulation |
+| Media | `filters/medium-*.js` | Each style combines the engines in its own way (own shading model per medium) |
 
-- Download the Windows Portable artifact from **Actions → Build Windows Portable → latest successful run → Artifacts**.
-- Unzip, run `T17SketchStudio-0.2.0-portable-x64.exe`.
-- Open a photo, choose one of ten styles, adjust strength / detail / contrast / paper / ink.
-- Use **Thư viện 10 kiểu** to compare styles, then click a specific style for PNG/JPG/WebP export.
-- `index.html` can also be opened in Chrome/Edge for a no-install preview (keep `filters-v2.js` next to it).
-- All photos stay local; no network inference or uploads.
+`filters/scene.js` caches the per-image analysis, so moving a slider only recomputes what changed.
+Rendering runs in a Web Worker (`filters-worker.js`); preview uses a reduced size and export renders again
+at full resolution. All sizes are expressed relative to the image, so preview and export look alike.
+
+## Styles
+
+### Graphite / Dry Media
+| Style | Character | Good for |
+|---|---|---|
+| Pencil Graphite | graphite mass + flow-aligned pencil strokes + paper tooth + varied contour | portraits, objects, running/sport photos, landscapes |
+| Charcoal Drawing | strong soft masses, smudge along the form, grain on paper tooth | high-contrast portraits, sport, still life |
+| Color Pencil | coloured strokes that let the paper show, darker local-colour outlines | objects, flowers, colourful scenes, children |
+
+### Ink / Line
+| Style | Character | Good for |
+|---|---|---|
+| Clean Line Art | cleaned contours with line-weight hierarchy, optional solid blacks | architecture, objects, colouring pages |
+| Pen & Ink | contours + form-following strokes + hatching + selective black fills | people, streets, architecture |
+| Crosshatch Shading | 4 hatch layers by darkness band, each stroke slightly irregular | portraits, still life, architecture with clear light |
+| Expressive Ink | bold masses with dry-brush edges, heavy lines, optional splatter | high-contrast portraits, street photos |
+| Architectural Sketch | thin clean lines, light flat shadow tones, sparse hatch, cream paper | buildings, interiors |
+
+### Wash / Painterly
+| Style | Character | Good for |
+|---|---|---|
+| Ink Wash | grey wash layers with bled edges and pooled rims + selective brush contours | landscapes, portraits, old buildings |
+| Monochrome Ink Wash | minimal, high-key, soft wash (modern sumi-e feel), very few lines | landscapes, trees, flowers, simple subjects |
+| Watercolor | flattened transparent colour, bleeding, edge darkening, granulation | landscapes, flowers, food, travel |
+| Soft Watercolor Sketch | lighter washes with a soft outline, keeps natural colour | gentle portraits, children, pets |
+| Urban Sketch | pen line + loose washes that are slightly off the line and fade before the edge | streets, architecture, cafés, travel |
+| Mixed Sketch + Wash | pencil line and shading under a light watercolour | portraits, objects, running photos |
+
+### Creative / Print
+These are graphic effects, not hand-drawing simulations: **Posterize**, **Halftone Print**, **Cartoon Color**.
+
+## Using the app
+
+- Open one or more photos (JPG/PNG/WebP) or drop them on the window.
+- Pick a style: each style starts from its own preset; only the sliders that the style uses are shown.
+  **Khôi phục preset** resets them, **Biến thể nét** re-randomises stroke placement.
+- **Thư viện phong cách** renders all styles side by side (with presets); click one to select it.
+- Preview quality: fast (800px) / balanced (1200px) / detailed (1600px).
+- Export renders again at full resolution (up to 4000px on the long side, or 2400/1600px) as PNG/JPG/WebP.
+- `index.html` can also be opened directly in Chrome/Edge without installing; from `file://` the browser
+  blocks the worker, so the app falls back to the main thread (slower, but works).
+
+Measured on a 4-core cloud VM (Chromium, so a desktop PC is usually faster): the first 1200px preview of a
+photo takes 1–3.5 s depending on the style; slider changes reuse the cached analysis (e.g. 0.2 s for
+Pencil strength). A 7-megapixel export takes 5–13 s, in the background without freezing the window.
 
 ## Building
 
-Requires Node.js 22 on a development machine:
+Requires Node.js 22:
 
 ```bash
 npm install
-npm test
-npm run dist
+npm test          # syntax check + API and output-quality tests (no browser needed)
+npm run quality   # statistics per style on synthetic scenes; add -- --png out/ to save renders
+npm run dist      # Windows portable exe (electron-builder)
 ```
 
-GitHub Actions runs smoke tests and creates a portable Windows executable. Portable means no installation or separately-installed Node/Python runtime; Electron/Chromium are bundled, so the file is relatively large.
+GitHub Actions builds the portable exe on pushes to `main` and on pull requests
+(Actions → Build Windows Portable → Artifacts). The exe bundles Electron/Chromium, so it is large (~70 MB),
+but needs no installation and no separate runtime.
 
-## Important limitations
+### Tests
 
-- Results use classic image algorithms, **not generative AI**. Visual comparisons previously presented were AI concept illustrations, not actual repo output.
-- V0.2 does not implement true SVG vector tracing, and raster output preview is capped at 1400px maximum dimension. Export currently uses preview resolution.
-- Batch export makes multiple downloads and may need browser permission.
-- The source implements new algorithms and **does not copy third-party implementation code**.
+`tests/filters.test.cjs` renders every style on synthetic scenes with known regions and checks that:
+results are not washed out or flat; the dark mass stays dark and the face stays lighter than it;
+light backgrounds and a bright sky stay clean paper (no hatching wallpaper); line styles keep the main
+building contour and leave flat walls clean; hatch coverage rises with darkness; dark (night) photos
+are not turned into a black sheet; no two styles are near-identical; preview and full-size output
+have the same tone; results are deterministic and the stroke seed works; the v0.2 API still works.
 
-## Source research and techniques
+## API (for other features in the app)
 
-- [pv2004/Image-to-Pencil-Sketch](https://github.com/pv2004/Image-to-Pencil-Sketch): inverted blur / dodge pencil concepts.
-- [bucks-hub/image-cartoonifier-opencv](https://github.com/bucks-hub/image-cartoonifier-opencv): color smoothing and edge-mask concepts.
-- [mattbloom1/posterizer](https://github.com/mattbloom1/posterizer): halftone, posterization and layered print approaches.
-- [AnkitK724/CodeSketch](https://github.com/AnkitK724/CodeSketch): multi-style interface inspiration.
+```js
+// v0.2-compatible
+T17Filters.render(canvas, 'pencil', {strength, detail, contrast, paper, ink}) // -> new canvas
+T17Filters.styles   // [[id, label], ...] — all v0.2 ids still exist
+// new
+T17Filters.renderImageData({width, height, data}, id, cfg, {cache}) // DOM-free, worker-safe
+T17Filters.groups, T17Filters.params, T17Filters.info(id), T17Filters.defaults(id), T17Filters.createCache()
+```
+Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in this order:
+`filters/core.js`, `tone-engine.js`, `edge-engine.js`, `stroke-engine.js`, `texture-engine.js`,
+`composite-engine.js`, `scene.js`, `medium-*.js`, then `filters-v2.js` (see `index.html`).
 
-Their software code is not included. Before any future source-code integration, review and preserve each dependency's applicable license.
+## Honest limitations
+
+- These are algorithmic simulations. They do not understand the scene: they cannot decide that an eye
+  matters more than a pattern on a shirt, and they will not invent missing detail. Busy, flat-lit or very
+  low-contrast photos give weaker results; a subject that stands out from its background works best.
+- Line extraction follows tone edges, so a face against a similar-toned wall can lose part of its outline,
+  and textured areas (grass, gravel, hair) can still produce more marks than an artist would draw.
+- Hatching uses fixed angles per layer with wobble, not true contour hatching that wraps around 3D form.
+- Watercolor is a lightweight procedural approximation (no fluid simulation); colour edges can look soft
+  rather than having crisp wet-on-dry borders. Very dark photos keep dark washes in colour styles.
+- Large exports (7 MP+) take several seconds; output is raster only (no SVG/vector tracing).
+- Batch export triggers several downloads, which the browser may ask permission for.
+- The implementation is original; techniques follow published ideas (guided filter: He et al. 2010;
+  DoG/XDoG line drawing: Winnemöller et al.; watercolor pigment density: Bousseau et al. 2006;
+  line integral convolution: Cabral & Leedom 1993). No third-party code is included.
 
 ## License
 
