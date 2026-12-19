@@ -35,6 +35,7 @@
       "filters/**/*",
       "assets/**/*",
       "history.js",
+      "project.js",
       "focus-mask.js",
       "focus-render.js",
       "focus-layers.js",

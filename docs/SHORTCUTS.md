@@ -52,7 +52,11 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 |---|---|
 | Đóng ảnh đang xem | `Ctrl+W` |
 | Đóng tất cả ảnh | `Ctrl+Alt+W` |
-| Xuất ảnh | `Ctrl+S` |
+| Lưu kết quả (dự án .t17proj) | `Ctrl+S` |
+| Lưu dự án thành… | `Ctrl+Shift+S` |
+| Mở dự án… | `Ctrl+Shift+O` |
+| Lịch sử thao tác | `Ctrl+Alt+Z` |
+| Xuất ảnh | `Ctrl+E` |
 | Ảnh trước | `←` · `Ctrl+Shift+Tab` |
 | Ảnh sau | `→` · `Ctrl+Tab` |
 
@@ -60,7 +64,7 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 
 | Lệnh | Phím |
 |---|---|
-| Xuất tất cả ảnh | `Ctrl+Shift+S` |
+| Xuất tất cả ảnh | `Ctrl+Shift+E` |
 | Hoàn tác | `Ctrl+Z` |
 | Làm lại | `Ctrl+Y` · `Ctrl+Shift+Z` |
 | Sao chép ảnh kết quả | `Ctrl+C` |

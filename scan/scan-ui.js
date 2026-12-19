@@ -72,7 +72,7 @@ let saveT=null;function save(en){clearTimeout(saveT);saveT=setTimeout(async()=>{
 // Undo / redo per page with T17History (history.js): many steps, memory-bounded, listed in the History popover.
 const JOBKEYS={mode:'Chế độ scan',params:'Thông số',quad:'Góc giấy',crop:'Cắt khung',rotate:'Xoay trang',edits:'Vùng chỉnh tay',autoCrop:'Tự cắt mép',deskew:'Chỉnh nghiêng',aspect:'Tỉ lệ trang',angle:'Góc nghiêng tinh chỉnh'};
 function hist(pg){if(!pg.hist&&window.T17History)pg.hist=window.T17History.create({limit:200,capture:()=>pg.last,
-  apply:str=>{pg.job=JSON.parse(str);pg.last=str;const en=U.entry;if(en&&en.scan===pg){save(en);buildPanel();render()}},onChange:()=>{updateUndo();if(H&&H.onHistory)H.onHistory()}});return pg.hist}
+  apply:str=>{pg.job=JSON.parse(str);pg.last=str;const en=U.entry;if(en&&en.scan===pg){save(en);buildPanel();render()}},onChange:()=>{updateUndo();if(H&&H.onHistory)H.onHistory()}});if(pg.hist&&pg.histData){const d=pg.histData;pg.histData=null;pg.hist.load(d)}return pg.hist}
 function labelFor(a,b){try{const x=JSON.parse(a),y=JSON.parse(b),ch=Object.keys(JOBKEYS).filter(k=>JSON.stringify(x[k])!==JSON.stringify(y[k]));
   const k=ch.includes('params')&&!ch.includes('mode')?Object.keys(Object.assign({},x.params,y.params)).filter(q=>x.params[q]!==y.params[q]):[];
   if(k.length===1)return 'Chỉnh '+(PARAMS[k[0]]?PARAMS[k[0]][0]:{colour:'Màu',pattern:'Xóa nền kẻ',blueprintColour:'Màu nền blueprint'}[k[0]]||k[0]);
@@ -405,6 +405,11 @@ function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=sta
  return {setActive(on){U.active=!!on;if(on){U.zoom='fit';buildPanel();render()}else{setHint('');hideLoupe()}},
   setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel();updateUndo();if(H.onHistory)H.onHistory()}render()},
   forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,undo,redo,
+  // Project files: a page's scan job, OCR text and undo history.
+  serializePage(en){const pg=en&&en.scan;if(!pg)return null;return {v:1,job:pg.job,ocr:pg.ocr||null,detected:pg.detected||null,history:pg.hist?pg.hist.serialize():pg.histData||null}},
+  loadPage(en,d){if(!en||!d||d.v!==1||!d.job)return false;const job=Object.assign(Scan.defaultJob(d.job.mode||'document'),d.job);
+   en.scan={job,history:[],future:[],last:JSON.stringify(job),result:null,before:null,ocr:d.ocr||null,detected:d.detected||null,loaded:true,touched:true,restored:true,histData:d.history||null};
+   if(U.entry===en){buildPanel();updateUndo();render()}return true},
   get history(){return U.entry?hist(page(U.entry)):null},
   state:U,job:()=>U.entry&&U.entry.scan&&U.entry.scan.job,render,runOcr,setView,setTool,act,engine:Eng,applyCrop,
   setCrop(r){U.pendingCrop=r;applyCrop()},addEdit(e){const pg=page(U.entry);pg.job.edits.push(e);commit();return render()},setMode(m){const pg=page(U.entry);pg.job.mode=m;pg.job.params=Object.assign({},Scan.MODE[m].params);commit();buildPanel();return render()}}}

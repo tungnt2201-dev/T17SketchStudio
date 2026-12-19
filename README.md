@@ -235,6 +235,13 @@ T17FocusRender.registerEngine({name: 'opencv-js', gaussian: myGaussian, sobel: m
 
 The current version ships no OpenCV and needs no backend. If OpenCV.js is added later, bundle it locally, add it to `build.files`, and keep its Apache-2.0 license notice.
 
+## Saving your work: project files (new in v0.9)
+
+- **File → Lưu kết quả (Ctrl+S)** saves the work itself as a project `.t17proj`; **Lưu dự án thành… (Ctrl+Shift+S)** saves a copy under a new name; **Mở dự án… (Ctrl+Shift+O)** and **Dự án gần đây…** reopen it. You can also drop a `.t17proj` on the window. Exporting a picture is separate: **Xuất ảnh (Ctrl+E)**, **Xuất tất cả ảnh (Ctrl+Shift+E)**.
+- A `.t17proj` is a plain ZIP: `project.json` (Studio style + settings, Sketch Focus layers/masks/filters/transitions, Semantic Vision regions and protection settings, Smart Scan job + OCR text, and the undo history of every editor) plus `images/` with the original photos byte for byte. The originals on disk are never changed, and the project still opens if they were moved.
+- Default folder: `Documents\T17 Sketch Studio\Projects` (the dialog lets you pick any folder). The title bar shows `●` while there are unsaved changes; closing the window then asks Save / Don't save / Cancel.
+- Code: `project.js` (format, ZIP writer/reader with CRC checks), `electron/project-main.cjs` (dialogs, atomic write, recent list, close guard). Test: `xvfb-run -a node scripts/project-smoke.cjs <photo>`.
+
 ## Responsiveness and undo history (new in v0.8)
 
 - **Nothing heavy runs on the UI thread.** Studio styles render in two background workers: one for the picture you are editing, one for thumbnails, the style gallery and export, so the preview never waits behind them. Queued renders are replaced by the newest one (dragging a slider renders only the last value) and thumbnails of a photo you left are cancelled.

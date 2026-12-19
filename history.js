@@ -40,7 +40,13 @@ function create(opts){
  function list(){return {past:past.map(e=>({label:e.label,time:e.time})),future:future.slice().reverse().map(e=>({label:e.label,time:e.time}))}}
  // run fn without recording (e.g. programmatic resets inside an undo)
  function quiet(fn){silent++;try{return fn()}finally{silent--}}
- const api={commit,undo,redo,go,clear,list,quiet,
+ // Save / restore the whole history (project files). Bounds are applied again on load.
+ function serialize(){return {v:1,past:past.map(e=>({label:e.label,snap:e.snap,time:e.time})),future:future.map(e=>({label:e.label,snap:e.snap,time:e.time}))}}
+ function load(d){past=[];future=[];bytes=0;lastMerge=null;
+  const ok=e=>e&&typeof e.snap==='string'?{label:String(e.label||'Thay đổi'),snap:e.snap,bytes:sizeOf(e.snap),time:+e.time||now()}:null;
+  if(d&&d.v===1){for(const e of d.past||[]){const x=ok(e);if(x){past.push(x);bytes+=x.bytes}}for(const e of d.future||[]){const x=ok(e);if(x){future.push(x);bytes+=x.bytes}}}
+  trim();changed()}
+ const api={commit,undo,redo,go,clear,list,quiet,serialize,load,
   get canUndo(){return past.length>0},get canRedo(){return future.length>0},
   get undoLabel(){return past.length?past[past.length-1].label:''},get redoLabel(){return future.length?future[future.length-1].label:''},
   get size(){return past.length+future.length},get bytes(){return total()},limit:o.limit};

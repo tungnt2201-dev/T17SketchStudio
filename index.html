@@ -47,6 +47,9 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .t17-hist .hd{padding:9px 12px;border-bottom:1px solid #2a3448;color:#9fb0c8}.t17-hist .ft{padding:7px 12px;border-top:1px solid #2a3448;color:#7f8ea6;font-size:11px}
 .t17-hist .rows{overflow:auto;padding:4px}.t17-hist .row{display:flex;width:100%;gap:8px;align-items:center;justify-content:space-between;padding:6px 9px;border:0;border-radius:6px;background:none;color:inherit;text-align:left;cursor:pointer}
 .t17-hist .row:hover{background:#22324d}.t17-hist .row.cur{background:#2a4d86;color:#fff;font-weight:600;cursor:default}.t17-hist .row.fut{color:#7f8ea6;font-style:italic}.t17-hist .row small{color:#7f8ea6;flex:none}.t17-hist p{margin:10px;color:#7f8ea6}
+.projname{margin-left:10px;padding:2px 8px;border:1px solid #2a3448;border-radius:6px;font-size:12px;font-weight:500;color:#9fb0c8;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.projname.dirty{color:#ffd34d;border-color:#6b5a1e}
+.recent{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}.recent button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;background:#1a2230;border:1px solid #30394b;border-radius:8px;color:#e4ebf5;cursor:pointer;text-align:left}.recent button:hover{background:#22324d}.recent button:disabled{opacity:.5;cursor:default}.recent small{color:#8a99b0;word-break:break-all}
+.btn-save{border-color:#3d5f97!important;color:#e8f0ff!important;margin-right:6px}.btn-save:hover{background:#22324d!important}
 .busy.on{display:flex}.spin{width:14px;height:14px;border:2px solid #ffffff44;border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 .gallery{position:absolute;inset:0;overflow:auto;padding:18px 22px}.gallery h3{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:18px 0 10px}.gallery h3:first-child{margin-top:0}
 .ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
@@ -102,6 +105,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  <symbol id="i-batch" viewBox="0 0 24 24"><rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/><path d="M13.5 10.5v6M11 14l2.5 2.5L16 14"/></symbol>
  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+ <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></symbol>
  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 7.5V12l3 2"/></symbol>
  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v6m0-3a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.5a6 6 0 0 1-4.8-2.4L3.6 15a1.5 1.5 0 0 1 2.3-1.9L8 15"/></symbol>
  <symbol id="i-zoomin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></symbol>
@@ -128,14 +132,18 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
 </svg>
 <div id="app">
  <nav id="menubar" aria-label="Menu">
-  <div class="brand"><img src="assets/icon.png" alt="">T17 Sketch Studio <small>v0.9</small></div>
+  <div class="brand"><img src="assets/icon.png" alt="">T17 Sketch Studio <small>v0.9</small><span id="projName" class="projname" title="Dự án chưa lưu">Chưa đặt tên</span></div>
   <div class="menu"><button>Tệp</button><div class="dd">
     <button data-act="open"><svg class="i"><use href="#i-open"/></svg>Mở ảnh…<kbd>Ctrl+O</kbd></button>
     <button data-act="close" data-need="image"><svg class="i"><use href="#i-close"/></svg>Đóng ảnh<kbd>Ctrl+W</kbd></button>
     <button data-act="closeAll" data-need="image"><svg class="i"><use href="#i-trash"/></svg>Đóng tất cả ảnh<kbd>Ctrl+Alt+W</kbd></button>
     <button data-act="paste"><svg class="i"><use href="#i-image"/></svg>Dán ảnh từ bộ nhớ tạm<kbd>Ctrl+V</kbd></button><hr>
-    <button data-act="export" data-need="image"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh…<kbd>Ctrl+S</kbd></button>
-    <button class="studio-only" data-act="batch" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Xuất tất cả ảnh<kbd>Ctrl+Shift+S</kbd></button>
+    <button data-act="save" data-need="image"><svg class="i"><use href="#i-save"/></svg>Lưu kết quả<kbd>Ctrl+S</kbd></button>
+    <button data-act="saveAs" data-need="image"><svg class="i"><use href="#i-save"/></svg>Lưu dự án thành…<kbd>Ctrl+Shift+S</kbd></button>
+    <button data-act="openProject"><svg class="i"><use href="#i-open"/></svg>Mở dự án…<kbd>Ctrl+Shift+O</kbd></button>
+    <button data-act="recent"><svg class="i"><use href="#i-history"/></svg>Dự án gần đây…</button><hr>
+    <button data-act="export" data-need="image"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh…<kbd>Ctrl+E</kbd></button>
+    <button class="studio-only" data-act="batch" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Xuất tất cả ảnh<kbd>Ctrl+Shift+E</kbd></button>
     <button class="scan-only" data-act="scanAll" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Smart Scan · xuất tất cả ảnh (hàng loạt)</button></div></div>
   <div class="menu"><button>Chỉnh sửa</button><div class="dd">
     <button data-act="undo"><svg class="i"><use href="#i-undo"/></svg>Hoàn tác<kbd>Ctrl+Z</kbd></button>
@@ -202,6 +210,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
   <select class="sel studio-only" id="quality" title="Độ phân giải xem trước"><option value="800">Xem trước · nhanh</option><option value="1200" selected>Xem trước · cân bằng</option><option value="1600">Xem trước · chi tiết</option></select>
   <select class="sel studio-only" id="exportSize" title="Độ phân giải khi xuất"><option value="0">Xuất · gốc (≤ 4000px)</option><option value="2400">Xuất · 2400px</option><option value="1600">Xuất · 1600px</option></select>
   <select class="sel" id="format" title="Định dạng"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
+  <button class="ib btn-save" data-act="save" data-need="image" id="bSave" data-tip="Lưu kết quả: lưu bài đang làm thành dự án .t17proj, mở lại sửa tiếp được (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg><span>Lưu kết quả</span></button>
   <button class="btn-primary" data-act="export" data-need="image" id="bExport"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh</button>
  </div>
  <aside id="rail" aria-label="Công cụ">
@@ -246,12 +255,13 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  <footer id="status"><span class="msg" id="msg">Sẵn sàng</span><span id="stSize"></span><span id="stTime"></span><span id="stZoom"></span></footer>
 </div>
 <div class="modal" id="modal"><div class="box"><button class="ib close" data-act="closeModal"><svg class="i"><use href="#i-close"/></svg></button><div id="modalBody"></div></div></div>
-<input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+<input id="files" type="file" accept="image/png,image/jpeg,image/webp,.t17proj" multiple>
+<input id="projFile" type="file" accept=".t17proj" hidden>
 <script src="filters/core.js"></script><script src="filters/tone-engine.js"></script><script src="filters/edge-engine.js"></script><script src="filters/stroke-engine.js"></script>
 <script src="filters/texture-engine.js"></script><script src="filters/composite-engine.js"></script><script src="filters/scene.js"></script>
 <script src="filters/medium-graphite.js"></script><script src="filters/medium-ink.js"></script><script src="filters/medium-wash.js"></script><script src="filters/medium-loose.js"></script><script src="filters/medium-creative.js"></script>
 <script src="filters-v2.js"></script>
-<script src="history.js"></script><script src="shortcuts.js"></script>
+<script src="history.js"></script><script src="project.js"></script><script src="shortcuts.js"></script>
 <script src="focus-mask.js"></script><script src="focus-render.js"></script><script src="focus-layers.js"></script><script src="focus-ui.js"></script>
 <script src="vision/face-detail.js"></script><script src="vision/raster-mask.js"></script><script src="vision/semantic-scene.js"></script><script src="vision/vision-apply.js"></script><script src="vision/vision-engine.js"></script><script src="vision/vision-ui.js"></script>
 <script src="harvester-ui.js"></script>
