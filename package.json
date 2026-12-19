@@ -1,6 +1,6 @@
 {
   "name": "t17-sketch-studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Offline portable photo-to-sketch studio",
   "main": "electron/main.cjs",
   "license": "MIT",
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable",
-    "test": "node --check filters-v2.js && node --check electron/main.cjs && node --test tests/*.test.cjs"
+    "test": "node --check filters-v2.js && node --check focus-mask.js && node --check focus-render.js && node --check focus-ui.js && node --check electron/main.cjs && node --test tests/*.test.cjs"
   },
   "devDependencies": {
     "electron": "^33.4.11",
@@ -21,6 +21,9 @@
     "files": [
       "index.html",
       "filters-v2.js",
+      "focus-mask.js",
+      "focus-render.js",
+      "focus-ui.js",
       "electron/**/*",
       "package.json"
     ],
