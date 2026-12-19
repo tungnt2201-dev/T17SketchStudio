@@ -26,7 +26,10 @@ exactly as before. See [docs/SEMANTIC_VISION.md](docs/SEMANTIC_VISION.md) (Vietn
 | Human Face Vision | Core (pre-installed, removable) | MediaPipe BlazeFace full-range + Face Landmarker (478 points) | Apache-2.0 |
 | Text & Number Vision (OCR) | Core (pre-installed, removable) | Tesseract 5 LSTM (tesseract.js 7, WASM SIMD) + tessdata_fast `vie` + `eng` | Apache-2.0 |
 | Object Vision · Hand Vision · Human Pose | Optional (install on request) | MediaPipe EfficientDet-Lite0 · Hand Landmarker · Pose Landmarker Lite | Apache-2.0 |
-| Feet · Animal · Animal Face · Scene · Segmentation | Planned (shown, not installable) | — | — |
+| Person Segmentation | Optional | MediaPipe Selfie Multiclass 256 (hair, face skin, body skin, clothes, accessories; pixel masks) | Apache-2.0 |
+| Magic Select (key W) | Optional | MediaPipe Interactive Segmenter MagicTouch v2 (stroke to select any object) | Apache-2.0 |
+| Animal Vision | Optional | EfficientDet-Lite0 + DeepLab-v3 (pixel masks for bird, cat, cow, dog, horse, sheep) | Apache-2.0 |
+| Feet · Animal Face · Scene | Planned (shown, not installable) | — | — |
 
 Models are **not inside the EXE**: the portable release is `T17SketchStudio.exe` + `Data/Models/…` (28 MB of
 Core AI). *Settings → AI Module Manager* installs, disables (frees RAM), uninstalls (frees disk), verifies

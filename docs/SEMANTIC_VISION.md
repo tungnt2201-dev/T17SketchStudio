@@ -26,6 +26,16 @@ Báo cáo đo thực tế (dung lượng, RAM, thời gian 1/4/12 MP, kết qu�
 6. **Phân tích lại** không bao giờ ghi đè chỉnh sửa tay: đối tượng đã sửa/khóa được giữ, kết quả mới trùng với chúng bị bỏ qua.
 7. Chuyển đổi & xuất: **Convert to Selection** (đưa vùng sang Sketch Focus để sửa tiếp bằng Lasso/Đa giác), **Convert to Mask** (PNG trắng/đen), **Layer vùng chữ** (PNG nền trong suốt), **Copy văn bản**, **Xuất OCR (.txt)**, **Export Semantic JSON**, **Nhập JSON**.
 
+### Mask theo điểm ảnh: Person Segmentation, Magic Select, Animal Vision (v0.6)
+
+Ba module tùy chọn (cài trong AI Module Manager) cho mask chính xác theo điểm ảnh thay vì chỉ khung bao:
+
+- **Person Segmentation** (16 MB): sau **Phân tích ảnh** có các vùng *Người, Tóc, Da mặt, Da người, Quần áo, Phụ kiện* (tô màu mờ trên ảnh). Chỉ chạy khi ảnh có khuôn mặt (dùng Face Vision để kiểm tra), vì model này dễ coi họa tiết/động vật là người. Phù hợp nhất với chân dung, người cỡ vừa; nhiều người trong ảnh sẽ chung một mask.
+- **Magic Select** (29 MB, phím **W** hoặc nút **✦ Magic**): tô một nét lên vật bất kỳ → mask của vật đó; tô thêm để mở rộng, giữ **Alt** khi tô để trừ bớt; **Enter/Esc** để xong. Trên CPU mỗi lần tính mất khoảng 5–9 giây (máy test 4 luồng Xeon 2,1 GHz).
+- **Animal Vision** (2,7 MB, cần Object Vision): tìm chó, mèo, chim, ngựa, bò, cừu (có mask theo điểm ảnh), voi, gấu, ngựa vằn, hươu cao cổ (chỉ khung — dùng Magic Select để lấy mask).
+
+Với mọi vùng (không chỉ mặt/chữ) bạn chọn cách xử lý khi dựng: **Vẽ nét dịu hơn**, **Giữ nguyên ảnh gốc**, **Giữ nét đậm, dễ đọc**, **Che vùng (làm mờ)**, kèm thanh **Mức bảo vệ**. **Sketch Focus** cũng áp dụng các vùng bảo vệ này khi xem và khi xuất ảnh. **Convert to Selection** đổi mask thành đa giác (chỉ viền ngoài, không giữ lỗ thủng) để sửa tiếp bằng công cụ của Sketch Focus.
+
 ### Chi tiết khuôn mặt (Face Details, v0.6)
 
 Chọn một khuôn mặt (bấm vào khung hồng) → mục **Chi tiết khuôn mặt** trong tab Semantic:
@@ -212,6 +222,7 @@ Runtime được tải từ gói npm chính thức (một tarball) rồi chỉ l
 - Bảo vệ khuôn mặt dựng thêm một lần cùng phong cách với cấu hình dịu hơn → thời gian dựng ảnh có mặt tăng gần gấp đôi.
 - Sketch Focus nhận vùng nhận diện qua Convert to Selection; chế độ bảo vệ mặt/chữ tự động hiện áp dụng cho Studio (và khi xuất từ Studio).
 - Chi tiết khuôn mặt: chỉ có khi model tìm được đủ 478 điểm (mặt rất nhỏ, dưới ~40 px, hoặc quay nghiêng gần 90° thì không có). Pitch (ngẩng/cúi) kém chính xác hơn Yaw/Roll; nét mặt là điểm số hình học của model, có thể sai với mặt bị che, đeo kính râm, khẩu trang hoặc ảnh vẽ. Vùng trán/má/cằm là đa giác suy ra từ điểm mốc (không có tóc, tai, cổ).
+- Person Segmentation: model “selfie” nên kém với người rất nhỏ hoặc đám đông; Animal Vision chỉ có mask cho 6 loài của DeepLab-v3; Magic Select chậm trên CPU (vài giây mỗi nét), GPU chưa được kiểm chứng nên đang tắt cho module này.
 - RAM: nạp Face + OCR làm ứng dụng tăng khoảng 200–370 MB trong lúc chạy (xem báo cáo); được trả lại khi runtime dừng.
 
 ## 8. Kiểm thử

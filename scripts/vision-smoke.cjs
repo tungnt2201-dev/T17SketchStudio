@@ -150,6 +150,13 @@ async function peakDuring(app, fn) { let peak = await memMB(app), on = true; con
       if (inPoly(f.features.leftEye, nx, ny) || inPoly(f.features.rightEye, nx, ny)) { e += d; ne++; } else if (inPoly(f.features.lips, nx, ny) || nx < f.bbox.x - .1 || nx > f.bbox.x + f.bbox.w + .1) { o += d; no++; } }
     return { eyes: e / Math.max(1, ne), other: o / Math.max(1, no), ne }; });
   check('F6. Mức bảo vệ theo từng bộ phận chỉ đổi vùng bộ phận đó', pw.ne > 10 && pw.eyes > 4 * Math.max(.5, pw.other), 'chênh lệch TB trong mắt ' + pw.eyes.toFixed(1) + ' / ở môi và nền ' + pw.other.toFixed(2) + ' (' + pw.ne + ' px mắt)');
+  /* ---------- toolbar never disappears: focus every control of the Semantic panel (face details open) ---------- */
+  const lay = await page.evaluate(async () => { const sc = T17App.entry().scene, f = sc.objects.find(o => o.kind === 'face'); T17SemanticUI.selection.clear(); if (f) T17SemanticUI.selection.add(f.id); T17App.showTab('semantic'); T17SemanticUI.renderPanel();
+    const els = [...document.querySelectorAll('#paneSemantic button,#paneSemantic input,#paneSemantic select,#paneSemantic textarea,#paneSemantic summary,#paneSemantic label')]; let worst = 0;
+    for (const e of els) { try { e.focus(); } catch (_) {} const shift = document.scrollingElement.scrollTop + document.getElementById('app').scrollTop + Math.abs(document.getElementById('menubar').getBoundingClientRect().top); if (shift > worst) worst = shift; }
+    document.querySelector('.sv-bs') && (document.querySelector('.sv-bs').open = true); await new Promise(r => setTimeout(r, 100));
+    const opt = document.getElementById('optbar').getBoundingClientRect(); return { n: els.length, worst, optTop: Math.round(opt.top), menu: Math.round(document.getElementById('menubar').getBoundingClientRect().top), sh: document.documentElement.scrollHeight, ih: innerHeight }; });
+  check('L. Thanh menu/công cụ không bị đẩy mất khi thao tác trong panel Semantic', lay.worst === 0 && lay.menu === 0 && lay.sh <= lay.ih, lay.n + ' điều khiển được focus lần lượt · trang dịch ' + lay.worst + ' px · menubar top ' + lay.menu);
   /* ---------- Segmentation, Animal Vision, Magic Select (optional packs installed in the app) ---------- */
   for (const id of ['t17.object-vision', 't17.segmentation', 't17.animal-vision', 't17.magic-select']) { const r0 = await host(page, 'installFile', { file: packFile(id) }); if (!r0.ok) throw new Error('install ' + id + ': ' + r0.error); }
   await page.evaluate(() => T17SemanticUI.refreshModules());
