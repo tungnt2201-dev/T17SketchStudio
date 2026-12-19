@@ -23,8 +23,22 @@ const DEFAULTS={
 
 const STYLES=[
  ['pencil','Pencil Focus'],
- ['ink','Pen & Ink Focus']
+ ['ink','Pen & Ink Focus'],
+ ['watercolor','Watercolor Focus'],
+ ['inkwash','Ink Wash / Thủy mặc'],
+ ['mixed','Mixed Sketch + Wash'],
+ ['archline','Clean Line Art (Architectural)']
 ];
+
+// Presets only set the keys they name; everything else keeps the user's value.
+const PRESETS={
+ classic:{label:'A · Sketch Focus Classic',values:{style:'pencil',strength:.78,detail:.55,contrast:.55,ink:'#22262e',paper:'#fbf8f1',wash:.3,colorKeep:0,feather:.35,keepOriginal:false,blur:.4,desaturate:.85,brightness:.3,fade:.15}},
+ watercolor:{label:'B · Watercolor Focus',values:{style:'watercolor',strength:.6,detail:.5,contrast:.5,ink:'#3a3f4a',paper:'#fbf7ee',wash:.75,colorKeep:.9,feather:.5,keepOriginal:false,blur:.15,desaturate:.4,brightness:.15,fade:.5}},
+ inkwash:{label:'C · Ink Wash / Thủy mặc',values:{style:'inkwash',strength:.8,detail:.5,contrast:.6,ink:'#141416',paper:'#f3eee2',wash:.7,colorKeep:0,feather:.55,keepOriginal:false,blur:.25,desaturate:1,brightness:.2,fade:.8}},
+ architectural:{label:'D · Architectural Focus',values:{style:'archline',strength:.85,detail:.7,contrast:.6,ink:'#5a3d26',paper:'#fbf6ea',wash:.2,colorKeep:0,feather:.2,keepOriginal:false,blur:.1,desaturate:1,brightness:.5,fade:.9}},
+ mixed:{label:'E · Mixed Sketch + Wash',values:{style:'mixed',strength:.7,detail:.55,contrast:.55,ink:'#2b2a33',paper:'#fbf7ef',wash:.6,colorKeep:.75,feather:.45,keepOriginal:false,blur:.3,desaturate:.6,brightness:.2,fade:.4}}
+};
+function applyPreset(id,current){const p=PRESETS[id];if(!p)throw new Error('Unknown preset: '+id);return settings(Object.assign({},current||{},p.values))}
 
 function settings(over){return Object.assign({},DEFAULTS,over||{})}
 
@@ -56,8 +70,16 @@ function analyze(src,detail){
  return {w,h,N,k,lum,soft,broad,edge};
 }
 
+// colour-smoothed RGB for watercolour washes, computed on demand and kept on the analysis
+function colorLayer(A,src){
+ if(A.col)return A.col;const N=A.N,p=src.data,r=(3+5*(1-A.detail))*A.k,ch=new Float32Array(N),col=[];
+ for(let c=0;c<3;c++){for(let i=0;i<N;i++)ch[i]=p[i*4+c];col.push(Mask.gaussianish(ch,A.w,A.h,r))}
+ return A.col=col;
+}
+
 // ---------- inner styles ----------
-// Each style returns ink coverage (0..1) per pixel; colour layer is shared.
+// Each style returns ink coverage (0..1) per pixel. Styles with their own
+// colour layer (washes) also define base(), which writes the paper/pigment colour.
 const INNER={
  pencil(A,s,x,y,i){
   const L=A.light(A.lum[i]),tone=1-L/255;
@@ -77,17 +99,58 @@ const INNER={
   let hat=hatch(x+y+wob,step)*.6*g(.36,tone)+hatch(x-y-wob,step*.9)*.55*g(.58,tone)+hatch(y+wob*.5,step*.75)*.5*g(.8,tone);
   hat*=.75+.5*jit;
   return clamp01(Math.max(line,Math.min(.95,hat))*A.st+tone*.05);
+ },
+ watercolor(A,s,x,y,i){
+  // soft, broken pencil-like contour over the wash
+  const E=smoothstep(12-7*s.detail,40-16*s.detail,A.edge[i]*A.sharp),brk=valueNoise(x/(4*A.k),y/(4*A.k),11);
+  return clamp01(E*.5*A.st*(.5+.8*brk));
+ },
+ inkwash(A,s,x,y,i){
+  const k=A.k,t=1-A.light(A.soft[i]*.55+A.broad[i]*.45)/255;
+  // a few ink dilutions, softly stepped, with bleeding blooms and paper granulation
+  const levels=4,q=Math.floor(t*levels)/levels,soft=q+smoothstep(.35,.65,t*levels-Math.floor(t*levels))/levels;
+  const bloom=valueNoise(x/(28*k),y/(28*k),5),gran=valueNoise(x/(1.6*k),y/(1.6*k),9);
+  const wash=Math.pow(clamp01(soft),1.15)*(.3+.6*s.wash)*(.8+.4*bloom)*(.9+.2*gran);
+  const dry=valueNoise(x/(2.5*k),y/(7*k),13);
+  const line=smoothstep(12-7*s.detail,32-12*s.detail,A.edge[i]*A.sharp)*(.55+.6*dry);
+  return clamp01(1-(1-wash*A.st)*(1-clamp01(line*A.st)));
+ },
+ mixed(A,s,x,y,i){return clamp01(INNER.pencil(A,s,x,y,i)*.8)},
+ archline(A,s,x,y,i){
+  const L=A.light(A.soft[i]),tone=1-L/255,k=A.k;
+  const line=smoothstep(10-6*s.detail,24-10*s.detail,A.edge[i]*A.sharp);
+  // very light shading only in deep shadows, as thin parallel strokes
+  const st=7*k,m=((x+y*.25)%st+st)%st,d=Math.min(m,st-m),hat=clamp01(.45*k+.5-d)*smoothstep(.62,.8,tone)*.45;
+  return clamp01(Math.max(line,hat)*A.st);
  }
 };
 
+// Pigment layer for wash styles: blurred colours diluted towards the paper,
+// darker at pigment edges, with low-frequency blooms (no stroke simulation).
+function washBase(A,s,x,y,i,paper,out,amount){
+ const col=A.col,k=A.k,bloom=valueNoise(x/(34*k),y/(34*k),21),gran=valueNoise(x/(1.8*k),y/(1.8*k),23);
+ const edgeDark=1-.22*smoothstep(3,22,Math.abs(A.soft[i]-A.broad[i]));
+ const r=col[0][i],g=col[1][i],b=col[2][i],Lc=r*.299+g*.587+b*.114;
+ // flat wash layers: luminance softly stepped into 5 bands, highlights left as bare paper
+ const t=Lc/255*5,fl=Math.floor(t),Lq=(fl+smoothstep(.3,.7,t-fl))/5*255,flat=Lq/Math.max(1,Lc);
+ const light=.3+.7*smoothstep(.03,.32,1-Lc/255);
+ const sat=(.25+.75*clamp01(s.colorKeep))*1.35,inten=clamp01(amount*light*(.75+.5*bloom)*(.93+.14*gran));
+ const rgb=[r,g,b];
+ for(let c=0;c<3;c++){const pig=clamp((Lc+(rgb[c]-Lc)*sat)*flat*edgeDark);out[c]=paper[c]+(pig-paper[c])*inten}
+}
+const WASH_STYLES={watercolor:s=>.35+.6*s.wash,mixed:s=>.25+.55*s.wash};
+
 function renderInner(src,s,analysis){
- const A=analysis||analyze(src,s.detail),w=A.w,h=A.h,p=src.data,out=makeBuffer(w,h),o=out.data;
+ const A=analysis||analyze(src,s.detail);A.detail=s.detail;const w=A.w,h=A.h,p=src.data,out=makeBuffer(w,h),o=out.data;
  const fn=INNER[s.style]||INNER.pencil,ink=parseColor(s.ink,[29,36,51]),paper=parseColor(s.paper,[250,246,236]);
  A.sharp=.65+s.contrast*1.6;A.st=.45+s.strength*.85;A.light=v=>clamp(128+(v-128)*A.sharp);
- const keep=clamp01(s.colorKeep);
+ const keep=clamp01(s.colorKeep),washOf=WASH_STYLES[s.style],washAmt=washOf?washOf(s):0,base=[0,0,0];
+ if(washOf)colorLayer(A,src);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const i=y*w+x,j=i*4,a=fn(A,s,x,y,i);
-  for(let c=0;c<3;c++){const base=paper[c]+(p[j+c]-paper[c])*keep;o[j+c]=clamp(base*(1-a)+ink[c]*a)}
+  if(washOf)washBase(A,s,x,y,i,paper,base,washAmt);
+  else for(let c=0;c<3;c++)base[c]=paper[c]+(p[j+c]-paper[c])*keep;
+  for(let c=0;c<3;c++)o[j+c]=clamp(base[c]*(1-a)+ink[c]*a);
   o[j+3]=255;
  }
  return out;
@@ -122,16 +185,34 @@ function blend(inner,outer,alpha){
  return out;
 }
 
-// Full pipeline. mask may be empty: the result is then the outer treatment only.
-function render(src,mask,over){
- const s=settings(over),w=src.width,h=src.height;
- const alpha=Mask.alphaMap(mask,w,h,s.feather),range=Mask.alphaRange(alpha);
- const outer=range.min>=1?null:renderOuter(src,s);
- const inner=range.max<=0?null:renderInner(src,s);
- if(!inner)return {image:outer,alpha};
- if(!outer)return {image:inner,alpha};
- return {image:blend(inner,outer,alpha),alpha};
+const INNER_KEYS=['style','strength','detail','contrast','ink','paper','wash','colorKeep'];
+const OUTER_KEYS=['keepOriginal','blur','fade','desaturate','brightness','paper'];
+const keyOf=(s,keys)=>keys.map(k=>s[k]).join('|');
+
+// A renderer keeps the layers of one source image, so moving the mask only
+// re-feathers and re-blends, and outer sliders do not re-run the inner style.
+function createRenderer(){
+ let src=null,analysis=null,analysisKey='',inner=null,innerKey='',outer=null,outerKey='',alpha=null,alphaKey='';
+ function render(source,mask,over){
+  const s=settings(over),w=source.width,h=source.height;
+  if(source!==src){src=source;analysis=inner=outer=alpha=null;analysisKey=innerKey=outerKey=alphaKey=''}
+  const ak=JSON.stringify(mask||null)+'|'+s.feather;
+  if(ak!==alphaKey){alpha=Mask.alphaMap(mask,w,h,s.feather);alpha.range=Mask.alphaRange(alpha);alphaKey=ak}
+  const range=alpha.range;
+  if(range.min<1){const k=keyOf(s,OUTER_KEYS);if(k!==outerKey){outer=renderOuter(source,s);outerKey=k}}
+  if(range.max>0){
+   if(String(s.detail)!==analysisKey){analysis=analyze(source,s.detail);analysisKey=String(s.detail);innerKey=''}
+   const k=keyOf(s,INNER_KEYS);if(k!==innerKey){inner=renderInner(source,s,analysis);innerKey=k}
+  }
+  if(range.max<=0)return {image:copyBuffer(outer),alpha};
+  if(range.min>=1)return {image:copyBuffer(inner),alpha};
+  return {image:blend(inner,outer,alpha),alpha};
+ }
+ return {render,reset(){src=null}};
 }
+
+// Full pipeline, stateless. mask may be empty: the result is then the outer treatment only.
+function render(src,mask,over){return createRenderer().render(src,mask,over)}
 
 function pad(n){return String(n).padStart(2,'0')}
 function fileName(original,style,format,date){
@@ -141,5 +222,5 @@ function fileName(original,style,format,date){
  return base+'_sketch-focus_'+style+'_'+ts+'.'+ext;
 }
 
-return {DEFAULTS,STYLES,settings,parseColor,makeBuffer,copyBuffer,analyze,renderInner,renderOuter,blurRGB,blend,render,fileName,hash,valueNoise};
+return {DEFAULTS,STYLES,PRESETS,applyPreset,createRenderer,settings,parseColor,makeBuffer,copyBuffer,analyze,renderInner,renderOuter,blurRGB,blend,render,fileName,hash,valueNoise};
 });

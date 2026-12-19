@@ -86,3 +86,48 @@ test('export file name follows originalname_sketch-focus_style_timestamp.ext',()
  assert.equal(FR.fileName('street.photo.png','ink','webp',d),'street.photo_sketch-focus_ink_20261219-080509.webp');
  assert.equal(FR.fileName('a.png','ink','png',d),'a_sketch-focus_ink_20261219-080509.png');
 });
+
+test('polygon mask: triangle area and concave shape',()=>{
+ const m=Mask.createMask();m.shapes.push(Mask.polygon([[0,0],[1,0],[0,1]]));
+ const a=Mask.rasterize(m,100,100);assert(Math.abs(sum(a)-5000)<=100,'triangle ~ half: '+sum(a));
+ const c=Mask.createMask();c.shapes.push(Mask.polygon([[.1,.1],[.9,.1],[.9,.9],[.5,.4],[.1,.9]]));
+ const b=Mask.rasterize(c,50,50);assert.equal(b[20*50+25],1);assert.equal(b[40*50+25],0,'notch of concave polygon stays outside');
+ assert.ok(Mask.contains(c.shapes[0],.2,.5));assert.ok(!Mask.contains(c.shapes[0],.5,.8));
+});
+
+test('lasso simplifies dense freehand points and fills like a polygon',()=>{
+ const pts=[];for(let t=0;t<2*Math.PI;t+=.001)pts.push([.5+.3*Math.cos(t),.5+.3*Math.sin(t)]);
+ const l=Mask.lasso(pts);assert(l.points.length<pts.length/3);
+ const m=Mask.createMask();m.shapes.push(l);const a=Mask.rasterize(m,100,100),exp=Math.PI*30*30;assert(Math.abs(sum(a)-exp)/exp<.03);
+ Mask.translate(l,.1,0);assert(Mask.bounds(l).x1>.89);assert.deepEqual(Mask.handles(l),[]);
+});
+
+test('degenerate polygons do not crash',()=>{
+ const m=Mask.createMask();m.shapes.push(Mask.polygon([]),Mask.polygon([[.1,.1],[.2,.2]]),Mask.polygon([[.5,.5],[.5,.5],[.5,.5]]),Mask.lasso([[0,0]]));
+ const r=FR.render(photo(20,20),m,{feather:.3});assert.equal(Mask.alphaRange(r.alpha).max,0);
+ assert.ok(!Mask.isUsable(Mask.polygon([[0,0],[1,1]]),.01));
+});
+
+test('presets: at least 4, each applies its values and renders',()=>{
+ const ids=Object.keys(FR.PRESETS);assert(ids.length>=4);
+ for(const need of ['classic','watercolor','inkwash','architectural'])assert(ids.includes(need));
+ const styles=FR.STYLES.map(s=>s[0]);
+ const src=photo(48,36),m=Mask.createMask();m.shapes.push(Mask.ellipse(.5,.5,.3,.35));
+ const outs=new Set();
+ for(const id of ids){
+  const s=FR.applyPreset(id,{seed:5,ink:'#000000'});
+  for(const [k,v] of Object.entries(FR.PRESETS[id].values))assert.equal(s[k],v,id+'.'+k);
+  assert.ok(styles.includes(s.style));
+  const r=FR.render(src,m,s);let t=0;for(let i=0;i<r.image.data.length;i+=4)t+=r.image.data[i];outs.add(Math.round(t/1000));
+ }
+ assert(outs.size>=4,'presets give visibly different results');
+ assert.throws(()=>FR.applyPreset('nope'));
+});
+
+test('cached renderer gives the same result as a fresh render',()=>{
+ const src=photo(40,30),m=Mask.createMask();m.shapes.push(Mask.rect(.2,.2,.6,.7));
+ const R=FR.createRenderer(),s={style:'watercolor',feather:.3};
+ R.render(src,m,s);m.shapes[0].x1=.8;const a=R.render(src,m,s).image.data,b=FR.render(src,m,s).image.data;
+ assert.deepEqual([...a],[...b]);
+ const c=R.render(src,m,Object.assign({},s,{blur:0,fade:0})).image.data,d=FR.render(src,m,Object.assign({},s,{blur:0,fade:0})).image.data;assert.deepEqual([...c],[...d]);
+});

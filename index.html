@@ -14,8 +14,10 @@
 <p class="hint">Ảnh và toàn bộ quá trình xử lý nằm trên thiết bị. Không tải lên máy chủ. Filter dùng Canvas 2D, không tải mô hình AI.</p>
 </div>
 <div id="focusPanel" hidden>
+<b class="panel-title">Preset</b>
+<select id="focusPreset" aria-label="Preset"></select><div class="focus-actions"><button id="focusApplyPreset" style="grid-column:span 2">Apply Preset</button></div>
 <b class="panel-title">Vùng focus</b>
-<div class="tool" role="group" aria-label="Công cụ khoanh vùng"><button data-tool="rect">▭ Chữ nhật</button><button data-tool="ellipse">◯ Tròn / Elip</button></div>
+<div class="tool" role="group" aria-label="Công cụ khoanh vùng"><button data-tool="rect">▭ Chữ nhật</button><button data-tool="ellipse">◯ Tròn / Elip</button><button data-tool="polygon">⬠ Đa giác</button><button data-tool="lasso">✎ Lasso tự do</button></div>
 <div class="focus-actions"><button id="focusNew">New Mask</button><button id="focusEdit">Edit Mask</button><button id="focusClear">Clear Mask</button><button id="focusInvert">Invert Mask</button></div>
 <label class="check"><input id="focusOverlay" type="checkbox" checked> Hiện overlay vùng chọn</label>
 <label>Feather mép <span data-out="feather"></span>%</label><input type="range" min="0" max="100" data-focus="feather">
@@ -24,6 +26,7 @@
 <label>Cường độ <span data-out="strength"></span>%</label><input type="range" min="0" max="100" data-focus="strength">
 <label>Chi tiết <span data-out="detail"></span>%</label><input type="range" min="0" max="100" data-focus="detail">
 <label>Tương phản <span data-out="contrast"></span>%</label><input type="range" min="0" max="100" data-focus="contrast">
+<label>Lượng màu nước / mực loang <span data-out="wash"></span>%</label><input type="range" min="0" max="100" data-focus="wash">
 <label>Giữ màu gốc <span data-out="colorKeep"></span>%</label><input type="range" min="0" max="100" data-focus="colorKeep">
 <label>Màu mực</label><input type="color" data-focus="ink">
 <label>Màu giấy</label><input type="color" data-focus="paper">
@@ -33,7 +36,8 @@
 <label>Làm nhạt (fade) <span data-out="fade"></span>%</label><input type="range" min="0" max="100" data-focus="fade" data-outer>
 <label>Giảm bão hòa <span data-out="desaturate"></span>%</label><input type="range" min="0" max="100" data-focus="desaturate" data-outer>
 <label>Độ sáng <span data-out="brightness"></span>%</label><input type="range" min="-50" max="100" data-focus="brightness" data-outer>
-<p class="hint">Kéo trên ảnh để khoanh vùng. Giữ Shift khi vẽ tròn. Edit Mask: kéo ô vàng để đổi kích thước, kéo bên trong để di chuyển, phím Delete để xóa hình. Đây là thuật toán stylization cổ điển chạy offline, không phải AI.</p>
+<label for="focusQuality">Chất lượng xem trước</label><select id="focusQuality"><option value="600">Nhanh (600px)</option><option value="900" selected>Cân bằng (900px)</option><option value="1400">Nét (1400px)</option></select>
+<p class="hint">Kéo trên ảnh để khoanh vùng. Giữ Shift khi vẽ tròn. Đa giác: nhấn từng điểm, nhấn lại điểm đầu, nhấp đúp hoặc Enter để khép kín (Esc hủy, Backspace xóa điểm cuối). Lasso: giữ chuột và vẽ tự do. Xuất ảnh luôn dựng lại ở độ phân giải gốc (tối đa 3000px). Edit Mask: kéo ô vàng để đổi kích thước, kéo bên trong để di chuyển, phím Delete để xóa hình. Đây là thuật toán stylization cổ điển chạy offline, không phải AI.</p>
 </div>
 </aside><section class="viewer"><div class="toolbar"><select id="current" aria-label="Chọn ảnh" style="max-width:220px"></select><button id="original">Ảnh gốc</button><button id="compare">Thư viện 10 kiểu</button><div class="spacer"></div><select id="format" style="width:auto"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select><button id="export" class="primary">Xuất ảnh</button><button id="batch">Xuất tất cả</button></div><div class="stage" id="stage"><div class="empty" id="drop"><strong>Thả ảnh vào đây</strong>Hoặc nhấn “Mở ảnh” · Có thể chọn nhiều ảnh</div></div><div class="status" id="status">Sẵn sàng · Không Internet · Không AI</div></section></main>
 <script src="filters-v2.js"></script>
