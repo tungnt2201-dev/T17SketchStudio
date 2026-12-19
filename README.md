@@ -1,6 +1,6 @@
 # T17 Sketch Studio v0.5
 
-**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision · Windows portable · JavaScript + Canvas**
+**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester · Windows portable · JavaScript + Canvas**
 
 T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
@@ -25,6 +25,19 @@ exactly as before. See [docs/SEMANTIC_VISION.md](docs/SEMANTIC_VISION.md) (Vietn
 Models are **not inside the EXE**: the portable release is `T17SketchStudio.exe` + `Data/Models/…` (28 MB of
 Core AI). *Settings → AI Module Manager* installs, disables (frees RAM), uninstalls (frees disk), verifies
 SHA-256, updates, installs offline `.t17model` packs and switches to Classic Only.
+
+## Image Harvester (F3)
+
+A third mode collects images from websites: enter one or more URLs (or import a TXT/CSV list), crawl to a
+chosen depth inside a scope (same page / same URL folder / same domain / with subdomains), detect images in
+HTML, CSS, lazy-loading attributes, `srcset` and (optionally) JavaScript-rendered pages, filter them by pixel
+size, aspect ratio, file size, real file type and include/exclude keywords (AND / OR), drop duplicates by
+SHA-256, and save them either mirroring the website structure (Mode A) or into one flat folder (Mode B),
+with Original / YYMMDD / YYMMDD_HHMM / YYMMDD_HHMMSS names that never overwrite an existing file.
+Queue control (start, pause, resume, stop, retry), session history with resume, JSON config import/export,
+a metadata log, and one-click hand-off to Sketch Studio or Sketch Focus are included. It respects
+robots.txt, rate limits and access restrictions and blocks SSRF / path traversal / non-image files.
+It only works in the desktop (.exe) build. Full guide (Vietnamese): [docs/HARVESTER.md](docs/HARVESTER.md).
 
 ## What changed in v0.3
 
@@ -208,6 +221,12 @@ building contour and leave flat walls clean; hatch coverage rises with darkness;
 are not turned into a black sheet; no two styles are near-identical; preview and full-size output
 have the same tone; results are deterministic and the stroke seed works; the v0.2 API still works.
 
+`tests/harvester.test.cjs` runs the Image Harvester core against a local test website: crawl depth and
+scope, robots.txt, CSS / lazy / srcset / script detection, SHA-256 de-duplication, fake image files, SSRF
+(private addresses, redirects into the LAN), size limits, path traversal and Windows names, file naming,
+no-overwrite, Mode A / Mode B, metadata, pause / resume / stop / retry and session persistence.
+`xvfb-run -a node scripts/harvester-smoke.cjs` drives the real Electron app through the whole Harvester UI.
+
 ## API (for other features in the app)
 
 ```js
@@ -242,6 +261,9 @@ Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in th
   placed by rules and noise, not by composition; on busy photos it can look noisier than an artist would draw.
 - Sketch Focus renders on the main thread with its own (simpler) style set; at the 1400px preview setting heavy styles can take a few hundred ms per change, and a 3000px export a few seconds.
 - Batch export triggers several downloads, which the browser may ask permission for.
+- Image Harvester: no login / cookies / CAPTCHA solving (by design), no system proxy support yet, and the
+  JavaScript-rendering option is slower and can miss lazy images that wait for an image load event. See
+  [docs/HARVESTER.md](docs/HARVESTER.md#giới-hạn-hiện-tại).
 - The implementation is original; techniques follow published ideas (guided filter: He et al. 2010;
   DoG/XDoG line drawing: Winnemöller et al.; watercolor pigment density: Bousseau et al. 2006;
   line integral convolution: Cabral & Leedom 1993). No third-party code is included.
