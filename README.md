@@ -1,4 +1,4 @@
-# T17 Sketch Studio v0.7
+# T17 Sketch Studio v0.8
 
 **Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester · Windows portable · JavaScript + Canvas**
 
@@ -212,6 +212,13 @@ T17FocusRender.registerEngine({name: 'opencv-js', gaussian: myGaussian, sobel: m
 ```
 
 The current version ships no OpenCV and needs no backend. If OpenCV.js is added later, bundle it locally, add it to `build.files`, and keep its Apache-2.0 license notice.
+
+## Responsiveness and undo history (new in v0.8)
+
+- **Nothing heavy runs on the UI thread.** Studio styles render in two background workers: one for the picture you are editing, one for thumbnails, the style gallery and export, so the preview never waits behind them. Queued renders are replaced by the newest one (dragging a slider renders only the last value) and thumbnails of a photo you left are cancelled.
+- **Sketch Focus renders in its own worker** (`focus-worker.js`, the same compositor as `focus-layers.js`), including Studio filters on region layers. Export runs in a short-lived worker that is closed afterwards, so its memory is returned. If workers are unavailable the app falls back to the old main-thread path.
+- Measured on a 3000 px photo (headless Chromium, 4 cores): before, dragging a Sketch Focus slider blocked the window 100–150 ms per step and a 3000 px Focus export froze it for ~2.9 s; after, no main-thread task over 50 ms in the same scenario.
+- **Undo / redo**: `history.js` (window.T17History) keeps up to 200 steps per editor (Studio, Sketch Focus), also bounded by memory (48 MB of snapshots). Sketch Focus history covers shapes, layers, each layer's filter and settings, transitions, background and paper. One slider drag is one step. Toolbar: Undo, Redo and a History list (click a row to jump there); Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z also work while a slider has focus.
 
 ## Building
 

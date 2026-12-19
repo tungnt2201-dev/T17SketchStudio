@@ -6,30 +6,57 @@ const MAX_EXPORT=4000,THUMB=170,GALLERY=420;
 const S={app:'studio',images:[],active:-1,style:'loose',settings:{},mode:'result',tool:null,zoom:'fit',scale:1,panX:0,panY:0,split:.5,
   result:null,original:null,history:[],future:[],token:0,thumbToken:0};
 
-/* ---------------- render engine: Web Worker when available, main thread otherwise ---------------- */
+/* ---------------- render engine: Web Workers when available, main thread otherwise ----------------
+   Two workers ("lanes") so the picture you are editing never waits behind background work:
+   'view' = the preview and Sketch Focus Studio layers, 'bg' = style thumbnails, gallery and export.
+   Each lane runs one job at a time; queued jobs with the same slot are replaced by the newest one
+   (moving a slider fast renders only the last value), and a group can be cancelled (thumbnails of a
+   photo you already left). A cancelled or replaced job resolves to null. */
 const Engine=(()=>{
-  let worker=null,job=0;const waits=new Map(),local=new Map();
-  const ready=new Promise(res=>{
-    try{worker=new Worker('filters-worker.js')}catch(e){worker=null;res(false);return}
-    const t=setTimeout(()=>{fail();res(false)},4000);
-    worker.onerror=ev=>{if(ev&&ev.preventDefault)ev.preventDefault();clearTimeout(t);fail();res(false)};
-    worker.onmessage=ev=>{const m=ev.data;if(m.type==='pong'){clearTimeout(t);res(true);return}const w=waits.get(m.job);if(w){waits.delete(m.job);w(m)}};
-    worker.postMessage({type:'ping',job:0});
-  });
-  function fail(){if(worker)worker.terminate();worker=null;for(const [,w] of waits)w({type:'lost'});waits.clear()}
-  function call(msg){return new Promise(r=>{const id=++job;waits.set(id,r);msg.job=id;worker.postMessage(msg)})}
-  async function render(key,getPixels,id,cfg){
-    if(await ready&&worker){
-      let m=await call({type:'render',key,style:id,cfg});
-      if(m.type==='need'){const px=getPixels();m=await call({type:'render',key,style:id,cfg,width:px.width,height:px.height,buffer:px.data.buffer.slice(0)})}
+  const local=new Map();let job=0;
+  function lane(name){
+    const L={name,worker:null,busy:null,queue:[],waits:new Map()};
+    L.ready=new Promise(res=>{
+      try{L.worker=new Worker('filters-worker.js')}catch(e){L.worker=null;res(false);return}
+      const t=setTimeout(()=>{fail(L);res(false)},4000);
+      L.worker.onerror=ev=>{if(ev&&ev.preventDefault)ev.preventDefault();clearTimeout(t);fail(L);res(false)};
+      L.worker.onmessage=ev=>{const m=ev.data;if(m.type==='pong'){clearTimeout(t);res(true);return}const w=L.waits.get(m.job);if(w){L.waits.delete(m.job);w(m)}};
+      L.worker.postMessage({type:'ping',job:0});
+    });
+    return L;
+  }
+  const lanes={view:lane('view'),bg:lane('bg')};
+  const ready=Promise.all([lanes.view.ready,lanes.bg.ready]).then(([a])=>a);
+  function fail(L){if(L.worker)L.worker.terminate();L.worker=null;for(const [,w] of L.waits)w({type:'lost'});L.waits.clear()}
+  function call(L,msg){return new Promise(r=>{if(!L.worker){r({type:'lost'});return}const id=++job;L.waits.set(id,r);msg.job=id;L.worker.postMessage(msg)})}
+  function pump(L){
+    if(L.busy||!L.queue.length)return;const j=L.queue.shift();L.busy=j;
+    run(L,j).then(j.resolve,j.reject).finally(()=>{L.busy=null;pump(L)});
+  }
+  async function run(L,j){
+    const {key,getPixels,id,cfg}=j;
+    if(await L.ready&&L.worker){
+      let m=await call(L,{type:'render',key,style:id,cfg});
+      if(m.type==='need'){const px=getPixels();m=await call(L,{type:'render',key,style:id,cfg,width:px.width,height:px.height,buffer:px.data.buffer.slice(0)})}
       if(m.type==='done')return {width:m.width,height:m.height,data:new Uint8ClampedArray(m.buffer),ms:m.ms,where:'worker'};
       if(m.type==='error')throw new Error(m.error);
     }
     let e=local.get(key);if(!e){e={img:getPixels(),cache:F.createCache()};local.set(key,e);while(local.size>3)local.delete(local.keys().next().value)}
+    await new Promise(r=>setTimeout(r,0)); // let the UI paint the busy state first
     const t=performance.now(),r=F.renderImageData(e.img,id,cfg,{cache:e.cache});r.ms=Math.round(performance.now()-t);r.where='main';return r;
   }
-  function forget(key){local.delete(key);if(worker)worker.postMessage({type:'drop',key})}
-  return {render,forget,ready};
+  // opts: {lane:'view'|'bg', slot, group}
+  function render(key,getPixels,id,cfg,opts){
+    const o=opts||{},L=lanes[o.lane]||lanes.view;
+    return new Promise((resolve,reject)=>{
+      if(o.slot)L.queue=L.queue.filter(q=>{if(q.slot===o.slot){q.resolve(null);return false}return true});
+      L.queue.push({key,getPixels,id,cfg:JSON.parse(JSON.stringify(cfg)),slot:o.slot,group:o.group,resolve,reject});pump(L);
+    });
+  }
+  function cancel(group){for(const L of Object.values(lanes))L.queue=L.queue.filter(q=>{if(q.group===group){q.resolve(null);return false}return true})}
+  function forget(key){local.delete(key);for(const L of Object.values(lanes))if(L.worker)L.worker.postMessage({type:'drop',key})}
+  function pending(){return Object.values(lanes).reduce((n,L)=>n+L.queue.length+(L.busy?1:0),0)}
+  return {render,forget,cancel,pending,ready};
 })();
 
 /* ---------------- helpers ---------------- */
@@ -42,20 +69,26 @@ function scaled(img,limit){const s=limit?Math.min(1,limit/Math.max(img.naturalWi
 function sourceCanvas(img,limit){const [w,h]=scaled(img,limit),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,0,0,w,h);return c}
 function pixelsOf(img,limit){return ()=>{const c=sourceCanvas(img,limit),d=c.getContext('2d').getImageData(0,0,c.width,c.height);return {width:c.width,height:c.height,data:d.data}}}
 function toCanvas(r){const c=document.createElement('canvas');c.width=r.width;c.height=r.height;const x=c.getContext('2d'),d=x.createImageData(r.width,r.height);d.data.set(r.data);x.putImageData(d,0,0);return c}
-function renderAt(en,id,cfg,limit){return Engine.render(en.id+'@'+limit,pixelsOf(en.img,limit),id,cfg)}
+function renderAt(en,id,cfg,limit,opts){return Engine.render(en.id+'@'+limit,pixelsOf(en.img,limit),id,cfg,opts)}
 const previewLimit=()=>+$('quality').value;
 const exportLimit=()=>+$('exportSize').value||MAX_EXPORT;
 const base=n=>n.replace(/\.[^.]+$/,'');
 
-/* ---------------- history (undo / redo of style + settings) ---------------- */
+/* ---------------- history (multi-step undo / redo of style + settings, see history.js) ---------------- */
 function snapshot(){return JSON.stringify({style:S.style,cfg:cfgFor(S.style)})}
-let lastSnap=null;
-function commit(){const s=snapshot();if(s===lastSnap)return;if(lastSnap)S.history.push(lastSnap);if(S.history.length>100)S.history.shift();S.future=[];lastSnap=s;updateUndo()}
-function restore(s){const o=JSON.parse(s);S.style=o.style;S.settings[o.style]=o.cfg;lastSnap=s;refreshStyles();buildControls();render()}
-function undo(){if(!S.history.length)return;S.future.push(lastSnap);restore(S.history.pop());updateUndo();msg('Đã hoàn tác')}
-function redo(){if(!S.future.length)return;S.history.push(lastSnap);restore(S.future.pop());updateUndo();msg('Đã làm lại')}
-function updateUndo(){$('bUndo').disabled=!S.history.length;$('bRedo').disabled=!S.future.length;
-  document.querySelectorAll('.dd [data-act=undo]').forEach(b=>b.disabled=!S.history.length);document.querySelectorAll('.dd [data-act=redo]').forEach(b=>b.disabled=!S.future.length)}
+function restore(str){const o=JSON.parse(str);S.style=o.style;S.settings[o.style]=o.cfg;refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
+const History=window.T17History.create({capture:snapshot,apply:restore,limit:200,onChange:()=>updateUndo()});
+// commit(label) is called just BEFORE a change; slider drags merge into one step.
+function commit(label,cfg){History.commit(label,cfg)}
+function curHist(){return S.app==='focus'?Focus.history:History}
+function undo(){if(S.app==='focus'){Focus.undo();return}const l=History.undo();if(l)msg('Đã hoàn tác: '+l+' · còn '+History.list().past.length+' bước')}
+function redo(){if(S.app==='focus'){Focus.redo();return}const l=History.redo();if(l)msg('Đã làm lại: '+l)}
+function showHistory(anchor){const h=curHist();if(!h)return;window.T17History.popover(anchor&&anchor.getBoundingClientRect?anchor:$('bHist'),h,{title:S.app==='focus'?'Sketch Focus':'Studio'})}
+function updateUndo(){const h=S.app==='focus'&&typeof Focus!=='undefined'?Focus.history:History;if(!h)return;
+  const u=!h.canUndo,r=!h.canRedo;$('bUndo').disabled=u;$('bRedo').disabled=r;
+  $('bUndo').dataset.tip='Hoàn tác'+(h.undoLabel?': '+h.undoLabel:'')+' (Ctrl+Z)';$('bRedo').dataset.tip='Làm lại'+(h.redoLabel?': '+h.redoLabel:'')+' (Ctrl+Y)';
+  if($('bHist'))$('bHist').dataset.tip='Lịch sử · '+h.list().past.length+' bước hoàn tác, '+h.list().future.length+' bước làm lại';
+  document.querySelectorAll('.dd [data-act=undo]').forEach(b=>b.disabled=u);document.querySelectorAll('.dd [data-act=redo]').forEach(b=>b.disabled=r)}
 
 /* ---------------- style browser & controls ---------------- */
 const closedGroups=new Set();
@@ -75,7 +108,7 @@ function buildStyles(){
 }
 function refreshStyles(){document.querySelectorAll('[data-style]').forEach(b=>b.classList.toggle('active',b.dataset.style===S.style));
   document.querySelectorAll('.card').forEach(c=>c.classList.toggle('active',c.dataset.id===S.style))}
-function selectStyle(id){if(id===S.style&&S.mode!=='gallery')return;S.style=id;commit();refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
+function selectStyle(id){if(id===S.style&&S.mode!=='gallery')return;if(id!==S.style)commit('Đổi phong cách: '+F.info(id).label);S.style=id;refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
 function buildControls(){
   const inf=F.info(S.style),cfg=cfgFor(S.style),preset=F.defaults(S.style);
   $('bestFor').innerHTML='<b></b><span></span>';$('bestFor').querySelector('b').textContent=inf.label;$('bestFor').querySelector('span').textContent='Hợp với: '+inf.bestFor;
@@ -85,24 +118,23 @@ function buildControls(){
     let input;
     if(p.type==='select'){input=document.createElement('select');for(const [v,t] of p.options){const o=document.createElement('option');o.value=v;o.textContent=t;input.append(o)}input.value=cfg[key];out.textContent=''}
     else{input=document.createElement('input');input.type='range';input.min=0;input.max=100;input.value=Math.round(cfg[key]*100);out.textContent=input.value;
-      input.ondblclick=()=>{cfg[key]=preset[key];input.value=Math.round(preset[key]*100);out.textContent=input.value;commit();scheduleRender()}}
+      input.ondblclick=()=>{commit(p.label+' về mặc định');cfg[key]=preset[key];input.value=Math.round(preset[key]*100);out.textContent=input.value;scheduleRender()}}
     input.id='p_'+key;lab.htmlFor=input.id;
-    input.addEventListener('input',()=>{cfg[key]=p.type==='select'?input.value:+input.value/100;if(p.type!=='select')out.textContent=input.value;scheduleRender()});
-    input.addEventListener('change',commit);
+    input.addEventListener('input',()=>{commit('Chỉnh '+p.label,{merge:'p:'+S.style+':'+key});cfg[key]=p.type==='select'?input.value:+input.value/100;if(p.type!=='select')out.textContent=input.value;scheduleRender()});
     wrap.append(top,input);box.append(wrap)}
 }
-function resetPreset(){S.settings[S.style]=F.defaults(S.style);commit();buildControls();render();msg('Đã khôi phục preset của '+F.info(S.style).label)}
-function reseed(){const c=cfgFor(S.style);c.seed=1+Math.floor(Math.random()*98);commit();render();msg('Biến thể nét mới')}
+function resetPreset(){commit('Khôi phục preset');S.settings[S.style]=F.defaults(S.style);buildControls();render();msg('Đã khôi phục preset của '+F.info(S.style).label)}
+function reseed(){commit('Biến thể nét mới');const c=cfgFor(S.style);c.seed=1+Math.floor(Math.random()*98);render();msg('Biến thể nét mới')}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));$('paneStyles').hidden=b.dataset.tab!=='styles';$('paneAdjust').hidden=b.dataset.tab!=='adjust';if($('paneSemantic'))$('paneSemantic').hidden=b.dataset.tab!=='semantic'});
 
 /* style preview thumbnails rendered from the current photo */
 async function renderStyleThumbs(){
-  const tok=++S.thumbToken,en=entry();
+  const tok=++S.thumbToken,en=entry();Engine.cancel('thumbs');
   document.querySelectorAll('.st .pv').forEach(pv=>{const n=document.createElement('span');n.className='pv ph';n.innerHTML=icon('brush');pv.replaceWith(n)});
   if(!en)return;
   for(const id of F.styles.map(s=>s[0])){
     if(tok!==S.thumbToken||entry()!==en)return;
-    try{const r=await renderAt(en,id,cfgFor(id),THUMB);if(tok!==S.thumbToken)return;
+    try{const r=await renderAt(en,id,cfgFor(id),THUMB,{lane:'bg',group:'thumbs'});if(tok!==S.thumbToken||!r)return;
       const c=toCanvas(r);c.className='pv';const old=document.querySelector('.st[data-style="'+id+'"] .pv');if(old)old.replaceWith(c)}catch(e){}
   }
 }
@@ -196,7 +228,7 @@ async function render(){
     const orig=sourceCanvas(en.img,limit);
     if(S.mode==='original'){S.result=null;mountCanvas(orig);$('stTime').textContent=''}
     else{
-      let r=await renderAt(en,S.style,cfgFor(S.style),limit);if(tok!==S.token)return;
+      let r=await renderAt(en,S.style,cfgFor(S.style),limit,{lane:'view',slot:'preview'});if(tok!==S.token||!r)return;
       r=await semantic(en,r,limit);if(tok!==S.token)return;
       const c=toCanvas(r);S.result=c;
       if(S.mode==='split')mountCanvas(c,orig);else mountCanvas(c);
@@ -210,13 +242,14 @@ async function render(){
   finally{if(tok===S.token)busy(false)}
 }
 async function renderGallery(tok,en){
+  Engine.cancel('gallery');
   view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());wrap=null;$('empty').hidden=true;
   const g=document.createElement('div');g.className='gallery';view.append(g);busy(true,'Đang dựng thư viện…');
   for(const grp of F.groups){const h=document.createElement('h3');h.textContent=grp.label;const grid=document.createElement('div');grid.className='ggrid';g.append(h,grid);
     for(const id of grp.styles){const card=document.createElement('div');card.className='card'+(id===S.style?' active':'');card.dataset.id=id;const ph=document.createElement('div');ph.className='ph';const cap=document.createElement('div');cap.textContent=F.info(id).label;card.append(ph,cap);card.onclick=()=>selectStyle(id);grid.append(card)}}
   for(const id of F.styles.map(s=>s[0])){
     if(tok!==S.token)return;
-    try{const r=await renderAt(en,id,cfgFor(id),GALLERY);if(tok!==S.token)return;const c=toCanvas(r);const ph=g.querySelector('.card[data-id="'+id+'"] .ph');if(ph)ph.replaceWith(c)}catch(e){}
+    try{const r=await renderAt(en,id,cfgFor(id),GALLERY,{lane:'bg',group:'gallery'});if(tok!==S.token||!r)return;const c=toCanvas(r);const ph=g.querySelector('.card[data-id="'+id+'"] .ph');if(ph)ph.replaceWith(c)}catch(e){}
   }
   if(tok===S.token){busy(false);msg(en.name+' · '+F.styles.length+' phong cách · bấm vào một ô để chọn')}
 }
@@ -225,12 +258,12 @@ async function renderGallery(tok,en){
    No-op unless the image has an analysed scene with protected regions (Classic Only stays unchanged). */
 async function semantic(en,r,limit){
   const UI=window.T17SemanticUI;if(!UI||!UI.needs(en))return r;
-  try{return await UI.postProcess(en,r,{style:S.style,cfg:cfgFor(S.style),limit,renderWith:c=>renderAt(en,S.style,c,limit),original:()=>pixelsOf(en.img,limit)()})}
+  try{return await UI.postProcess(en,r,{style:S.style,cfg:cfgFor(S.style),limit,renderWith:c=>renderAt(en,S.style,c,limit,{lane:limit===previewLimit()?'view':'bg'}),original:()=>pixelsOf(en.img,limit)()})}
   catch(e){msg('Semantic: '+e.message);return r}
 }
 
 /* ---------------- Sketch Focus mode (select regions to draw, soften the rest) ---------------- */
-const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg,studioRender:(key,px,id,cfg)=>Engine.render(key,px,id,cfg),
+const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg,studioRender:(key,px,id,cfg)=>Engine.render(key,px,id,cfg,{lane:'view'}),busy,onHistory:()=>updateUndo(),
   postProcess:(en,img,ctx)=>window.T17SemanticUI&&window.T17SemanticUI.needs(en)?window.T17SemanticUI.focusPost(en,img,ctx):img});
 let Harvest={setActive(){}}; // Image Harvester (F3), created at start-up below
 function setApp(m){
@@ -238,7 +271,7 @@ function setApp(m){
   document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===m));
   document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
   Focus.setActive(m==='focus');Harvest.setActive(m==='harvest');
-  if(m==='harvest')return;
+  updateUndo();if(m==='harvest')return;
   if(m==='studio'){$('focusStage').hidden=true;S.zoom='fit';render();renderStyleThumbs()}else{view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());wrap=null;busy(false);render()}
   msg(m==='focus'?'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi':'Studio · chọn phong cách cho cả ảnh');
 }
@@ -252,14 +285,14 @@ async function exportOne(){
   try{
     if(S.mode==='original'){await download(sourceCanvas(en.img,0),base(en.name)+'_original',fmt);return}
     const [w,h]=scaled(en.img,exportLimit());busy(true,'Đang xuất '+w+' × '+h+'…');msg('Đang dựng bản xuất độ phân giải cao…');
-    const r=await semantic(en,await renderAt(en,S.style,cfgFor(S.style),exportLimit()),exportLimit());await download(toCanvas(r),base(en.name)+'_'+S.style,fmt);
+    const r=await semantic(en,await renderAt(en,S.style,cfgFor(S.style),exportLimit(),{lane:'bg'}),exportLimit());await download(toCanvas(r),base(en.name)+'_'+S.style,fmt);
     Engine.forget(en.id+'@'+exportLimit());msg('Đã xuất '+r.width+' × '+r.height+' px ('+(r.ms/1000).toFixed(1)+' giây)');
   }catch(e){msg('Lỗi khi xuất: '+e.message)}finally{busy(false);$('bExport').disabled=false;updateNeed()}
 }
 async function exportAll(){
   if(!S.images.length||S.app==='focus')return;const fmt=$('format').value;
   try{for(let i=0;i<S.images.length;i++){const en=S.images[i];busy(true,'Đang xuất '+(i+1)+'/'+S.images.length+'…');
-      const r=await semantic(en,await renderAt(en,S.style,cfgFor(S.style),exportLimit()),exportLimit());await download(toCanvas(r),base(en.name)+'_'+S.style,fmt);Engine.forget(en.id+'@'+exportLimit())}
+      const r=await semantic(en,await renderAt(en,S.style,cfgFor(S.style),exportLimit(),{lane:'bg'}),exportLimit());await download(toCanvas(r),base(en.name)+'_'+S.style,fmt);Engine.forget(en.id+'@'+exportLimit())}
     msg('Đã xuất '+S.images.length+' ảnh. Trình duyệt có thể hỏi quyền tải nhiều tệp.')}
   catch(e){msg('Lỗi khi xuất: '+e.message)}finally{busy(false)}
 }
@@ -282,7 +315,7 @@ function help(){modal('<h2>Phím tắt</h2><table>'+[
 function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline và không tải ảnh lên mạng. Bộ lọc là thuật toán cổ điển; Semantic Vision (tùy chọn, gỡ được) dùng model nhận diện khuôn mặt / chữ chạy cục bộ để bảo vệ các vùng đó khi dựng.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
 
 /* ---------------- actions, menus, keyboard ---------------- */
-const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,undo,redo,reset:resetPreset,reseed,
+const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,undo,redo,history:()=>showHistory($('bHist')),reset:resetPreset,reseed,
   fit:()=>{S.zoom='fit';layout()},actual:()=>zoomTo(1),zoomIn:()=>zoomStep(1),zoomOut:()=>zoomStep(-1),
   focusOriginal,restoreLayout:()=>{restoreLayout();ACT.closeModal();msg('Đã khôi phục giao diện')},prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,closeModal:()=>$('modal').classList.remove('on')};
 document.addEventListener('click',e=>{
@@ -322,7 +355,7 @@ document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.class
 
 /* ---------------- start ---------------- */
 $('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===S.app));
-buildStyles();buildControls();lastSnap=snapshot();updateUndo();updateNeed();updateModeButtons();
+buildStyles();buildControls();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
 window.T17App={state:S,addFiles,render,closeImage,setMode,setApp,focus:Focus,entry,msg,modal,busy,
   showTab:t=>{const b=document.querySelector('.tabs [data-tab="'+t+'"]');if(b)b.click()}}; // also used by Semantic Vision and UI tests
