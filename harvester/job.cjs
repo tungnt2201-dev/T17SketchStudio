@@ -322,9 +322,15 @@ class HarvestJob extends EventEmitter {
     this.fetchedBytes += buf.length;
     const sha = crypto.createHash('sha256').update(buf).digest('hex');
     Object.assign(im, { sha, bytes: buf.length, width: info.width, height: info.height, ext: info.ext, mime: info.mime, fetched: true, fetchedAt: new Date().toISOString() });
+    // the copy found first on the site (not the one that finished downloading first) stays the original
     const first = this.shaIndex.get(sha);
-    if (first && first !== im.id) im.duplicateOf = first;
-    else this.shaIndex.set(sha, im.id);
+    const order = id => this.imageIndex.get(this.images.find(x => x.id === id).key);
+    if (!first || first === im.id) this.shaIndex.set(sha, im.id);
+    else if (order(im.id) > order(first)) im.duplicateOf = first;
+    else {
+      this.shaIndex.set(sha, im.id);
+      for (const o of this.images) if (o.sha === sha && o.id !== im.id) { o.duplicateOf = im.id; this.dirty.add(o.id); }
+    }
     const file = this.cachePath(sha);
     try { await fsp.access(file); }
     catch (e) {
