@@ -1,0 +1,44 @@
+{
+  "name": "t17-sketch-studio",
+  "version": "0.1.0",
+  "description": "Offline portable photo-to-sketch studio",
+  "main": "electron/main.cjs",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.t17.sketchstudio",
+    "productName": "T17 Sketch Studio",
+    "asar": true,
+    "files": [
+      "index.html",
+      "electron/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "T17SketchStudio-${version}-portable-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "T17SketchStudio-${version}-portable-${arch}.${ext}"
+    }
+  }
+}
