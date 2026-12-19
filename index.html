@@ -8,15 +8,15 @@
 *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}
 button,select,input{font:inherit;color:inherit}
 svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#app{display:grid;height:100vh;grid-template-rows:38px 44px 1fr 92px 26px;grid-template-columns:52px 1fr 318px;grid-template-areas:"menu menu menu" "opts opts opts" "rail view side" "rail film side" "status status status"}
-#menubar{grid-area:menu;display:flex;align-items:center;gap:2px;padding:0 10px;background:#0b0e13;border-bottom:1px solid var(--line);user-select:none}
+#app{display:grid;position:fixed;inset:0;overflow:hidden;overflow:clip;grid-template-rows:38px minmax(44px,auto) minmax(0,1fr) 92px 26px;grid-template-columns:52px 1fr 318px;grid-template-areas:"menu menu menu" "opts opts opts" "rail view side" "rail film side" "status status status"}
+#menubar{grid-area:menu;display:flex;min-width:0;overflow:hidden;align-items:center;gap:2px;padding:0 10px;background:#0b0e13;border-bottom:1px solid var(--line);user-select:none}
 .brand{display:flex;align-items:center;gap:8px;margin-right:14px;font-weight:600;letter-spacing:.2px}.brand img{width:20px;height:20px;border-radius:5px}.brand small{color:var(--muted);font-weight:400}
 .menu{position:relative}.menu>button{background:none;border:0;padding:6px 10px;border-radius:6px;color:#cfd7e4;cursor:pointer}.menu>button:hover,.menu.open>button{background:var(--panel2)}
 .menu .dd{display:none;position:absolute;top:32px;left:0;min-width:260px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:6px;box-shadow:0 18px 40px #000a;z-index:50}
 .menu.open .dd{display:block}.dd button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:7px 10px;border-radius:6px;text-align:left;cursor:pointer}.dd button:hover{background:var(--panel2)}.dd button:disabled{opacity:.4;cursor:default;background:none}
 .dd kbd{margin-left:auto;color:var(--dim);font-family:inherit;font-size:12px}.dd hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
 .menubar-right{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--line2);border-radius:20px}.pill i{width:7px;height:7px;border-radius:50%;background:#3ccf7a;display:inline-block}
-#optbar{grid-area:opts;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+#optbar{grid-area:opts;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;row-gap:4px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
 .ib{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;padding:0 8px;background:transparent;border:1px solid transparent;border-radius:7px;color:#cdd6e4;cursor:pointer;white-space:nowrap}
 .ib:hover{background:var(--panel2);border-color:var(--line2)}.ib.active{background:#22324d;border-color:#3d5f97;color:#fff}.ib:disabled{opacity:.35;cursor:default;background:none;border-color:transparent}
 .sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}
@@ -78,6 +78,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
 .modal kbd{background:#0f141c;border:1px solid var(--line2);border-radius:5px;padding:1px 6px;font-family:inherit;font-size:12px}.modal p{color:#b8c6db;line-height:1.6}
 .modal .close{float:right}
 #files{display:none}
+@media(max-width:900px){#optbar .spacer{flex-basis:0}.menubar-right{display:none}}
 @media(max-width:1100px){#app{grid-template-columns:52px 1fr 270px}.seg .ib span{display:none}#quality,#exportSize{max-width:120px}}
 
 /* app modes: Studio / Sketch Focus */
@@ -136,7 +137,8 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
   <div class="menu"><button>Xem</button><div class="dd">
     <button data-act="app:studio"><svg class="i"><use href="#i-brush"/></svg>Chế độ Studio<kbd>F1</kbd></button>
     <button data-act="app:focus"><svg class="i"><use href="#i-eye"/></svg>Chế độ Sketch Focus (chọn vùng)<kbd>F2</kbd></button>
-    <button data-act="app:harvest"><svg class="i"><use href="#i-harvest"/></svg>Image Harvester (tải ảnh từ web)<kbd>F3</kbd></button><hr>
+    <button data-act="app:harvest"><svg class="i"><use href="#i-harvest"/></svg>Image Harvester (tải ảnh từ web)<kbd>F3</kbd></button>
+    <button data-act="restoreLayout"><svg class="i"><use href="#i-fit"/></svg>Khôi phục giao diện / thanh công cụ<kbd>Ctrl+Shift+L</kbd></button><hr>
     <div class="studio-only">
     <button data-act="mode:result"><svg class="i"><use href="#i-brush"/></svg>Kết quả<kbd>V</kbd></button>
     <button data-act="mode:split"><svg class="i"><use href="#i-split"/></svg>So sánh trước / sau<kbd>C</kbd></button>

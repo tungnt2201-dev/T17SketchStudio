@@ -190,7 +190,7 @@ function bind(r){
    if(c&&!H.sel.has(c.dataset.id))clickSelect(c.dataset.id,{});
    if(c)setCursor(c.dataset.id);showMenu(e.clientX,e.clientY,c?cardMenu(c.dataset.id):gridMenu())});
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#hvMenu'))hideMenu()},true);
- window.addEventListener('blur',hideMenu);window.addEventListener('resize',hideMenu);
+ window.addEventListener('blur',hideMenu);window.addEventListener('resize',()=>{hideMenu();placeRoot()});{const ob=document.getElementById('optbar');if(ob&&window.ResizeObserver)new ResizeObserver(placeRoot).observe(ob)}
  bindViewer(r);
  document.addEventListener('keydown',onKey,true);
 }
@@ -324,7 +324,11 @@ function counts(){
  H.ui.querySelector('#hvCount').textContent=all+' ảnh · '+match+' đạt lọc · '+H.sel.size+' đã chọn'+(hid?' · '+hid+' đã ẩn':'');
  H.ui.querySelector('#hvDlSel').textContent='Tải ảnh đã chọn ('+H.sel.size+')';H.ui.querySelector('#hvDlAll').textContent='Tải tất cả ảnh đạt ('+match+')';
 }
-function relayout(){counts()}
+function placeRoot(){ // sit right under the (possibly wrapped) option bar, never over it
+ const ob=document.getElementById('optbar'),root=document.getElementById('harvester');if(!ob||!root)return;
+ const b=Math.round(ob.getBoundingClientRect().bottom);if(b>0)document.documentElement.style.setProperty('--hv-top',b+'px');
+}
+function relayout(){placeRoot();counts()}
 
 /* ---------------- download manager ---------------- */
 function updateDm(s){

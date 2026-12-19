@@ -1,7 +1,7 @@
 /* T17 Image Harvester — UI (third app mode, F3) */
 body.harvest .studio-only,body.harvest .focus-only,body.harvest #format,body.harvest #bExport,body.harvest #optbar>.ib[data-act=open]{display:none!important}
 body:not(.harvest) .harvest-only{display:none!important}
-#harvester{position:fixed;top:82px;left:0;right:0;bottom:26px;z-index:20;display:grid;grid-template-columns:330px 1fr;grid-template-rows:1fr auto;grid-template-areas:"hside hgal" "hside hdm";background:var(--bg);color:var(--text)}
+#harvester{position:fixed;top:var(--hv-top,82px);left:0;right:0;bottom:26px;z-index:20;display:grid;grid-template-columns:330px 1fr;grid-template-rows:1fr auto;grid-template-areas:"hside hgal" "hside hdm";background:var(--bg);color:var(--text)}
 #harvester *{box-sizing:border-box}
 .hv-side{grid-area:hside;display:flex;flex-direction:column;min-height:0;background:var(--panel);border-right:1px solid var(--line)}
 .hv-tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
@@ -83,7 +83,7 @@ details.hv-adv{border:1px solid var(--line);border-radius:8px;padding:6px 10px;m
 .hv-sess{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12px;line-height:1.5}.hv-sess.cur{border-color:var(--accent)}
 .hv-sess .src{color:#e6ebf3;word-break:break-all}.hv-sess .info{color:var(--muted)}.hv-sess .hv-row{margin-top:6px}
 .hv-st-idle{color:var(--muted)}.hv-st-running,.hv-st-downloading{color:#7fb6ff}.hv-st-paused,.hv-st-interrupted{color:#ffd28a}.hv-st-done{color:#6fdc9a}.hv-st-stopped,.hv-st-stopping{color:#ff9d9d}
-.hv-nodesk{position:fixed;top:82px;left:0;right:0;bottom:26px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);line-height:1.7;padding:30px;background:var(--bg);z-index:20}
+.hv-nodesk{position:fixed;top:var(--hv-top,82px);left:0;right:0;bottom:26px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);line-height:1.7;padding:30px;background:var(--bg);z-index:20}
 .hv-detail{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}.hv-detail img{max-width:100%;max-height:60vh;display:block;margin:auto;background:#0b0f15}
 .hv-detail table td{font-size:12px;word-break:break-all;vertical-align:top}.hv-detail table td:first-child{color:var(--muted);white-space:nowrap;word-break:normal;text-align:left!important}
 .hv-detail table td:last-child{text-align:left!important;color:#dbe3ef!important}
