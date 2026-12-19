@@ -89,6 +89,56 @@ An toàn khi ghi tệp:
 tệp (đường dẫn tương đối), URL nguồn, trang nguồn, tiêu đề trang, alt, rộng, cao, dung lượng, loại,
 SHA-256, thời gian lưu (giờ máy kèm múi giờ), mã phiên.
 
+## Thư viện ảnh, chuột phải và phím tắt (kiểu Photoshop / Bridge)
+
+Thư viện hiển thị ảnh thành lưới ô lớn (mặc định 210 px, kéo thanh trượt 110–420 px hoặc **Ctrl +/−**).
+**Vừa ô** hiện trọn ảnh, **Lấp đầy** cắt cho kín ô (phím **F**). Cỡ ô và kiểu hiển thị được ghi nhớ.
+
+- Nhấp: chọn một ảnh · **Ctrl+nhấp** hoặc ô tích: thêm/bớt · **Shift+nhấp**: chọn dải.
+- Nhấp đúp, **Space** hoặc nút kính lúp: mở **khung xem lớn** (cuộn chuột / **+ −** để phóng, kéo để di,
+  **Ctrl+0** vừa khung, **Ctrl+1** 100 %, **← →** ảnh trước/sau, **Enter** chọn/bỏ chọn, **Esc** đóng).
+- **Chuột phải** lên ảnh: xem lớn, tải ảnh, mở trong Studio / Sketch Focus, hiện trong thư mục, sao chép địa chỉ,
+  chi tiết, chọn tất cả / bỏ chọn / đảo vùng chọn, ẩn khỏi thư viện. Chuột phải vào nền lưới: chọn, xem, đổi cỡ.
+- **Delete** ẩn ảnh khỏi thư viện (không xóa tệp; ảnh ẩn không bị tải "tất cả ảnh đạt"). Xem lại ở mục
+  *Đã ẩn*; **Ctrl+Z / Ctrl+Shift+Z** hoàn tác / làm lại.
+
+| Việc | Phím |
+|---|---|
+| Chọn tất cả ảnh đang hiện | Ctrl+A |
+| Bỏ chọn | Ctrl+D |
+| Đảo vùng chọn | Ctrl+Shift+I |
+| Chọn từng ảnh / chọn dải | Ctrl+nhấp / Shift+nhấp |
+| Di chuyển / mở rộng vùng chọn | Mũi tên / Shift+mũi tên |
+| Xem lớn ảnh đang trỏ | Space hoặc Enter, nhấp đúp |
+| Trong khung xem lớn: phóng to / thu nhỏ | + / − hoặc cuộn chuột |
+| Vừa khung · 100% | Ctrl+0 · Ctrl+1 |
+| Kéo ảnh | kéo chuột |
+| Ảnh trước / sau | ← / → |
+| Phóng to / thu nhỏ ảnh thu nhỏ | Ctrl + / Ctrl − |
+| Cỡ ảnh thu nhỏ mặc định | Ctrl+0 |
+| Vừa ô / Lấp đầy | F |
+| Tải ảnh đã chọn | Ctrl+S |
+| Tải tất cả ảnh đạt | Ctrl+Shift+S |
+| Mở trong Studio · Sketch Focus | Ctrl+E · Ctrl+Shift+E |
+| Chi tiết ảnh | Ctrl+I |
+| Sao chép địa chỉ ảnh | Ctrl+C |
+| Ẩn ảnh khỏi thư viện | Delete |
+| Hoàn tác / làm lại | Ctrl+Z / Ctrl+Shift+Z |
+| Nhập danh sách URL (TXT/CSV) | Ctrl+O |
+| Phiên quét mới (về ô URL) | Ctrl+N |
+| Bắt đầu quét | Ctrl+Enter |
+| Tạm dừng / tiếp tục | Ctrl+P |
+| Dừng | Ctrl+. |
+| Thiết lập lưu tệp | Ctrl+K |
+| Bộ lọc | Ctrl+F |
+| Ẩn / hiện bảng điều khiển | Tab |
+| Ẩn / hiện nhật ký | Ctrl+L |
+| Menu chuột phải | nhấp chuột phải |
+| Bảng phím tắt này | ? |
+| Studio · Sketch Focus · Harvester | F1 · F2 · F3 |
+
+Phím tắt không chạy khi đang gõ trong ô nhập liệu (trừ **Ctrl+Enter**). Bấm **?** trong Harvester để xem bảng này.
+
 ## Quản lý tải, phiên và cấu hình
 
 - **Bắt đầu quét / Tạm dừng / Tiếp tục / Dừng / Thử lại lỗi**. Thanh tiến độ cho trang, ảnh quét và ảnh đã

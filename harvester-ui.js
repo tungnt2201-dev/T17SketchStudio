@@ -9,7 +9,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const kb=b=>b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?Math.round(b/1024)+' KB':(b||0)+' B';
 const TYPES=['jpg','png','gif','webp','avif','svg','bmp','ico','tif','heic'];
 const STATUS={idle:'Chưa chạy',running:'Đang quét',downloading:'Đang tải',paused:'Tạm dừng',stopping:'Đang dừng…',stopped:'Đã dừng',done:'Hoàn tất',interrupted:'Bị gián đoạn'};
-const H={cfg:null,state:null,images:new Map(),order:[],sel:new Set(),view:'match',sort:'found',sessions:[],tab:'sources',active:false,ui:null,setStatus:()=>{},app:null};
+const H={undo:[],redo:[],cursor:null,viewer:null,cfg:null,state:null,images:new Map(),order:[],sel:new Set(),view:'match',sort:'found',sessions:[],tab:'sources',active:false,ui:null,setStatus:()=>{},app:null};
 
 function init(host){
  H.setStatus=host.setStatus||(()=>{});H.app=host.app;
@@ -30,7 +30,7 @@ function layout(){return `
  <div class="hv-pane" data-hpane="sources">
   <div class="hv-sec"><h4>URL cần quét</h4>
    <textarea id="hvUrls" rows="6" spellcheck="false" placeholder="https://example.com/travel/&#10;Mỗi dòng một URL"></textarea>
-   <div class="hv-row" style="margin-top:6px"><button class="hv-btn" data-h="importList">Nhập TXT / CSV…</button><button class="hv-btn" data-h="clearUrls">Xóa</button><span class="hv-hint" id="hvUrlCount"></span></div></div>
+   <div class="hv-row" style="margin-top:6px"><button class="hv-btn" data-h="importList" title="Ctrl+O">Nhập TXT / CSV…</button><button class="hv-btn" data-h="clearUrls">Xóa</button><span class="hv-hint" id="hvUrlCount"></span></div></div>
   <div class="hv-sec"><h4>Độ sâu và phạm vi</h4>
    <div class="hv-f"><label>Độ sâu quét (0 = chỉ trang nhập)<input class="hv-in" type="number" min="0" max="50" id="hvDepth" data-k="sources.depth"></label>
     <label>Tối đa số trang<input class="hv-in" type="number" min="1" max="100000" data-k="sources.maxPages"></label></div>
@@ -89,23 +89,38 @@ function layout(){return `
 </aside>
 <section class="hv-gal" aria-label="3 · Thư viện ảnh">
  <div class="hv-gbar">
-  <span class="count" id="hvCount">3 · Thư viện ảnh</span>
-  <select id="hvView" title="Hiển thị"><option value="match">Ảnh đạt bộ lọc</option><option value="all">Tất cả ảnh</option><option value="rej">Ảnh bị loại</option><option value="err">Ảnh lỗi</option><option value="saved">Đã lưu</option></select>
-  <select id="hvSort" title="Sắp xếp"><option value="found">Thứ tự tìm thấy</option><option value="px">Điểm ảnh lớn nhất</option><option value="kb">Dung lượng lớn nhất</option><option value="name">Tên tệp</option></select>
-  <select id="hvThumb" title="Cỡ ô"><option value="130">Ô nhỏ</option><option value="170" selected>Ô vừa</option><option value="240">Ô lớn</option></select>
-  <button class="hv-btn" data-h="selAll">Chọn tất cả</button><button class="hv-btn" data-h="selNone">Bỏ chọn</button>
-  <button class="hv-btn" data-h="toStudio" title="Mở các ảnh đã chọn trong Sketch Studio">→ Studio</button><button class="hv-btn" data-h="toFocus" title="Mở ảnh đã chọn trong Sketch Focus">→ Focus</button>
-  <button class="hv-btn" data-h="dlSel" id="hvDlSel">Tải ảnh đã chọn</button><button class="hv-btn pri" data-h="dlAll" id="hvDlAll">Tải tất cả ảnh đạt</button>
+  <div class="hv-gl">
+   <select id="hvView" title="Hiển thị"><option value="match">Ảnh đạt bộ lọc</option><option value="all">Tất cả ảnh</option><option value="rej">Ảnh bị loại</option><option value="err">Ảnh lỗi</option><option value="saved">Đã lưu</option><option value="hidden">Đã ẩn (Delete)</option></select>
+   <select id="hvSort" title="Sắp xếp"><option value="found">Thứ tự tìm thấy</option><option value="px">Điểm ảnh lớn nhất</option><option value="kb">Dung lượng lớn nhất</option><option value="name">Tên tệp</option></select>
+   <label class="hv-zoom" title="Cỡ ảnh thu nhỏ (Ctrl + / Ctrl −, Ctrl+0 mặc định)"><svg class="i"><use href="#i-zoomout"/></svg><input type="range" id="hvThumb" min="110" max="420" step="10" value="210"><svg class="i"><use href="#i-zoomin"/></svg></label>
+   <div class="hv-seg hv-fit" title="Cách hiện ảnh trong ô (F)"><button data-fit="contain" class="on">Vừa ô</button><button data-fit="cover">Lấp đầy</button></div>
+   <span class="count" id="hvCount"></span>
+  </div>
+  <div class="hv-gr">
+   <button class="hv-btn" data-h="toStudio" title="Mở ảnh đã chọn trong Sketch Studio (Ctrl+E)">→ Studio</button><button class="hv-btn" data-h="toFocus" title="Mở ảnh đã chọn trong Sketch Focus (Ctrl+Shift+E)">→ Focus</button>
+   <button class="hv-btn" data-h="dlSel" id="hvDlSel" title="Ctrl+S">Tải ảnh đã chọn</button><button class="hv-btn pri" data-h="dlAll" id="hvDlAll" title="Ctrl+Shift+S">Tải tất cả ảnh đạt</button>
+  </div>
  </div>
- <div class="hv-grid" id="hvGrid"><div class="hv-empty">Chưa có ảnh. Nhập URL ở bên trái và bấm <b>Bắt đầu quét</b>.</div></div>
+ <div class="hv-grid" id="hvGrid" tabindex="0"><div class="hv-empty">Chưa có ảnh. Nhập URL ở bên trái và bấm <b>Bắt đầu quét</b>.</div></div>
+ <div class="hv-viewer" id="hvViewer" hidden>
+  <div class="hv-vbar"><span class="nm" id="hvVName"></span><span class="hv-hint" id="hvVPos"></span><span class="sp"></span>
+   <button class="hv-btn" data-v="prev" title="Ảnh trước (←)">‹</button><button class="hv-btn" data-v="next" title="Ảnh sau (→)">›</button>
+   <button class="hv-btn" data-v="out" title="Thu nhỏ (−)">−</button><span class="hv-hint" id="hvVZoom">100%</span><button class="hv-btn" data-v="in" title="Phóng to (+)">+</button>
+   <button class="hv-btn" data-v="fit" title="Vừa khung (Ctrl+0)">Vừa khung</button><button class="hv-btn" data-v="actual" title="Kích thước thật (Ctrl+1)">100%</button>
+   <button class="hv-btn" data-v="sel" id="hvVSel" title="Chọn / bỏ chọn ảnh này (Enter)">Chọn</button><button class="hv-btn" data-v="studio" title="Ctrl+E">→ Studio</button><button class="hv-btn" data-v="focus" title="Ctrl+Shift+E">→ Focus</button>
+   <button class="hv-btn" data-v="close" title="Đóng (Esc)">Đóng</button></div>
+  <div class="hv-vstage" id="hvVStage"><img id="hvVImg" alt="" draggable="false"></div>
+  <div class="hv-vinfo" id="hvVInfo"></div>
+ </div>
 </section>
-<section class="hv-dm" id="hvDm" aria-label="5 · Quản lý tải">
+<div class="hv-menu" id="hvMenu" role="menu" hidden></div>
+<section class="hv-dm collapsed" id="hvDm" aria-label="5 · Quản lý tải">
  <div class="hv-dmhead">
   <span class="hv-stt" id="hvState">Chưa chạy</span>
-  <button class="hv-btn pri" data-h="start" id="hvStart">Bắt đầu quét</button><button class="hv-btn" data-h="pause" id="hvPause">Tạm dừng</button><button class="hv-btn" data-h="resume" id="hvResume">Tiếp tục</button><button class="hv-btn warn" data-h="stop" id="hvStop">Dừng</button><button class="hv-btn" data-h="retry" id="hvRetry">Thử lại lỗi</button>
+  <button class="hv-btn pri" data-h="start" id="hvStart" title="Ctrl+Enter">Bắt đầu quét</button><button class="hv-btn" data-h="pause" id="hvPause" title="Ctrl+P">Tạm dừng</button><button class="hv-btn" data-h="resume" id="hvResume">Tiếp tục</button><button class="hv-btn warn" data-h="stop" id="hvStop" title="Ctrl+. ">Dừng</button><button class="hv-btn" data-h="retry" id="hvRetry">Thử lại lỗi</button>
   <div class="hv-bars"><div class="hv-bar"><span><em>Trang</em><em id="hvPg">0</em></span><i><b id="hvPgB"></b></i></div><div class="hv-bar"><span><em>Ảnh quét</em><em id="hvIm">0</em></span><i><b id="hvImB"></b></i></div><div class="hv-bar"><span><em>Đã lưu</em><em id="hvSv">0</em></span><i><b id="hvSvB"></b></i></div></div>
   <span class="hv-hint" id="hvSpeed" style="margin:0;min-width:90px;text-align:right"></span>
-  <button class="hv-btn" data-h="toggleDm" title="Ẩn/hiện nhật ký">Nhật ký</button>
+  <button class="hv-btn" data-h="toggleDm" id="hvLogBtn" title="Ẩn/hiện nhật ký (Ctrl+L)">Nhật ký</button>
  </div>
  <div class="hv-dmbody hv-log" id="hvLog"></div>
 </section>`}
@@ -160,15 +175,24 @@ function bind(r){
  r.addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b||b.disabled)return;const f=ACT[b.dataset.h];if(f)Promise.resolve(f(b)).catch(err=>{log('error',err.message);H.setStatus('Lỗi: '+err.message)})});
  r.querySelector('#hvView').onchange=e=>{H.view=e.target.value;renderGrid()};
  r.querySelector('#hvSort').onchange=e=>{H.sort=e.target.value;renderGrid()};
- r.querySelector('#hvThumb').onchange=e=>r.querySelector('#hvGrid').style.setProperty('--hv-thumb',e.target.value+'px');
- const grid=r.querySelector('#hvGrid');
- grid.addEventListener('click',e=>{const c=e.target.closest('.hv-card');if(!c)return;const id=c.dataset.id;
-   if(e.shiftKey&&H.lastClick){const vis=visibleIds(),a=vis.indexOf(H.lastClick),b=vis.indexOf(id);if(a>=0&&b>=0){for(let i=Math.min(a,b);i<=Math.max(a,b);i++)H.sel.add(vis[i]);refreshSel();return}}
-   if(H.sel.has(id))H.sel.delete(id);else H.sel.add(id);H.lastClick=id;refreshSel()});
+ const thumb=r.querySelector('#hvThumb'),grid=r.querySelector('#hvGrid');
+ const savedThumb=+localStorage.getItem('t17h.thumb')||210;thumb.value=savedThumb;setThumb(savedThumb);
+ thumb.addEventListener('input',()=>setThumb(+thumb.value));
+ setFit(localStorage.getItem('t17h.fit')||'contain');
+ r.querySelectorAll('[data-fit]').forEach(b=>b.onclick=()=>setFit(b.dataset.fit));
+ grid.addEventListener('click',e=>{const c=e.target.closest('.hv-card');if(!c){if(e.target===grid&&!e.ctrlKey&&!e.shiftKey)ACT.selNone();return}
+   const id=c.dataset.id,box=e.target.matches('input[type=checkbox]');
+   if(e.target.closest('.zoom')){openViewer(id);return}
+   clickSelect(id,{toggle:box||e.ctrlKey||e.metaKey,range:e.shiftKey})});
  grid.addEventListener('error',e=>{const t=e.target;if(t.tagName==='IMG'&&t.classList.contains('th')){const d=document.createElement('div');d.className='ph';d.textContent='Không xem trước được định dạng này (tệp vẫn tải được)';t.replaceWith(d)}},true);
- grid.addEventListener('dblclick',e=>{const c=e.target.closest('.hv-card');if(c)detail(c.dataset.id)});
- document.addEventListener('keydown',e=>{if(!H.active||e.target.matches('input,textarea,select'))return;
-   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();ACT.selAll()}else if(e.key==='Escape')ACT.selNone()});
+ grid.addEventListener('dblclick',e=>{const c=e.target.closest('.hv-card');if(c&&!e.target.matches('input'))openViewer(c.dataset.id)});
+ grid.addEventListener('contextmenu',e=>{e.preventDefault();const c=e.target.closest('.hv-card');
+   if(c&&!H.sel.has(c.dataset.id))clickSelect(c.dataset.id,{});
+   if(c)setCursor(c.dataset.id);showMenu(e.clientX,e.clientY,c?cardMenu(c.dataset.id):gridMenu())});
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#hvMenu'))hideMenu()},true);
+ window.addEventListener('blur',hideMenu);window.addEventListener('resize',hideMenu);
+ bindViewer(r);
+ document.addEventListener('keydown',onKey,true);
 }
 function tab(t){H.tab=t;H.ui.querySelectorAll('[data-htab]').forEach(b=>b.classList.toggle('active',b.dataset.htab===t));H.ui.querySelectorAll('[data-hpane]').forEach(p=>p.hidden=p.dataset.hpane!==t);if(t==='history'){API.sessions().then(s=>{H.sessions=s;renderSessions()});API.cacheInfo().then(c=>H.ui.querySelector('#hvCache').textContent='Ảnh đã quét được giữ trên máy để xem lại khi offline. Đang dùng '+kb(c.bytes)+'.')}}
 
@@ -188,12 +212,18 @@ const ACT={
   loadState(await API.start(H.cfg));H.setStatus('Đang quét…');
  },
  async pause(){updateDm(await API.pause())},async resume(){updateDm(await API.resume())},async stop(){updateDm(await API.stop())},async retry(){updateDm(await API.retry())},
- selAll(){visibleIds().forEach(id=>{const im=H.images.get(id);if(im&&im.status==='ready')H.sel.add(id)});refreshSel()},
+ selAll(){visibleIds().forEach(id=>{const im=H.images.get(id);if(im&&im.status==='ready')H.sel.add(id)});refreshSel();H.setStatus('Đã chọn '+H.sel.size+' ảnh')},
  selNone(){H.sel.clear();refreshSel()},
+ selInvert(){const vis=visibleIds().filter(id=>(H.images.get(id)||{}).status==='ready');const next=new Set(vis.filter(id=>!H.sel.has(id)));H.sel=next;refreshSel();H.setStatus('Đảo vùng chọn · '+H.sel.size+' ảnh')},
+ async hideSel(){await hideIds([...H.sel],true)},
+ async undo(){const last=H.undo.pop();if(!last){H.setStatus('Không còn thao tác để hoàn tác');return}await hideIds(last.ids,!last.hidden,true);H.setStatus(last.hidden?'Đã hiện lại '+last.ids.length+' ảnh':'Đã ẩn lại '+last.ids.length+' ảnh')},
+ async redo(){const last=H.redo.pop();if(!last)return;await hideIds(last.ids,last.hidden,false,true)},
+ view(){const id=H.cursor||[...H.sel][0]||visibleIds()[0];if(id)openViewer(id)},
+ togglePanels(){H.ui.classList.toggle('hv-max');H.setStatus(H.ui.classList.contains('hv-max')?'Đã ẩn bảng điều khiển (Tab để hiện lại)':'Đã hiện bảng điều khiển')},
  async dlSel(){const ids=[...H.sel].filter(id=>{const im=H.images.get(id);return im&&im.status==='ready'});if(!ids.length){H.setStatus('Chưa chọn ảnh nào đã quét xong');return}await dl(ids)},
  async dlAll(){await dl('matched')},
  async toStudio(){await sendTo('studio')},async toFocus(){await sendTo('focus')},
- toggleDm(){H.ui.querySelector('#hvDm').classList.toggle('collapsed')},
+ toggleDm(){const d=H.ui.querySelector('#hvDm');d.classList.toggle('collapsed');H.ui.querySelector('#hvLogBtn').classList.toggle('on',!d.classList.contains('collapsed'))},
  async clearCache(){await API.clearCache();H.ui.querySelector('#hvCache').textContent='Đã xóa bộ nhớ đệm.';if(H.state)loadState(await API.state())}
 };
 function confirmNew(){return window.confirm('Bắt đầu phiên quét mới? Phiên hiện tại vẫn được lưu trong Lịch sử.')}
@@ -246,6 +276,8 @@ function onEvent(ev){
  H.wasBusy=!!ev.summary.mode;
 }
 function visible(im){
+ if(H.view==='hidden')return !!im.hidden;
+ if(im.hidden)return false;
  switch(H.view){case 'all':return true;case 'rej':return im.pass===false;case 'err':return im.status==='error';case 'saved':return !!(im.download&&(im.download.status==='done'||im.download.status==='exists'));default:return im.status!=='error'&&im.status!=='skipped'&&im.pass!==false}
 }
 function sorted(ids){
@@ -258,17 +290,17 @@ const cards=new Map();
 function card(im){
  let c=cards.get(im.id);
  if(!c){c=document.createElement('div');c.className='hv-card';c.dataset.id=im.id;cards.set(im.id,c)}
- const sig=[im.status,im.sha,im.pass,im.duplicateOf,im.download&&im.download.status,im.cached].join('|');
+ const sig=[im.status,im.sha,im.pass,im.duplicateOf,im.download&&im.download.status,im.cached,im.hidden].join('|');
  if(c.dataset.sig!==sig){
   c.dataset.sig=sig;
   const fname=(im.url.startsWith('data:')?'ảnh nhúng':decodeURIComponentSafe(im.url.split('?')[0].split('/').pop()||im.url))||'ảnh';
   const thumb=im.sha&&im.cached?'<img class="th" loading="lazy" decoding="async" alt="" src="'+esc(API.previewUrl(im.sha))+'">':'<div class="ph">'+(im.status==='error'?'Lỗi: '+esc(im.error):im.status==='skipped'?'Bỏ qua: '+esc(im.error):im.status==='fetching'?'Đang tải…':im.sha?'(đã xóa khỏi bộ nhớ đệm)':'Đang chờ…')+'</div>';
   const b=[];if(im.duplicateOf)b.push('<span class="hv-badge dup">Trùng</span>');if(im.download&&(im.download.status==='done'||im.download.status==='exists'))b.push('<span class="hv-badge ok">Đã lưu</span>');if(im.download&&im.download.status==='error')b.push('<span class="hv-badge err">Lỗi lưu</span>');if(im.download&&(im.download.status==='queued'||im.download.status==='saving'))b.push('<span class="hv-badge">Chờ lưu</span>');if(im.status==='error')b.push('<span class="hv-badge err">Lỗi</span>');
-  c.innerHTML='<input type="checkbox" tabindex="-1" aria-label="Chọn ảnh">'+thumb+'<div class="hv-badges">'+b.join('')+'</div><div class="meta"><b>'+esc(fname)+'</b>'+(im.width?im.width+' × '+im.height+' · ':'')+(im.bytes?kb(im.bytes)+' · ':'')+(im.ext?im.ext.toUpperCase():'')+'</div>';
+  c.innerHTML='<input type="checkbox" tabindex="-1" aria-label="Chọn ảnh"><div class="tw">'+thumb+'<button class="zoom" tabindex="-1" title="Xem lớn (Space hoặc nhấp đúp)"><svg class="i"><use href="#i-zoomin"/></svg></button></div><div class="hv-badges">'+b.join('')+'</div><div class="meta"><b>'+esc(fname)+'</b><span>'+(im.width?im.width+' × '+im.height:'')+(im.bytes?' · '+kb(im.bytes):'')+(im.ext?' · '+im.ext.toUpperCase():'')+'</span></div>';
   c.title=[im.url.startsWith('data:')?'(ảnh nhúng trong trang)':im.url,im.alt&&'Alt: '+im.alt,'Trang: '+im.pageUrl,(im.reasons||[]).join('; ')].filter(Boolean).join('\n');
   c.classList.toggle('rej',im.pass===false);
  }
- c.classList.toggle('hv-on',H.sel.has(im.id));c.firstChild.checked=H.sel.has(im.id);
+ c.classList.toggle('hv-on',H.sel.has(im.id));c.classList.toggle('hv-cur',H.cursor===im.id);c.firstChild.checked=H.sel.has(im.id);
  return c;
 }
 function decodeURIComponentSafe(s){try{return decodeURIComponent(s)}catch(e){return s}}
@@ -276,7 +308,7 @@ function renderGrid(changed){
  const grid=H.ui.querySelector('#hvGrid');
  const ids=visibleIds();
  if(changed&&H.sort==='found'&&H.view==='all'){ // fast path while scanning: append / update only
-  for(const id of changed){const im=H.images.get(id);if(!im)continue;const c=card(im);if(!c.isConnected)grid.append(c)}
+  for(const id of changed){const im=H.images.get(id);if(!im)continue;const c=card(im);if(!visible(im)){if(c.isConnected)c.remove()}else if(!c.isConnected)grid.append(c)}
   const e=grid.querySelector('.hv-empty');if(e&&ids.length)e.remove();
  }else{
   const frag=document.createDocumentFragment();
@@ -286,10 +318,10 @@ function renderGrid(changed){
  }
  counts();
 }
-function refreshSel(){H.ui.querySelectorAll('.hv-card').forEach(c=>{const on=H.sel.has(c.dataset.id);c.classList.toggle('hv-on',on);c.firstChild.checked=on});counts()}
+function refreshSel(){H.ui.querySelectorAll('.hv-card').forEach(c=>{const on=H.sel.has(c.dataset.id);c.classList.toggle('hv-on',on);c.classList.toggle('hv-cur',H.cursor===c.dataset.id);c.firstChild.checked=on});counts();if(H.viewer)viewerInfo()}
 function counts(){
- let match=0,all=H.images.size;for(const im of H.images.values())if(im.pass===true&&im.status==='ready')match++;
- H.ui.querySelector('#hvCount').textContent='3 · Thư viện · '+all+' ảnh tìm thấy · '+match+' đạt bộ lọc · '+H.sel.size+' đã chọn';
+ let match=0,all=0,hid=0;for(const im of H.images.values()){if(im.hidden){hid++;continue}all++;if(im.pass===true&&im.status==='ready')match++}
+ H.ui.querySelector('#hvCount').textContent=all+' ảnh · '+match+' đạt lọc · '+H.sel.size+' đã chọn'+(hid?' · '+hid+' đã ẩn':'');
  H.ui.querySelector('#hvDlSel').textContent='Tải ảnh đã chọn ('+H.sel.size+')';H.ui.querySelector('#hvDlAll').textContent='Tải tất cả ảnh đạt ('+match+')';
 }
 function relayout(){counts()}
@@ -340,6 +372,170 @@ function detail(id){
  if(im.status==='ready'){m.querySelector('#hvDStudio').onclick=go('studio');m.querySelector('#hvDFocus').onclick=go('focus')}else{m.querySelector('#hvDStudio').disabled=true;m.querySelector('#hvDFocus').disabled=true}
  const sh=m.querySelector('#hvDShow');if(sh)sh.onclick=()=>API.showFile(id).catch(e=>log('error',e.message));
  const obs=new MutationObserver(()=>{if(!modal.classList.contains('on')){m.parentElement.classList.remove('wide');obs.disconnect()}});obs.observe(modal,{attributes:true,attributeFilter:['class']});
+}
+
+/* ---------------- selection, thumbnails ---------------- */
+function setThumb(px){px=Math.max(110,Math.min(420,px|0));H.ui.querySelector('#hvGrid').style.setProperty('--hv-thumb',px+'px');H.ui.querySelector('#hvThumb').value=px;localStorage.setItem('t17h.thumb',px)}
+function setFit(f){H.ui.querySelector('#hvGrid').classList.toggle('cover',f==='cover');H.ui.querySelectorAll('[data-fit]').forEach(b=>b.classList.toggle('on',b.dataset.fit===f));localStorage.setItem('t17h.fit',f)}
+function setCursor(id,scroll){H.cursor=id;H.ui.querySelectorAll('.hv-card.hv-cur').forEach(c=>c.classList.remove('hv-cur'));const c=cards.get(id);if(c){c.classList.add('hv-cur');if(scroll)scrollToCard(c)}}
+// scroll only the gallery itself (scrollIntoView would also scroll the page and could push the menu bar off screen)
+function scrollToCard(c){const g=H.ui.querySelector('#hvGrid'),top=c.offsetTop,bot=top+c.offsetHeight;if(top<g.scrollTop)g.scrollTop=top-8;else if(bot>g.scrollTop+g.clientHeight)g.scrollTop=bot-g.clientHeight+8}
+function clickSelect(id,o){
+ const vis=visibleIds();
+ if(o.range&&H.anchor&&vis.includes(H.anchor)){const a=vis.indexOf(H.anchor),b=vis.indexOf(id);if(!o.toggle)H.sel.clear();for(let i=Math.min(a,b);i<=Math.max(a,b);i++)H.sel.add(vis[i])}
+ else if(o.toggle){if(H.sel.has(id))H.sel.delete(id);else H.sel.add(id);H.anchor=id}
+ else{H.sel=new Set([id]);H.anchor=id}
+ setCursor(id);refreshSel();
+}
+async function hideIds(ids,hidden,fromUndo,fromRedo){
+ ids=ids.filter(id=>H.images.has(id));if(!ids.length){H.setStatus(hidden?'Chưa chọn ảnh nào để ẩn':'');return}
+ const r=await API.removeImages(ids,hidden);
+ for(const id of ids){const im=H.images.get(id);if(im)im.hidden=hidden}
+ if(hidden)for(const id of ids)H.sel.delete(id);
+ const entry={ids,hidden};
+ if(fromUndo)H.redo.push(entry);else{H.undo.push(entry);if(H.undo.length>50)H.undo.shift();if(!fromRedo)H.redo=[]}
+ renderGrid();updateDm(r.summary);
+ if(!fromUndo)H.setStatus((hidden?'Đã ẩn ':'Đã hiện lại ')+ids.length+' ảnh khỏi thư viện · Ctrl+Z để hoàn tác (tệp đã lưu không bị xóa)');
+}
+function moveCursor(dx,dy,extend){
+ const vis=visibleIds();if(!vis.length)return;
+ let i=vis.indexOf(H.cursor);if(i<0){setCursor(vis[0],true);if(!extend)clickSelect(vis[0],{});return}
+ const grid=H.ui.querySelector('#hvGrid'),first=grid.querySelector('.hv-card');
+ const cols=first?Math.max(1,Math.round(grid.clientWidth/(first.offsetWidth+10))):1;
+ i=Math.max(0,Math.min(vis.length-1,i+dx+dy*cols));
+ clickSelect(vis[i],{range:extend});setCursor(vis[i],true);
+}
+
+/* ---------------- context menu ---------------- */
+const SC=k=>'<kbd>'+k+'</kbd>';
+function item(label,act,key,dis){return {label,act,key,dis}}
+function cardMenu(id){
+ const im=H.images.get(id)||{},n=H.sel.size,ready=im.status==='ready',saved=im.download&&im.download.path;
+ return [item('Xem lớn','view','Space',!im.sha),'-',
+  item(n>1?'Tải '+n+' ảnh đã chọn':'Tải ảnh này','dlSel','Ctrl+S',!ready),item('Tải tất cả ảnh đạt','dlAll','Ctrl+Shift+S'),'-',
+  item('Mở trong Sketch Studio','toStudio','Ctrl+E',!ready),item('Mở trong Sketch Focus','toFocus','Ctrl+Shift+E',!ready),'-',
+  item('Hiện trong thư mục','showFile','',!saved),item('Sao chép địa chỉ ảnh','copyUrl','Ctrl+C',im.url&&im.url.startsWith('data:')),item('Sao chép địa chỉ trang','copyPage',''),item('Chi tiết ảnh','detail','Ctrl+I'),'-',
+  item('Chọn tất cả','selAll','Ctrl+A'),item('Bỏ chọn','selNone','Ctrl+D'),item('Đảo vùng chọn','selInvert','Ctrl+Shift+I'),'-',
+  im.hidden?item('Hiện lại trong thư viện','unhideSel','Delete'):item(n>1?'Ẩn '+n+' ảnh khỏi thư viện':'Ẩn khỏi thư viện','hideSel','Delete')];
+}
+function gridMenu(){
+ return [item('Chọn tất cả','selAll','Ctrl+A'),item('Bỏ chọn','selNone','Ctrl+D'),item('Đảo vùng chọn','selInvert','Ctrl+Shift+I'),'-',
+  item('Phóng to ảnh thu nhỏ','thumbIn','Ctrl +'),item('Thu nhỏ ảnh thu nhỏ','thumbOut','Ctrl −'),item('Cỡ mặc định','thumbReset','Ctrl+0'),'-',
+  item('Hoàn tác ẩn ảnh','undo','Ctrl+Z',!H.undo.length),item('Ẩn / hiện bảng điều khiển','togglePanels','Tab'),item('Ẩn / hiện nhật ký','toggleDm','Ctrl+L'),item('Bảng phím tắt','help','?')];
+}
+const MENU_ACT={showFile:()=>API.showFile(H.cursor),copyUrl:()=>copy((H.images.get(H.cursor)||{}).url),copyPage:()=>copy((H.images.get(H.cursor)||{}).pageUrl),detail:()=>detail(H.cursor),
+ unhideSel:()=>hideIds([...H.sel].concat(H.cursor?[H.cursor]:[]),false),thumbIn:()=>setThumb(+H.ui.querySelector('#hvThumb').value+40),thumbOut:()=>setThumb(+H.ui.querySelector('#hvThumb').value-40),thumbReset:()=>setThumb(210),help:()=>shortcutHelp()};
+function showMenu(x,y,items){
+ const m=document.getElementById('hvMenu');
+ m.innerHTML=items.map(it=>it==='-'?'<hr>':'<button role="menuitem" data-m="'+it.act+'"'+(it.dis?' disabled':'')+'><span>'+esc(it.label)+'</span>'+(it.key?SC(esc(it.key)):'')+'</button>').join('');
+ m.hidden=false;const w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.min(x,innerWidth-w-6)+'px';m.style.top=Math.min(y,innerHeight-h-6)+'px';
+ m.onclick=e=>{const b=e.target.closest('[data-m]');if(!b||b.disabled)return;hideMenu();run(b.dataset.m)};
+}
+function hideMenu(){const m=document.getElementById('hvMenu');if(m)m.hidden=true}
+function run(a){const f=ACT[a]||MENU_ACT[a];if(f)Promise.resolve(f()).catch(err=>{log('error',err.message);H.setStatus('Lỗi: '+err.message)})}
+async function copy(t){if(!t)return;try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}H.setStatus('Đã sao chép: '+t.slice(0,120))}
+
+/* ---------------- large viewer (Space / double-click) ---------------- */
+const V={scale:1,x:0,y:0,fit:true,drag:null,space:false};
+function bindViewer(r){
+ const st=r.querySelector('#hvVStage'),img=r.querySelector('#hvVImg');
+ r.querySelector('#hvViewer').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;
+  ({prev:()=>viewStep(-1),next:()=>viewStep(1),in:()=>zoomV(1.25),out:()=>zoomV(1/1.25),fit:()=>fitV(),actual:()=>zoomV(1/V.scale),sel:()=>{clickSelect(H.viewer,{toggle:true})},studio:()=>{H.sel=new Set([H.viewer]);closeViewer();sendTo('studio')},focus:()=>{H.sel=new Set([H.viewer]);closeViewer();sendTo('focus')},close:closeViewer})[b.dataset.v]()});
+ img.addEventListener('load',()=>{V.fit=true;fitV()});
+ st.addEventListener('wheel',e=>{e.preventDefault();const rc=st.getBoundingClientRect();zoomV(Math.pow(1.0015,-e.deltaY),e.clientX-rc.left,e.clientY-rc.top)},{passive:false});
+ st.addEventListener('pointerdown',e=>{if(e.button!==0&&e.button!==1)return;V.drag={x:e.clientX,y:e.clientY,ox:V.x,oy:V.y};st.setPointerCapture(e.pointerId);st.classList.add('drag')});
+ st.addEventListener('pointermove',e=>{if(!V.drag)return;V.x=V.drag.ox+e.clientX-V.drag.x;V.y=V.drag.oy+e.clientY-V.drag.y;V.fit=false;applyV()});
+ st.addEventListener('pointerup',()=>{V.drag=null;st.classList.remove('drag')});
+ st.addEventListener('dblclick',()=>V.fit?zoomV(1/V.scale):fitV());
+ new ResizeObserver(()=>{if(H.viewer&&V.fit)fitV()}).observe(st);
+}
+function openViewer(id){
+ const im=H.images.get(id);if(!im||!im.sha||!im.cached){H.setStatus('Ảnh này chưa có bản xem trước');return}
+ H.viewer=id;setCursor(id,true);const r=H.ui;r.querySelector('#hvViewer').hidden=false;
+ const img=r.querySelector('#hvVImg');img.src=API.previewUrl(im.sha);if(img.complete&&img.naturalWidth)fitV();
+ viewerInfo();
+}
+function closeViewer(){H.viewer=null;H.ui.querySelector('#hvViewer').hidden=true;H.ui.querySelector('#hvGrid').focus({preventScroll:true})}
+function viewStep(d){const vis=visibleIds().filter(id=>{const im=H.images.get(id);return im&&im.sha&&im.cached});const i=vis.indexOf(H.viewer);if(i<0||!vis.length)return;openViewer(vis[(i+d+vis.length)%vis.length])}
+function viewerInfo(){
+ const im=H.images.get(H.viewer);if(!im)return;const r=H.ui,vis=visibleIds();
+ r.querySelector('#hvVName').textContent=decodeURIComponentSafe(im.url.startsWith('data:')?'ảnh nhúng':im.url.split('?')[0].split('/').pop()||'ảnh');
+ r.querySelector('#hvVPos').textContent=(vis.indexOf(im.id)+1)+' / '+vis.length+(im.width?' · '+im.width+' × '+im.height+' px':'')+(im.bytes?' · '+kb(im.bytes):'');
+ r.querySelector('#hvVSel').classList.toggle('on',H.sel.has(im.id));r.querySelector('#hvVSel').textContent=H.sel.has(im.id)?'Đã chọn':'Chọn';
+ r.querySelector('#hvVInfo').innerHTML=[['Ảnh',im.url.startsWith('data:')?'(ảnh nhúng)':im.url],['Trang',im.pageUrl],['Alt',im.alt],['Bộ lọc',im.pass===true?'Đạt':im.pass===false?'Không đạt: '+(im.reasons||[]).join('; '):'Chưa xác định'],['Đã lưu',im.download&&im.download.path]].filter(x=>x[1]).map(x=>'<div><em>'+esc(x[0])+'</em>'+esc(x[1])+'</div>').join('');
+}
+function fitV(){const st=H.ui.querySelector('#hvVStage'),img=H.ui.querySelector('#hvVImg');if(!img.naturalWidth)return;const s=Math.min((st.clientWidth-40)/img.naturalWidth,(st.clientHeight-40)/img.naturalHeight,1);V.scale=s;V.x=(st.clientWidth-img.naturalWidth*s)/2;V.y=(st.clientHeight-img.naturalHeight*s)/2;V.fit=true;applyV()}
+function zoomV(f,cx,cy){const st=H.ui.querySelector('#hvVStage');if(cx==null){cx=st.clientWidth/2;cy=st.clientHeight/2}const ns=Math.max(.05,Math.min(16,V.scale*f));V.x=cx-(cx-V.x)*ns/V.scale;V.y=cy-(cy-V.y)*ns/V.scale;V.scale=ns;V.fit=false;applyV()}
+function applyV(){const img=H.ui.querySelector('#hvVImg');img.style.transform='translate('+V.x+'px,'+V.y+'px) scale('+V.scale+')';H.ui.querySelector('#hvVZoom').textContent=Math.round(V.scale*100)+'%'}
+
+/* ---------------- keyboard (Photoshop-style) ---------------- */
+const KEYS=[
+ ['Chọn tất cả ảnh đang hiện','Ctrl+A'],['Bỏ chọn','Ctrl+D'],['Đảo vùng chọn','Ctrl+Shift+I'],['Chọn từng ảnh / chọn dải','Ctrl+nhấp / Shift+nhấp'],['Di chuyển / mở rộng vùng chọn','Mũi tên / Shift+mũi tên'],
+ ['Xem lớn ảnh đang trỏ','Space hoặc Enter, nhấp đúp'],['Trong khung xem lớn: phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Vừa khung · 100%','Ctrl+0 · Ctrl+1'],['Kéo ảnh','kéo chuột'],['Ảnh trước / sau','← / →'],
+ ['Phóng to / thu nhỏ ảnh thu nhỏ','Ctrl + / Ctrl −'],['Cỡ ảnh thu nhỏ mặc định','Ctrl+0'],['Vừa ô / Lấp đầy','F'],
+ ['Tải ảnh đã chọn','Ctrl+S'],['Tải tất cả ảnh đạt','Ctrl+Shift+S'],['Mở trong Studio · Sketch Focus','Ctrl+E · Ctrl+Shift+E'],['Chi tiết ảnh','Ctrl+I'],['Sao chép địa chỉ ảnh','Ctrl+C'],
+ ['Ẩn ảnh khỏi thư viện','Delete'],['Hoàn tác / làm lại','Ctrl+Z / Ctrl+Shift+Z'],
+ ['Nhập danh sách URL (TXT/CSV)','Ctrl+O'],['Phiên quét mới (về ô URL)','Ctrl+N'],['Bắt đầu quét','Ctrl+Enter'],['Tạm dừng / tiếp tục','Ctrl+P'],['Dừng','Ctrl+.'],
+ ['Thiết lập lưu tệp','Ctrl+K'],['Bộ lọc','Ctrl+F'],['Ẩn / hiện bảng điều khiển','Tab'],['Ẩn / hiện nhật ký','Ctrl+L'],['Menu chuột phải','nhấp chuột phải'],['Bảng phím tắt này','?'],
+ ['Studio · Sketch Focus · Harvester','F1 · F2 · F3']];
+function shortcutHelp(){
+ const m=document.getElementById('modalBody');m.innerHTML='<h2>Phím tắt Image Harvester</h2><p class="hv-hint">Đặt theo thói quen Photoshop / Bridge. Phím tắt không chạy khi đang gõ trong ô nhập liệu (trừ Ctrl+Enter).</p><table>'+KEYS.map(([a,b])=>'<tr><td>'+esc(a)+'</td><td>'+b.split(' ').map(w=>/^(\/|·|hoặc|kéo|chuột|nhấp|đúp|phải|mũi|tên|Ctrl\+nhấp|Shift\+nhấp|Shift\+mũi)$/.test(w)?esc(w):'<kbd>'+esc(w)+'</kbd>').join(' ')+'</td></tr>').join('')+'</table>';
+ document.getElementById('modal').classList.add('on');
+}
+function onKey(e){
+ if(!H.active||!H.ui)return;
+ const k=e.key,lk=k.length===1?k.toLowerCase():k,ctrl=e.ctrlKey||e.metaKey,shift=e.shiftKey;
+ const modal=document.getElementById('modal');if(modal&&modal.classList.contains('on'))return; // app handles Esc for its dialogs
+ const typing=e.target.matches&&e.target.matches('input,textarea,select,[contenteditable]');
+ const stop=()=>{e.preventDefault();e.stopPropagation()};
+ if(!document.getElementById('hvMenu').hidden&&k==='Escape'){stop();hideMenu();return}
+ if(ctrl&&k==='Enter'){stop();run('start');return}
+ if(typing)return;
+ if(H.viewer){
+  if(k==='Escape'){stop();closeViewer()}
+  else if(k==='ArrowLeft'){stop();viewStep(-1)}else if(k==='ArrowRight'||k===' '){stop();viewStep(1)}
+  else if(k==='+'||k==='='){stop();zoomV(1.25)}else if(k==='-'||k==='_'){stop();zoomV(1/1.25)}
+  else if(ctrl&&k==='0'){stop();fitV()}else if(ctrl&&k==='1'){stop();zoomV(1/V.scale)}
+  else if(k==='Enter'){stop();clickSelect(H.viewer,{toggle:true})}
+  else if(ctrl&&lk==='e'){stop();H.sel=new Set([H.viewer]);const m=shift?'focus':'studio';closeViewer();sendTo(m)}
+  return;
+ }
+ let hit=true;
+ if(ctrl&&shift&&lk==='i')ACT.selInvert();
+ else if(ctrl&&shift&&lk==='z')ACT.redo();
+ else if(ctrl&&shift&&lk==='s')run('dlAll');
+ else if(ctrl&&shift&&lk==='e')run('toFocus');
+ else if(ctrl&&lk==='a')ACT.selAll();
+ else if(ctrl&&lk==='d')ACT.selNone();
+ else if(ctrl&&lk==='z')run('undo');
+ else if(ctrl&&lk==='y')run('redo');
+ else if(ctrl&&lk==='s')run(H.sel.size?'dlSel':'dlAll');
+ else if(ctrl&&lk==='e')run('toStudio');
+ else if(ctrl&&lk==='o')run('importList');
+ else if(ctrl&&lk==='n'){tab('sources');const t=H.ui.querySelector('#hvUrls');t.focus({preventScroll:true});t.select()}
+ else if(ctrl&&lk==='k')tab('save');
+ else if(ctrl&&lk==='f'){tab('filters');H.ui.querySelector('[data-k="filters.include"]').focus({preventScroll:true})}
+ else if(ctrl&&lk==='l')ACT.toggleDm();
+ else if(ctrl&&lk==='i'){if(H.cursor)detail(H.cursor)}
+ else if(ctrl&&lk==='c'){if(H.cursor)MENU_ACT.copyUrl()}
+ else if(ctrl&&lk==='p'){const st=H.state&&H.state.summary;run(st&&st.mode?'pause':'resume')}
+ else if(ctrl&&k==='.')run('stop');
+ else if(ctrl&&(k==='+'||k==='='))MENU_ACT.thumbIn();
+ else if(ctrl&&(k==='-'||k==='_'))MENU_ACT.thumbOut();
+ else if(ctrl&&k==='0')MENU_ACT.thumbReset();
+ else if(ctrl&&k==='1')setThumb(420);
+ else if(ctrl)hit=false;
+ else if(k==='Delete'||k==='Backspace'){if(H.view==='hidden')hideIds([...H.sel],false);else ACT.hideSel()}
+ else if(k===' '||k==='Enter')ACT.view();
+ else if(k==='Escape'){hideMenu();ACT.selNone()}
+ else if(k==='Tab')ACT.togglePanels();
+ else if(lk==='f')setFit(H.ui.querySelector('#hvGrid').classList.contains('cover')?'contain':'cover');
+ else if(k==='ArrowLeft')moveCursor(-1,0,shift);else if(k==='ArrowRight')moveCursor(1,0,shift);else if(k==='ArrowUp')moveCursor(0,-1,shift);else if(k==='ArrowDown')moveCursor(0,1,shift);
+ else if(k==='Home'){const v=visibleIds();if(v.length)clickSelect(v[0],{range:shift}),setCursor(v[0],true)}
+ else if(k==='End'){const v=visibleIds();if(v.length)clickSelect(v[v.length-1],{range:shift}),setCursor(v[v.length-1],true)}
+ else if(k==='?')shortcutHelp();
+ else hit=false;
+ if(hit)stop();
 }
 
 window.T17HarvesterUI={init};

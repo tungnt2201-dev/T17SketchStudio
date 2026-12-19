@@ -102,6 +102,10 @@ function setup(getWindow) {
     return j.summary();
   });
   handle('state', async () => fullState());
+  handle('removeImages', async (ids, hidden) => {
+    if (!Array.isArray(ids) || !ids.every(x => typeof x === 'string')) throw new Error('Danh sách ảnh không hợp lệ');
+    const j = needJob(); const n = j.setHidden(ids, hidden !== false); store.saveSoon(j); return { changed: n, summary: j.summary() };
+  });
   handle('sessions', async () => store.list());
   handle('openSession', async id => {
     if (job && job.mode) throw new Error('Một phiên đang chạy — hãy dừng phiên đó trước');

@@ -88,7 +88,7 @@ class HarvestJob extends EventEmitter {
     return {
       id: this.id, createdAt: this.createdAt, status: this.status, mode: this.mode,
       pages: { total: this.pages.length, done: c(this.pages, p => p.status === 'done'), error: c(this.pages, p => p.status === 'error'), queued: c(this.pages, p => p.status === 'queued'), skipped: c(this.pages, p => p.status === 'skipped') },
-      images: { total: this.images.length, ready: c(this.images, i => i.status === 'ready'), error: c(this.images, i => i.status === 'error'), queued: c(this.images, i => i.status === 'queued'), skipped: c(this.images, i => i.status === 'skipped'), duplicates: c(this.images, i => !!i.duplicateOf), matched: c(this.images, i => i.status === 'ready' && this.match(i).pass === true) },
+      images: { total: this.images.length, ready: c(this.images, i => i.status === 'ready'), error: c(this.images, i => i.status === 'error'), queued: c(this.images, i => i.status === 'queued'), skipped: c(this.images, i => i.status === 'skipped'), duplicates: c(this.images, i => !!i.duplicateOf), matched: c(this.images, i => !i.hidden && i.status === 'ready' && this.match(i).pass === true), hidden: c(this.images, i => !!i.hidden) },
       downloads: { total: dl.length, done: c(dl, i => i.download.status === 'done' || i.download.status === 'exists'), error: c(dl, i => i.download.status === 'error'), queued: c(dl, i => i.download.status === 'queued' || i.download.status === 'saving'), bytes: this.savedBytes },
       fetchedBytes: this.fetchedBytes, speed: this.speed.rate, sources: this.config.sources.urls.slice(0, 5), active: this.active
     };
@@ -98,13 +98,21 @@ class HarvestJob extends EventEmitter {
 
   publicImage(im) {
     const m = this.match(im);
-    return { id: im.id, url: im.url, pageUrl: im.pageUrl, pageTitle: im.pageTitle, alt: im.alt, title: im.title, context: im.context, via: im.via, status: im.status, error: im.error, sha: im.sha, bytes: im.bytes, width: im.width, height: im.height, ext: im.ext, mime: im.mime, duplicateOf: im.duplicateOf, cached: !!im.cached, pass: m.pass, reasons: m.reasons, download: im.download || null };
+    return { id: im.id, url: im.url, pageUrl: im.pageUrl, pageTitle: im.pageTitle, alt: im.alt, title: im.title, context: im.context, via: im.via, status: im.status, error: im.error, sha: im.sha, bytes: im.bytes, width: im.width, height: im.height, ext: im.ext, mime: im.mime, duplicateOf: im.duplicateOf, cached: !!im.cached, hidden: !!im.hidden, pass: m.pass, reasons: m.reasons, download: im.download || null };
   }
 
   /** changes since the last call (for the UI) */
   drainChanges() {
     const ids = [...this.dirty]; this.dirty.clear();
     return ids.map(id => this.images.find(i => i.id === id)).filter(Boolean).map(i => this.publicImage(i));
+  }
+
+  /** hide images from the gallery (Delete) or bring them back (undo); files already saved are untouched */
+  setHidden(ids, hidden) {
+    const set = new Set(ids);
+    let n = 0;
+    for (const im of this.images) if (set.has(im.id) && !!im.hidden !== !!hidden) { im.hidden = !!hidden || undefined; this.dirty.add(im.id); n++; }
+    return n;
   }
 
   setFilters(f) { this.config.filters = normalize(Object.assign({}, this.config, { filters: f })).filters; }
@@ -135,7 +143,7 @@ class HarvestJob extends EventEmitter {
     if (this.mode) throw new Error('Phiên đang chạy — hãy tạm dừng hoặc chờ quét xong');
     const root = this.config.download.root;
     if (!root || !path.isAbsolute(root)) throw new Error('Hãy chọn thư mục đích (đường dẫn tuyệt đối)');
-    const list = ids === 'matched' ? this.images.filter(i => i.status === 'ready' && this.match(i).pass === true) : this.images.filter(i => ids.includes(i.id) && i.status === 'ready');
+    const list = ids === 'matched' ? this.images.filter(i => !i.hidden && i.status === 'ready' && this.match(i).pass === true) : this.images.filter(i => ids.includes(i.id) && i.status === 'ready');
     for (const im of list) if (!im.download || im.download.status === 'error' || im.download.root !== root) { im.download = { status: 'queued', root }; this.dirty.add(im.id); }
     if (!list.length) throw new Error('Không có ảnh nào để tải (ảnh phải quét xong và đạt bộ lọc)');
     return this.run('download');
