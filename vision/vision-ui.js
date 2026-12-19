@@ -1,0 +1,299 @@
+/* T17 Semantic Vision — UI: Semantic panel (Studio side tab), editable overlay on the canvas,
+   and the AI Module Manager dialog. Everything runs locally; without the desktop host or without
+   installed modules the app stays in Classic Only and this UI only explains how to enable it. */
+(function(){
+'use strict';
+const Scene=window.T17Semantic,Apply=window.T17SemanticApply,Eng=window.T17VisionEngine,host=Eng&&Eng.host;
+const $=id=>document.getElementById(id);
+const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=n=>'<svg class="i"><use href="#i-'+n+'"/></svg>';
+const MB=b=>b==null?'–':b<1048576?(b/1024).toFixed(0)+' KB':(b/1048576).toFixed(1)+' MB';
+const KIND_VI={face:'Khuôn mặt',text:'Chữ / số',object:'Đồ vật',hand:'Bàn tay',pose:'Tư thế',region:'Vùng thủ công',group:'Nhóm'};
+const TASK_KIND={face:'face',ocr:'text',object:'object',hand:'hand',pose:'pose'};
+const OCR_MODES=[['all','All Text · toàn bộ văn bản'],['numbers','Numbers Only · số, ngày, số đo'],['alnum','Alphanumeric · mã chữ + số'],['regions','Detect Regions · chỉ vùng chữ']];
+const TEXT_TREAT=[['preserve','Preserve Text · giữ nguyên chữ (bỏ qua filter)'],['stylize','Stylize Text · vẫn vẽ nhưng giữ dễ đọc'],['hide','Hide Text · che vùng chữ (không phục hồi nền)'],['none','Không xử lý riêng']];
+const LS=k=>{try{return JSON.parse(localStorage.getItem('t17v.'+k))}catch(e){return null}},SS=(k,v)=>{try{localStorage.setItem('t17v.'+k,JSON.stringify(v))}catch(e){}};
+const U=Object.assign({modules:{},ocrMode:'all',langs:['vie','eng'],textTreat:'preserve',gpu:false,smallFaces:true,overlay:true,kinds:{face:true,landmarks:true,text:true,object:true,hand:true,pose:true,region:true,group:true},
+  protect:{enabled:true,faceCalm:.7,faceFeather:.5,textFeather:.25}},LS('ui')||{});
+const saveUI=()=>SS('ui',U);
+let App=null,mods=[],running=false,sel=new Set(),drawKind=null,lastReport='',pane=null;
+
+/* ---------------- module list ---------------- */
+async function refreshModules(){if(!host){mods=[];return mods}const r=await host.list();mods=r.ok?r.value:[];updatePill();return mods}
+const analyzers=()=>mods.filter(m=>m.kind==='model'&&m.task&&m.status!=='planned');
+const usable=m=>m.status==='installed'&&m.state==='enabled';
+function updatePill(){const p=$('aiPill');if(!p)return;const n=mods.filter(m=>m.kind==='model'&&usable(m)).length;p.innerHTML='<i></i>'+(n?'Offline · AI cục bộ ('+n+')':'Offline · Classic Only');p.title=n?'Các model nhận diện chạy trên máy này, không gửi ảnh ra Internet':'Không có model AI nào đang bật — bộ lọc cổ điển chạy đầy đủ'}
+
+/* ---------------- scene per image ---------------- */
+const saveTimers=new WeakMap();
+function persist(en){if(!host||!en||!en.scene||!en.key)return;clearTimeout(saveTimers.get(en));saveTimers.set(en,setTimeout(()=>host.saveScene(en.key,en.scene),500))}
+async function ensureScene(en){
+ if(en.scene)return en.scene;const key=await Eng.imageKey(en);
+ if(host&&!en.sceneTried){en.sceneTried=true;const r=await host.loadScene(key);if(r.ok&&r.value){try{en.scene=Scene.sanitize(r.value)}catch(e){en.scene=null}}}
+ if(!en.scene)en.scene=Scene.createScene({key,name:en.name,width:en.img.naturalWidth,height:en.img.naturalHeight});
+ return en.scene;
+}
+function changed(en,{rerender=true}={}){persist(en);renderPanel();if(rerender&&App)App.render();else drawOverlay()}
+
+/* ---------------- analysis ---------------- */
+function optionsFor(m){if(m.task==='ocr')return {mode:U.ocrMode,languages:U.langs,gpu:false};if(m.task==='face')return {smallFaces:U.smallFaces,gpu:U.gpu};return {gpu:U.gpu}}
+async function analyze(){
+ const en=App.entry();if(!en){App.msg('Hãy mở ảnh trước');return}
+ if(!host){App.msg('Semantic Vision chỉ có trong bản desktop (Electron)');return}
+ await refreshModules();const list=analyzers().filter(m=>U.modules[m.id]!==false&&usable(m));
+ if(!list.length){showPane();renderPanel('Chưa có module nhận diện nào được cài và bật. Mở AI Module Manager để cài hoặc bật Human Face Vision / Text & Number Vision.');return}
+ running=true;renderPanel();const scene=await ensureScene(en),report=[];
+ const memBefore=await renderMem();
+ try{
+  for(const m of list){
+   App.busy(true,'Đang phân tích: '+m.name+'…');App.msg('Semantic Vision · '+m.name+' (chạy cục bộ)…');
+   const res=await Eng.run(m.id,en.img,{imageKey:en.key,options:optionsFor(m)});
+   const dets=res.detections.map(d=>{if(d.kind==='text'){d.textClass=Scene.classifyText(d.text);d.name=(d.text||'Vùng chữ').slice(0,40);d.protect={enabled:U.textTreat!=='none',mode:U.textTreat,amount:1}}
+    else if(d.kind==='face')d.name='Khuôn mặt';else d.name=d.label;return d});
+   const st=Scene.mergeAnalysis(scene,{moduleId:m.id,version:res.version,ms:res.ms,loadMs:res.loadMs,options:optionsFor(m),topology:res.topology},dets);
+   report.push(m.name+': '+res.detections.length+' kết quả · '+(res.cached?'cache':(res.loadMs?'nạp '+res.loadMs+' ms + ':'')+res.ms+' ms')+(st.kept?' · giữ '+st.kept+' chỉnh sửa tay':'')+(st.skipped?' · bỏ '+st.skipped+' trùng':''));
+  }
+  const memAfter=await renderMem();if(memBefore&&memAfter)for(const m of list)SS('ram.'+m.id,Math.max(0,memAfter-memBefore));
+  lastReport=report.join('\n');App.msg('Semantic Vision xong · '+report.join(' · '));
+ }catch(e){lastReport=(e.cancelled?'Đã hủy phân tích':'Lỗi: '+e.message);App.msg('Semantic Vision · '+lastReport);if(e.code==='dependency'||e.code==='disabled')lastReport+=' — hãy mở AI Module Manager.'}
+ finally{running=false;App.busy(false);persist(en);renderPanel();App.render()}
+}
+async function renderMem(){try{const r=await host.memory();if(!r.ok)return 0;return r.value.filter(p=>p.type==='Tab'||p.type==='Renderer').reduce((s,p)=>s+p.workingSetKB,0)*1024}catch(e){return 0}}
+function cancel(){Eng.cancel();App.msg('Đã hủy phân tích, runtime đã được giải phóng')}
+
+/* ---------------- Studio post-process ---------------- */
+function needs(en){return !!(en&&en.scene&&Apply.hasWork(en.scene,U.protect))}
+async function postProcess(en,r,ctx){
+ const sc=en.scene,needCalm=Apply.active(sc,'face','face').length>0;
+ const calm=needCalm?await ctx.renderWith(Apply.calmConfig(ctx.cfg,U.protect.faceCalm)):null;
+ const orig=ctx.original();if(orig.width!==r.width||orig.height!==r.height)return r;
+ const out=Apply.composite({styled:r.data,calm:calm&&calm.data,original:orig.data,w:r.width,h:r.height,scene:sc,settings:U.protect});
+ return Object.assign({},r,{data:out.data,ms:r.ms+(calm?calm.ms:0),semantic:out.info});
+}
+
+/* ---------------- overlay (SVG over the Studio canvas) ---------------- */
+const SVGNS='http://www.w3.org/2000/svg';let svg=null,curWrap=null,curEn=null;
+function attach(wrap,en){curWrap=wrap;curEn=en;if(en&&!en.scene&&host&&!en.sceneTried)ensureScene(en).then(()=>{if(App.entry()===en){renderPanel();if(needs(en))App.render();else drawOverlay()}});drawOverlay()}
+function el(n,a){const e=document.createElementNS(SVGNS,n);for(const k in a)e.setAttribute(k,a[k]);return e}
+function drawOverlay(){
+ if(svg)svg.remove();svg=null;const en=curEn;if(!curWrap||!curWrap.isConnected||!en||App.entry()!==en)return;
+ const c=curWrap.querySelector('canvas');if(!c)return;const W=c.width,H=c.height;
+ svg=el('svg',{class:'sv-overlay',viewBox:'0 0 '+W+' '+H,width:W,height:H});svg.style.width=W+'px';svg.style.height=H+'px';
+ if(drawKind)svg.classList.add('drawing');curWrap.append(svg);bindOverlay(W,H);
+ const sc=en.scene;if(!sc||!U.overlay)return;const fs=Math.max(11,Math.round(Math.max(W,H)/80));
+ for(const o of sc.objects){
+  if(o.hidden||U.kinds[o.kind]===false)continue;const b=o.bbox,g=el('g',{class:'sv-obj k-'+o.kind+(sel.has(o.id)?' on':'')+(o.locked?' locked':''),'data-id':o.id});
+  if(U.kinds.landmarks!==false&&o.landmarks){const topo=sc.topologies[o.landmarkSet];
+   if(topo&&topo.edges){let d='';for(const [a,z] of topo.edges){const p=o.landmarks[a],q=o.landmarks[z];if(p&&q)d+='M'+(p[0]*W).toFixed(1)+' '+(p[1]*H).toFixed(1)+'L'+(q[0]*W).toFixed(1)+' '+(q[1]*H).toFixed(1)}g.append(el('path',{d,class:'sv-mesh'}))}
+   if(o.kind!=='face'||!topo)for(const p of o.landmarks)g.append(el('circle',{cx:p[0]*W,cy:p[1]*H,r:Math.max(1.5,fs/6),class:'sv-pt'}))}
+  g.append(el('rect',{x:b.x*W,y:b.y*H,width:b.w*W,height:b.h*H,class:'sv-box'}));
+  const t=el('text',{x:b.x*W+3,y:Math.max(fs,b.y*H-4),class:'sv-label','font-size':fs});t.textContent=(o.kind==='text'&&o.text?o.text.slice(0,32):o.name)+(o.confidence!=null?' · '+Math.round(o.confidence*100)+'%':'')+(o.userEdited?' ✎':'')+(o.locked?' 🔒':'');g.append(t);
+  if(sel.has(o.id)&&sel.size===1&&!o.locked)for(const [hx,hy,hn] of [[b.x,b.y,'nw'],[b.x+b.w,b.y,'ne'],[b.x,b.y+b.h,'sw'],[b.x+b.w,b.y+b.h,'se']])g.append(el('rect',{x:hx*W-fs/2,y:hy*H-fs/2,width:fs,height:fs,class:'sv-h','data-h':hn}));
+  svg.append(g);
+ }
+}
+function bindOverlay(W,H){
+ const pt=e=>{const m=svg.getScreenCTM().inverse(),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return [Math.max(0,Math.min(1,p.x/W)),Math.max(0,Math.min(1,p.y/H))]};
+ let drag=null;
+ svg.addEventListener('pointerdown',e=>{
+  const en=curEn,sc=en&&en.scene;if(e.button!==0)return;const g=e.target.closest('.sv-obj'),h=e.target.dataset&&e.target.dataset.h;
+  if(drawKind){e.stopPropagation();e.preventDefault();ensureScene(en).then(()=>{});const p=pt(e);drag={mode:'draw',p0:p,p1:p,rect:el('rect',{class:'sv-draft'})};svg.append(drag.rect);svg.setPointerCapture(e.pointerId);return}
+  if(!g||!sc)return;e.stopPropagation();const id=g.dataset.id,o=Scene.find(sc,id);if(!o)return;
+  if(e.ctrlKey||e.metaKey){sel.has(id)?sel.delete(id):sel.add(id)}else if(!sel.has(id)||sel.size>1){sel.clear();sel.add(id)}
+  renderPanel();if(o.locked){drawOverlay();return}
+  drag={mode:h||'move',id,p0:pt(e),b0:Object.assign({},o.bbox),moved:false};svg.setPointerCapture(e.pointerId);drawOverlay();
+ });
+ svg.addEventListener('pointermove',e=>{if(!drag)return;const p=pt(e);
+  if(drag.mode==='draw'){drag.p1=p;const [x0,y0]=drag.p0;drag.rect.setAttribute('x',Math.min(x0,p[0])*W);drag.rect.setAttribute('y',Math.min(y0,p[1])*H);drag.rect.setAttribute('width',Math.abs(p[0]-x0)*W);drag.rect.setAttribute('height',Math.abs(p[1]-y0)*H);return}
+  const dx=p[0]-drag.p0[0],dy=p[1]-drag.p0[1],b=Object.assign({},drag.b0);
+  if(drag.mode==='move'){b.x=Math.max(0,Math.min(1-b.w,b.x+dx));b.y=Math.max(0,Math.min(1-b.h,b.y+dy))}
+  else{if(drag.mode.includes('w')){b.x=Math.min(drag.b0.x+drag.b0.w-.005,drag.b0.x+dx);b.w=drag.b0.x+drag.b0.w-b.x}if(drag.mode.includes('e'))b.w=Math.max(.005,drag.b0.w+dx);
+   if(drag.mode.includes('n')){b.y=Math.min(drag.b0.y+drag.b0.h-.005,drag.b0.y+dy);b.h=drag.b0.y+drag.b0.h-b.y}if(drag.mode.includes('s'))b.h=Math.max(.005,drag.b0.h+dy)}
+  drag.moved=true;Scene.updateObject(curEn.scene,drag.id,{bbox:b});drawOverlay()});
+ const end=async e=>{if(!drag)return;const d=drag;drag=null;const en=curEn;
+  if(d.mode==='draw'){const [x0,y0]=d.p0,[x1,y1]=d.p1;if(Math.abs(x1-x0)>.005&&Math.abs(y1-y0)>.005){const sc=await ensureScene(en);
+    const o=Scene.addObject(sc,{kind:drawKind,label:drawKind==='region'?'region':drawKind,name:KIND_VI[drawKind]+' (vẽ tay)',bbox:{x:Math.min(x0,x1),y:Math.min(y0,y1),w:Math.abs(x1-x0),h:Math.abs(y1-y0)},text:drawKind==='text'?'':null,
+     protect:drawKind==='text'?{enabled:U.textTreat!=='none',mode:U.textTreat,amount:1}:drawKind==='face'?{enabled:true,mode:'face',amount:.7}:{enabled:false,mode:'preserve',amount:1}});
+    sel.clear();sel.add(o.id);drawKind=null;changed(en)}else{drawKind=null;drawOverlay();renderPanel()}return}
+  if(d.moved){const o=Scene.find(en.scene,d.id);changed(en,{rerender:!!(o&&o.protect&&o.protect.enabled)})}};
+ svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+}
+
+/* ---------------- Semantic panel ---------------- */
+function showPane(){App.setApp('studio');App.showTab('semantic')}
+function selected(sc){return sc?sc.objects.filter(o=>sel.has(o.id)):[]}
+function renderPanel(note){
+ pane=$('paneSemantic');if(!pane)return;const en=App&&App.entry(),sc=en&&en.scene;
+ if(!host){pane.innerHTML='<div class="sv-card"><b>Semantic Vision</b><p>Chỉ có trong bản desktop (T17SketchStudio.exe). Trong trình duyệt ứng dụng chạy ở chế độ Classic Only.</p></div>';return}
+ const an=analyzers(),h=[];
+ h.push('<div class="sv-head"><b>Semantic Vision</b><span>chạy cục bộ · không gửi ảnh</span></div>');
+ if(note)h.push('<div class="sv-note warn">'+esc(note)+'</div>');
+ h.push('<div class="sv-sec"><div class="sv-t">Module nhận diện</div>');
+ if(!an.some(usable))h.push('<div class="sv-note">Classic Only: chưa có module nào được bật. Bộ lọc vẫn chạy đầy đủ.</div>');
+ for(const m of an){const ok=usable(m),st=m.status==='installed'?(m.state==='enabled'?'':m.state==='broken'?'lỗi toàn vẹn':'đang tắt'):'chưa cài';
+  h.push('<label class="sv-mod'+(ok?'':' off')+'"><input type="checkbox" data-mod="'+esc(m.id)+'"'+(ok&&U.modules[m.id]!==false?' checked':'')+(ok?'':' disabled')+'><span>'+esc(m.name)+'</span>'+(st?'<em>'+st+'</em>':'')+'</label>')}
+ h.push('<button class="sv-link" data-sv="manager">'+icon('chip')+'AI Module Manager…</button></div>');
+ const ocr=an.find(m=>m.task==='ocr'&&usable(m));
+ if(ocr){const langs=mods.filter(m=>m.type==='ocr-language'&&usable(m));
+  h.push('<div class="sv-sec"><div class="sv-t">OCR</div><select class="sv-in" data-u="ocrMode">'+OCR_MODES.map(([v,t])=>'<option value="'+v+'"'+(U.ocrMode===v?' selected':'')+'>'+t+'</option>').join('')+'</select>'+
+   '<div class="sv-row">'+langs.map(l=>{const c=(l.config&&l.config.language)||'';return '<label class="sv-chk"><input type="checkbox" data-lang="'+esc(c)+'"'+(U.langs.includes(c)?' checked':'')+'>'+esc(c)+'</label>'}).join('')+'</div>'+
+   '<div class="sv-t2">Khi dựng tranh, vùng chữ sẽ:</div><select class="sv-in" data-u="textTreat">'+TEXT_TREAT.map(([v,t])=>'<option value="'+v+'"'+(U.textTreat===v?' selected':'')+'>'+t+'</option>').join('')+'</select>'+
+   (sc&&sc.objects.some(o=>o.kind==='text')?'<button class="sv-btn sm" data-sv="applyTreat">Áp dụng cho mọi vùng chữ</button>':'')+'</div>')}
+ h.push('<div class="sv-sec"><label class="sv-chk"><input type="checkbox" data-u="smallFaces"'+(U.smallFaces?' checked':'')+'>Tìm cả mặt nhỏ (quét thêm 4 ô, chậm hơn)</label><label class="sv-chk"><input type="checkbox" data-u="gpu"'+(U.gpu?' checked':'')+'>Dùng GPU nếu có (tự quay về CPU)</label></div>');
+ h.push('<div class="sv-actions">'+(running?'<button class="sv-btn warn" data-sv="cancel">Hủy phân tích</button>':'<button class="sv-btn pri" data-sv="analyze"'+(en&&an.some(usable)?'':' disabled')+'>'+icon('scan')+(sc&&sc.analyses.length?'Phân tích lại (giữ chỉnh sửa tay)':'Analyze Image')+'</button>')+'</div>');
+ if(lastReport)h.push('<pre class="sv-report">'+esc(lastReport)+'</pre>');
+ if(sc){
+  const miss=Scene.moduleStatus(sc,id=>mods.some(m=>m.id===id&&usable(m))).filter(x=>!x.available);
+  if(miss.length)h.push('<div class="sv-note warn">Dữ liệu này được tạo bởi module hiện không khả dụng: '+miss.map(x=>esc(x.id)).join(', ')+'. Vẫn xem / sửa / dùng mask được; muốn phân tích lại hãy cài hoặc bật lại trong AI Module Manager.</div>');
+  h.push('<div class="sv-sec"><div class="sv-t">Hiển thị</div><div class="sv-row"><label class="sv-chk"><input type="checkbox" data-u="overlay"'+(U.overlay?' checked':'')+'>Overlay</label>'+
+   ['face','landmarks','text','object','hand','pose'].map(k=>'<label class="sv-chk"><input type="checkbox" data-kind="'+k+'"'+(U.kinds[k]!==false?' checked':'')+'>'+(k==='landmarks'?'Landmark':KIND_VI[k])+'</label>').join('')+'</div></div>');
+  h.push('<div class="sv-sec"><div class="sv-t">Đối tượng ('+sc.objects.length+')<span class="sv-sp"></span><button class="sv-ib" data-sv="draw:region" title="Vẽ thêm vùng thủ công">＋ Vùng</button><button class="sv-ib" data-sv="draw:text" title="Vẽ thêm vùng chữ">＋ Chữ</button><button class="sv-ib" data-sv="draw:face" title="Vẽ thêm khuôn mặt">＋ Mặt</button></div>');
+  if(drawKind)h.push('<div class="sv-note">Kéo trên ảnh để vẽ '+KIND_VI[drawKind].toLowerCase()+' · Esc để hủy</div>');
+  h.push('<div class="sv-list">'+(sc.objects.length?sc.objects.map(o=>'<div class="sv-item'+(sel.has(o.id)?' on':'')+(o.hidden?' hid':'')+'" data-obj="'+esc(o.id)+'"><span class="sv-k k-'+o.kind+'"></span><span class="sv-nm">'+esc(o.kind==='text'&&o.text?o.text:o.name)+'</span><span class="sv-cf">'+(o.confidence!=null?Math.round(o.confidence*100)+'%':o.source.type==='manual'?'tay':'')+'</span>'+
+   '<button class="sv-ib'+(o.protect.enabled?' on':'')+'" data-tog="protect" title="Bảo vệ vùng khi dựng">🛡</button><button class="sv-ib'+(o.hidden?'':' on')+'" data-tog="hidden" title="Ẩn/hiện overlay">👁</button><button class="sv-ib'+(o.locked?' on':'')+'" data-tog="locked" title="Khóa">🔒</button></div>').join(''):'<div class="sv-note">Không tìm thấy đối tượng nào. Bạn có thể vẽ vùng thủ công.</div>')+'</div>');
+  const s=selected(sc);
+  if(s.length===1){const o=s[0];
+   h.push('<div class="sv-edit"><div class="sv-t2">'+KIND_VI[o.kind]+(o.modelId?' · '+esc(o.modelId)+' '+esc(o.modelVersion||''):' · thủ công')+(o.userEdited?' · đã chỉnh tay':'')+'</div>'+
+    '<input class="sv-in" data-f="name" value="'+esc(o.name)+'" placeholder="Tên"><input class="sv-in" data-f="label" value="'+esc(o.label)+'" placeholder="Nhãn / class">'+
+    (o.kind==='text'||o.text!=null?'<textarea class="sv-in" data-f="text" rows="2" placeholder="Nội dung chữ (sửa tay được)">'+esc(o.text||'')+'</textarea><div class="sv-t2">Loại: '+esc(o.textClass||Scene.classifyText(o.text))+'</div>':'')+
+    (o.maskSource==='bbox'&&o.kind!=='face'?'<div class="sv-note">Vùng này chỉ là khung bao (không phải mask chính xác). Dùng “Chuyển thành vùng chọn” rồi sửa bằng Lasso/Đa giác trong Sketch Focus.</div>':'')+
+    '<div class="sv-row"><select class="sv-in" data-p="mode">'+(o.kind==='face'?[['face','Bảo vệ chi tiết mặt']]:TEXT_TREAT.slice(0,3)).map(([v,t])=>'<option value="'+v+'"'+(o.protect.mode===v?' selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
+    '<div class="sv-prm"><span>Mức bảo vệ</span><input type="range" min="0" max="100" data-p="amount" value="'+Math.round(o.protect.amount*100)+'"></div>'+
+    '<div class="sv-row">'+(o.members||(o.words&&o.words.length>1)?'<button class="sv-btn sm" data-sv="split">Tách</button>':'')+'<button class="sv-btn sm" data-sv="delete"'+(o.locked?' disabled':'')+'>Xóa</button></div></div>')}
+  else if(s.length>1)h.push('<div class="sv-edit"><div class="sv-t2">'+s.length+' đối tượng đã chọn (Ctrl+nhấp để chọn thêm)</div><div class="sv-row"><button class="sv-btn sm" data-sv="merge">Gộp vùng</button><button class="sv-btn sm" data-sv="delete">Xóa</button></div></div>');
+  h.push('<div class="sv-sec"><div class="sv-t">Khi dựng tranh</div><label class="sv-chk"><input type="checkbox" data-pu="enabled"'+(U.protect.enabled?' checked':'')+'>Áp dụng vùng bảo vệ (Preserve Details)</label>'+
+   '<div class="sv-prm"><span>Làm dịu nét trên mặt</span><input type="range" min="0" max="100" data-pu="faceCalm" value="'+Math.round(U.protect.faceCalm*100)+'"></div>'+
+   '<div class="sv-prm"><span>Feather mặt</span><input type="range" min="0" max="100" data-pu="faceFeather" value="'+Math.round(U.protect.faceFeather*100)+'"></div>'+
+   '<div class="sv-prm"><span>Feather chữ</span><input type="range" min="0" max="100" data-pu="textFeather" value="'+Math.round(U.protect.textFeather*100)+'"></div></div>');
+  h.push('<div class="sv-sec"><div class="sv-t">Chuyển đổi & xuất</div><div class="sv-grid">'+
+   '<button class="sv-btn sm" data-sv="toSelection" title="Đưa vùng đang chọn (hoặc mọi vùng được bảo vệ) sang Sketch Focus để sửa bằng Lasso/Đa giác">Convert to Selection</button><button class="sv-btn sm" data-sv="toMask">Convert to Mask (PNG)</button>'+
+   '<button class="sv-btn sm" data-sv="textLayer">Layer vùng chữ (PNG)</button><button class="sv-btn sm" data-sv="copyText">Copy văn bản</button>'+
+   '<button class="sv-btn sm" data-sv="exportTxt">Xuất OCR (.txt)</button><button class="sv-btn sm" data-sv="exportJson">Export Semantic JSON</button>'+
+   '<button class="sv-btn sm" data-sv="importJson">Nhập JSON</button><button class="sv-btn sm" data-sv="clear">Xóa dữ liệu ảnh này</button></div></div>');
+ }
+ pane.innerHTML=h.join('');
+}
+function bindPanel(){
+ const p=$('paneSemantic');if(!p)return;
+ p.addEventListener('click',async e=>{const b=e.target.closest('[data-sv],[data-tog],.sv-item');if(!b)return;const en=App.entry(),sc=en&&en.scene;
+  if(b.dataset.tog){e.stopPropagation();const id=b.closest('.sv-item').dataset.obj,o=Scene.find(sc,id);if(!o)return;
+   if(b.dataset.tog==='protect')Scene.updateObject(sc,id,{protect:{enabled:!o.protect.enabled,mode:o.protect.mode==='none'?(o.kind==='face'?'face':'preserve'):o.protect.mode,amount:o.protect.amount||1}});else Scene.updateObject(sc,id,{[b.dataset.tog]:!o[b.dataset.tog]});
+   changed(en,{rerender:b.dataset.tog==='protect'});return}
+  if(b.classList.contains('sv-item')){const id=b.dataset.obj;if(e.ctrlKey||e.metaKey){sel.has(id)?sel.delete(id):sel.add(id)}else{sel.clear();sel.add(id)}renderPanel();drawOverlay();return}
+  const a=b.dataset.sv;
+  if(a==='analyze')return analyze();if(a==='cancel')return cancel();if(a==='manager')return openManager();
+  if(a.startsWith('draw:')){drawKind=drawKind===a.slice(5)?null:a.slice(5);if(en&&!en.scene)await ensureScene(en);renderPanel();drawOverlay();return}
+  if(!sc)return;const s=selected(sc);
+  if(a==='delete'){for(const o of s)Scene.removeObject(sc,o.id);sel.clear();changed(en)}
+  else if(a==='merge'){const g=Scene.merge(sc,s.map(o=>o.id));if(g){sel.clear();sel.add(g.id)}changed(en)}
+  else if(a==='split'){const parts=Scene.split(sc,s[0].id);sel.clear();if(parts)parts.forEach(o=>sel.add(o.id));changed(en)}
+  else if(a==='applyTreat'){for(const o of sc.objects)if(o.kind==='text')Scene.updateObject(sc,o.id,{protect:{enabled:U.textTreat!=='none',mode:U.textTreat==='none'?'preserve':U.textTreat}});changed(en)}
+  else if(a==='toSelection')toSelection(en,s);
+  else if(a==='toMask')exportMask(en,s,false);else if(a==='textLayer')exportMask(en,sc.objects.filter(o=>o.kind==='text'),true);
+  else if(a==='copyText')copyText(Scene.textOf(sc));else if(a==='exportTxt')downloadBlob(new Blob([Scene.textOf(sc)],{type:'text/plain'}),base(en.name)+'_ocr.txt');
+  else if(a==='exportJson'){const r=await host.exportJson(base(en.name)+'_semantic',Scene.toJSON(sc));if(r.ok&&r.value)App.msg('Đã xuất '+r.value)}
+  else if(a==='importJson'){const r=await host.importJson();if(!r.ok||!r.value)return;try{const s2=Scene.sanitize(JSON.parse(r.value));s2.image.key=en.key;en.scene=s2;sel.clear();changed(en);App.msg('Đã nhập '+s2.objects.length+' đối tượng')}catch(err){App.msg('Không nhập được: '+err.message)}}
+  else if(a==='clear'){if(await confirmBox('Xóa toàn bộ dữ liệu Semantic của ảnh này (kể cả chỉnh sửa tay)?')){en.scene=Scene.createScene({key:en.key,name:en.name,width:en.img.naturalWidth,height:en.img.naturalHeight});sel.clear();changed(en)}}
+ });
+ p.addEventListener('change',e=>{const t=e.target,en=App.entry(),sc=en&&en.scene;
+  if(t.dataset.mod){U.modules[t.dataset.mod]=t.checked;saveUI();return}
+  if(t.dataset.lang){U.langs=t.checked?[...new Set(U.langs.concat(t.dataset.lang))]:U.langs.filter(x=>x!==t.dataset.lang);saveUI();return}
+  if(t.dataset.u){U[t.dataset.u]=t.type==='checkbox'?t.checked:t.value;saveUI();if(t.dataset.u==='overlay')drawOverlay();renderPanel();return}
+  if(t.dataset.kind){U.kinds[t.dataset.kind]=t.checked;saveUI();drawOverlay();return}
+  if(t.dataset.pu){U.protect[t.dataset.pu]=t.type==='checkbox'?t.checked:+t.value/100;saveUI();if(en&&en.scene)App.render();return}
+  const o=sc&&selected(sc)[0];if(!o)return;
+  if(t.dataset.f){Scene.updateObject(sc,o.id,{[t.dataset.f]:t.value});if(t.dataset.f==='text')Scene.updateObject(sc,o.id,{textClass:Scene.classifyText(t.value)});changed(en,{rerender:false})}
+  if(t.dataset.p){Scene.updateObject(sc,o.id,{protect:t.dataset.p==='amount'?{amount:+t.value/100,enabled:true}:{mode:t.value,enabled:true}});changed(en)}
+ });
+}
+const base=n=>String(n||'image').replace(/\.[^.]+$/,'');
+function downloadBlob(blob,name){const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+async function copyText(t){try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}App.msg('Đã copy '+t.length+' ký tự văn bản nhận diện')}
+function targets(sc,s){return s.length?s:sc.objects.filter(o=>o.protect.enabled&&!o.hidden)}
+function toSelection(en,s){const sc=en.scene,list=targets(sc,s);if(!list.length){App.msg('Chưa có vùng nào để chuyển');return}
+ const shapes=list.flatMap(o=>Scene.shapesOf(o));App.setApp('focus');const n=App.focus.addShapes(shapes);App.msg('Đã thêm '+n+' vùng nhận diện vào Sketch Focus · chỉnh bằng công cụ Chọn/sửa, Lasso, Đa giác')}
+function exportMask(en,list,layer){const sc=en.scene;list=list.length?list:targets(sc,[]);if(!list.length){App.msg('Chưa có vùng nào');return}
+ const img=en.img,s=Math.min(1,4000/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.round(img.naturalWidth*s),h=Math.round(img.naturalHeight*s);
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');let data;
+ if(layer){x.drawImage(img,0,0,w,h);data=Apply.layerImage(list,x.getImageData(0,0,w,h).data,w,h,1)}else data=Apply.maskImage(list,w,h,Math.max(w,h)*.004*U.protect.textFeather);
+ x.putImageData(new ImageData(data,w,h),0,0);c.toBlob(b=>downloadBlob(b,base(en.name)+(layer?'_text-layer.png':'_semantic-mask.png')),'image/png');App.msg('Đã xuất '+(layer?'layer vùng chữ':'mask')+' '+w+'×'+h)}
+
+/* ---------------- small confirm dialog (no blocking browser dialogs) ---------------- */
+function confirmBox(text,ok){return new Promise(res=>{const d=document.createElement('div');d.className='sv-confirm';d.innerHTML='<div class="sv-cbox"><p></p><div class="sv-row"><button class="sv-btn" data-r="0">Hủy</button><button class="sv-btn pri" data-r="1"></button></div></div>';
+ d.querySelector('p').textContent=text;d.querySelector('[data-r="1"]').textContent=ok||'Đồng ý';d.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;d.remove();res(b.dataset.r==='1')};document.body.append(d)})}
+
+/* ---------------- AI Module Manager ---------------- */
+let mgrEl=null,progress={},detailsOpen=new Set();
+const STATUS_VI={planned:'Planned',available:'Available',installed:'Installed'};
+async function openManager(){
+ if(!host){App.modal('<h2>AI Module Manager</h2><p>Chỉ có trong bản desktop.</p>');return}
+ if(!mgrEl){mgrEl=document.createElement('div');mgrEl.className='sv-mgr';document.body.append(mgrEl);mgrEl.addEventListener('click',mgrClick)}
+ mgrEl.hidden=false;await renderManager();
+}
+async function renderManager(msg,kind){
+ if(!mgrEl||mgrEl.hidden)return;await refreshModules();const L=await host.location(),loc=L.ok?L.value:{};
+ const card=m=>{const st=m.status,stt=st==='installed'?(m.state==='enabled'?'Đang bật':m.state==='broken'?'Lỗi toàn vẹn':'Đã tắt'):STATUS_VI[st];const pr=progress[m.id];
+  const ram=LS('ram.'+m.id);const btn=(a,t,c)=>'<button class="sv-btn sm'+(c?' '+c:'')+'" data-m="'+a+'" data-id="'+esc(m.id)+'">'+t+'</button>';
+  const acts=st==='planned'?'<span class="sv-dim">Chưa triển khai — chưa thể cài</span>':st==='available'?btn('install','Install','pri'):[m.state==='enabled'?btn('disable','Disable'):btn('enable','Enable'),m.updateAvailable?btn('update','Update '+esc(m.catalogVersion),'pri'):'',btn('reinstall','Reinstall'),btn('verify','Verify Integrity'),btn('uninstall','Uninstall','warn')].join('');
+  return '<div class="sv-mcard s-'+st+' st-'+(m.state||'')+'"><div class="sv-mtop"><b>'+esc(m.name)+'</b><span class="sv-badge b-'+st+(m.state==='disabled'?' b-off':'')+(m.state==='broken'?' b-bad':'')+'">'+stt+'</span>'+(m.trust==='unverified'?'<span class="sv-badge b-bad">Chưa xác minh</span>':'')+'</div>'+
+   '<p>'+esc(m.description)+'</p><div class="sv-meta">'+[
+    ['Loại',m.type],['Phiên bản',m.version?(m.version+(m.catalogVersion&&m.catalogVersion!==m.version?' (mới nhất '+m.catalogVersion+')':'')):(m.catalogVersion||'–')],['Nhà phát triển',m.developer],['Giấy phép',m.license],
+    ['Tải xuống',m.downloadBytes?MB(m.downloadBytes):'–'],['Trên ổ đĩa',st==='installed'?MB(m.diskBytes):'–'],['RAM',ram?'≈ '+MB(ram)+' (đo lần chạy gần nhất)':'đo khi chạy'],['Runtime',m.runtime],
+    ['Phụ thuộc',m.dependencies.length?m.dependencies.join(', '):'không'],['Được dùng bởi',m.dependents&&m.dependents.length?m.dependents.join(', '):'–']
+   ].map(([k,v])=>'<span>'+k+'</span><span>'+esc(v||'–')+'</span>').join('')+'</div>'+
+   (pr?'<div class="sv-prog"><i style="width:'+Math.round(100*pr.done/Math.max(1,pr.total))+'%"></i><span>'+MB(pr.done)+' / '+MB(pr.total)+'</span></div>':'')+
+   '<div class="sv-row wrap">'+acts+btn('details',detailsOpen.has(m.id)?'Ẩn chi tiết':'View Details')+'</div>'+
+   (detailsOpen.has(m.id)?'<div class="sv-det"><div><b>ID</b> '+esc(m.id)+'</div><div><b>Checksum tổng (SHA-256)</b> <code>'+esc(m.sha256)+'</code></div><div><b>Nguồn tải</b> '+(m.sources.length?m.sources.map(esc).join('<br>'):'gói cục bộ')+'</div>'+(m.dir?'<div><b>Thư mục</b> '+esc(m.dir)+'</div>':'')+(m.source?'<div><b>Cài từ</b> '+esc(m.source)+' · '+esc(m.installedAt||'')+'</div>':'')+
+    '<table>'+m.files.map(f=>'<tr><td>'+esc(f.path)+'</td><td>'+MB(f.size)+'</td><td><code>'+esc(f.sha256.slice(0,16))+'…</code></td></tr>').join('')+'</table></div>':'')+'</div>'};
+ const grp=(t,list)=>list.length?'<h3>'+t+'</h3><div class="sv-mgrid">'+list.map(card).join('')+'</div>':'';
+ const core=mods.filter(m=>m.tier==='core'&&m.kind==='model'),opt=mods.filter(m=>m.tier!=='core'&&m.kind==='model'&&m.status!=='planned'),comp=mods.filter(m=>m.kind!=='model'),planned=mods.filter(m=>m.status==='planned');
+ const anyInstalled=mods.some(m=>m.status==='installed');
+ mgrEl.innerHTML='<div class="sv-mbox"><div class="sv-mhead"><h2>'+icon('chip')+'AI Module Manager</h2><button class="sv-btn sm" data-m="close">Đóng</button></div>'+
+  '<div class="sv-loc"><div><b>'+(loc.mode==='portable'?'Portable Workspace':loc.mode==='custom'?'Thư mục tùy chọn':'Hồ sơ người dùng Windows')+'</b> · '+esc(loc.root||'')+'</div><div>Model: '+MB(loc.modelsBytes)+' · Cache: '+MB(loc.cacheBytes)+' · Dữ liệu semantic: '+MB(loc.projectsBytes)+'</div>'+
+  '<div class="sv-row wrap"><button class="sv-btn sm pri" data-m="installFile">Install from Local File…</button><button class="sv-btn sm" data-m="clearCache">Clear Cache</button><button class="sv-btn sm" data-m="move">Đổi vị trí lưu…</button>'+(loc.mode==='custom'?'<button class="sv-btn sm" data-m="resetLoc">Về vị trí mặc định</button>':'')+'<button class="sv-btn sm" data-m="openFolder">Mở thư mục</button>'+(anyInstalled?'<button class="sv-btn sm warn" data-m="classic">Classic Only (gỡ tất cả model)</button>':'')+'</div></div>'+
+  (msg?'<div class="sv-note '+(kind||'')+'">'+esc(msg)+'</div>':'')+
+  '<p class="sv-dim">Không có tải ngầm, không tự cập nhật. Chỉ tải khi bạn bấm Install/Update, từ nguồn phát hành được khai báo (HTTPS) và kiểm tra SHA-256. Disable giải phóng runtime khỏi RAM; Uninstall xóa thật tệp model trên ổ đĩa.</p>'+
+  grp('Core AI',core)+grp('Optional AI',opt)+grp('Thành phần dùng chung (runtime & dữ liệu ngôn ngữ)',comp)+grp('Planned — chưa triển khai',planned)+'</div>';
+}
+async function mgrClick(e){
+ if(e.target===mgrEl){mgrEl.hidden=true;return}const b=e.target.closest('[data-m]');if(!b)return;const a=b.dataset.m,id=b.dataset.id,m=mods.find(x=>x.id===id);
+ const done=async(r,okMsg)=>{if(r.ok){await renderManager(okMsg,'ok');renderPanel()}else{await renderManager(r.error,'warn')}return r};
+ if(a==='close'){mgrEl.hidden=true;renderPanel();return}
+ if(a==='details'){detailsOpen.has(id)?detailsOpen.delete(id):detailsOpen.add(id);return renderManager()}
+ if(a==='install'||a==='update'||a==='reinstall'){
+  const deps=m.dependencies.filter(d=>!mods.some(x=>x.id===d&&x.status==='installed'));const size=[m,...deps.map(d=>mods.find(x=>x.id===d))].filter(Boolean).reduce((s,x)=>s+(x.downloadBytes||0),0);
+  if(!await confirmBox((a==='install'?'Cài ':a==='update'?'Cập nhật ':'Cài lại ')+m.name+(deps.length?' và phụ thuộc '+deps.join(', '):'')+'. Sẽ tải khoảng '+MB(size)+' từ: '+m.sources.join(', ')+' (HTTPS, kiểm tra SHA-256).','Tải và cài'))return;
+  b.disabled=true;await renderManager('Đang tải '+m.name+'…');
+  const r=await (a==='install'?host.install(id):host.update(id));delete progress[id];return done(r,'Đã cài '+m.name+' — chạy hoàn toàn offline từ bây giờ')}
+ if(a==='enable'){let r=await host.setEnabled(id,true);if(!r.ok&&/Cần bật trước/.test(r.error||'')){if(await confirmBox(r.error+'. Bật luôn các module này?'))r=await host.setEnabled(id,true,{withDeps:true})}return done(r,'Đã bật '+m.name)}
+ if(a==='disable'){const r=await host.setEnabled(id,false);if(r.ok)Eng.unloadAll('disabled');return done(r,'Đã tắt '+m.name+' và giải phóng runtime khỏi RAM')}
+ if(a==='uninstall'){if(m.dependents&&m.dependents.length)return renderManager('Không thể gỡ '+m.name+': đang được dùng bởi '+m.dependents.join(', '),'warn');
+  if(!await confirmBox('Gỡ '+m.name+' và xóa '+MB(m.diskBytes)+' khỏi ổ đĩa? Dữ liệu semantic đã lưu của ảnh vẫn được giữ.','Gỡ cài đặt'))return;
+  const r=await host.uninstall(id);return done(r,r.ok?'Đã gỡ '+m.name+', giải phóng '+MB(r.value.freedBytes):'')}
+ if(a==='verify'){const r=await host.verify(id);return done(r,r.ok?(r.value.ok?m.name+': toàn vẹn ('+r.value.files+' tệp khớp SHA-256, '+r.value.trust+')':m.name+': LỖI — '+r.value.problems.join('; ')):'')}
+ if(a==='clearCache'){Eng.clearCache();const r=await host.clearCache();return done(r,r.ok?'Đã xóa cache ('+MB(r.value.freedBytes)+')':'')}
+ if(a==='installFile'){let r=await host.installFile({});if(r.ok&&!r.value)return;
+  if(!r.ok&&r.code==='unverified'){const mf=r.manifest||{};if(!await confirmBox('Gói chưa xác minh: '+(mf.name||'')+' '+(mf.version||'')+' ('+(mf.type||'')+', giấy phép '+(mf.license||'không rõ')+', '+(mf.developer||'không rõ nhà phát triển')+'). Gói chỉ được chứa dữ liệu model, không chứa mã. Chỉ cài nếu bạn tin nguồn này.','Vẫn cài'))return;r=await host.installFile({allowUnverified:true,file:r.file})}
+  return done(r,r.ok?'Đã cài '+r.value.name+' '+r.value.version+(r.value.replaced?' (thay '+r.value.replaced+')':''):'')}
+ if(a==='move'){const r=await host.moveStorage();if(r.ok&&!r.value)return;return done(r,r.ok?'Đã chuyển dữ liệu sang '+r.value.to:'')}
+ if(a==='resetLoc'){return done(await host.resetStorage(),'Đã chuyển về vị trí mặc định')}
+ if(a==='openFolder'){host.openFolder();return}
+ if(a==='classic'){if(!await confirmBox('Gỡ TẤT CẢ module AI (kể cả Core) để chuyển sang Classic Only? Có thể cài lại sau từ AI Module Manager hoặc gói .t17model.','Gỡ tất cả'))return;Eng.unloadAll('classic');
+  const r=await host.uninstallAll();return done(r,r.ok?'Classic Only: đã gỡ '+r.value.removed+' module, giải phóng '+MB(r.value.freedBytes):'')}
+}
+if(host)host.onEvent(ev=>{if(ev.type==='progress'){progress[ev.id]={done:ev.done,total:ev.total};const bar=mgrEl&&mgrEl.querySelector('.sv-prog');if(!bar)renderManager();else{const pr=progress[ev.id];bar.querySelector('i').style.width=Math.round(100*pr.done/Math.max(1,pr.total))+'%';bar.querySelector('span').textContent=MB(pr.done)+' / '+MB(pr.total)}}
+ else if(['installed','uninstalled','enabled','disabled','broken'].includes(ev.type)){refreshModules().then(()=>renderPanel())}});
+
+/* ---------------- wiring ---------------- */
+function init(app){
+ App=app;bindPanel();refreshModules().then(()=>renderPanel());
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="vision:"]');if(!b||b.disabled)return;const a=b.dataset.act.slice(7);document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
+  if(a==='manager')openManager();else if(a==='panel')showPane();else if(a==='analyze'){showPane();analyze()}});
+ document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
+  if(e.key==='Escape'){if(drawKind){drawKind=null;renderPanel();drawOverlay()}if(mgrEl&&!mgrEl.hidden)mgrEl.hidden=true}
+  else if((e.key==='a'||e.key==='A')&&!e.ctrlKey&&!e.metaKey&&App.state.app==='studio'&&App.entry()){showPane();analyze()}
+  else if(e.key==='Delete'&&sel.size&&App.state.app==='studio'){const en=App.entry();if(en&&en.scene){for(const id of sel)Scene.removeObject(en.scene,id);sel.clear();changed(en)}}});
+ const film=$('film');if(film)film.addEventListener('click',()=>setTimeout(()=>{sel.clear();renderPanel()},0));
+}
+window.T17SemanticUI={init,attach,needs,postProcess,analyze,cancel,openManager,renderPanel,refreshModules,state:U,get selection(){return sel}};
+})();

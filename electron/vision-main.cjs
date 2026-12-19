@@ -1,0 +1,104 @@
+// T17 Semantic Vision — Electron main-process glue: storage location, AI Module Manager IPC,
+// the t17m:// protocol that serves verified model files to the inference workers, and the
+// network guard that keeps the app window offline.
+'use strict';
+const { app, ipcMain, protocol, dialog, net, session, shell } = require('electron');
+const fs = require('node:fs'); const path = require('node:path');
+const { VisionManager, resolveLocation, saveScene, loadScene } = require('./vision/manager.cjs');
+
+const SCHEME = 't17m';
+const privilegedSchemes = [{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }];
+const TYPES = { '.js': 'text/javascript', '.cjs': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.txt': 'text/plain' };
+
+let manager = null, location = null, getWin = () => null;
+const net$ = { blocked: 0, other: 0, urls: [] }; // other = main-process requests (only user-started downloads)
+
+function exeDir() { return process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(app.getPath('exe')) : process.env.T17_EXE_DIR || null); }
+function open() {
+  location = resolveLocation({ exeDir: exeDir(), userData: app.getPath('userData') });
+  manager = new VisionManager({ root: location.root, appVersion: app.getVersion(), fetchBytes, log: m => console.log('[vision]', m) });
+  manager.on(ev => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('vision:event', ev); });
+}
+
+// Downloads run only after the user presses Install/Update; hosts are checked by the manager and
+// redirects must stay on HTTPS.
+async function fetchBytes(url, { maxBytes, onProgress }) {
+  const res = await net.fetch(url, { redirect: 'follow', cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' khi tải ' + url);
+  if (!/^https:/.test(res.url || url)) throw new Error('Chuyển hướng không an toàn');
+  const len = +res.headers.get('content-length') || 0; if (len && len > maxBytes) throw new Error('Tệp lớn hơn khai báo');
+  const reader = res.body.getReader(); const parts = []; let n = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; if (n > maxBytes) { reader.cancel(); throw new Error('Tệp lớn hơn khai báo'); } parts.push(Buffer.from(value)); onProgress && onProgress(n); }
+  return Buffer.concat(parts);
+}
+
+function guardNetwork(win) {
+  // Spell-check dictionaries are the only thing Chromium would download on its own: turn it off.
+  try { session.defaultSession.setSpellCheckerEnabled(false); } catch (e) { /* older Electron */ }
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => {
+    const fromApp = win && !win.isDestroyed() && d.webContentsId === win.webContents.id;
+    if (fromApp) { net$.blocked++; if (net$.urls.length < 50) net$.urls.push(d.url); } else net$.other++;
+    cb({ cancel: !!fromApp });
+  });
+}
+
+function serve(req) {
+  let u; try { u = new URL(req.url); } catch (e) { return new Response('bad url', { status: 400 }); }
+  const [, mid, ...rest] = u.pathname.split('/');
+  let f = null;
+  if (u.host === 'lang' && mid && !rest.length) f = manager && manager.resolveLanguage(decodeURIComponent(mid));
+  else if (u.host === 'm' && mid && rest.length) f = manager && manager.resolveFile(decodeURIComponent(mid), rest.map(decodeURIComponent).join('/'));
+  if (!f) return new Response('module not available', { status: 403, headers: { 'access-control-allow-origin': '*' } });
+  return new Response(fs.readFileSync(f.path), { headers: { 'content-type': TYPES[path.extname(f.path).toLowerCase()] || 'application/octet-stream', 'access-control-allow-origin': '*', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+}
+
+const wrap = fn => async (_e, ...a) => { try { return { ok: true, value: await fn(...a) } } catch (e) { return { ok: false, error: e.message, code: e.code, file: e.file, missing: e.missing, dependents: e.dependents, trust: e.trust, manifest: e.manifest && { id: e.manifest.id, name: e.manifest.name, version: e.manifest.version, type: e.manifest.type, license: e.manifest.license, developer: e.manifest.developer } } } };
+
+function setup(winGetter) {
+  getWin = winGetter; open();
+  protocol.handle(SCHEME, serve);
+  const H = {
+    list: () => manager.list(),
+    location: () => Object.assign({}, location, manager.usage(), { exeDir: exeDir() }),
+    install: id => manager.installFromCatalog(id),
+    update: id => manager.downloadOne(require('./vision/catalog.cjs').get(id)),
+    installFile: async ({ allowUnverified = false, file } = {}) => {
+      let p = file;
+      if (!p) { const r = await dialog.showOpenDialog(getWin(), { title: 'Chọn gói model (.t17model)', filters: [{ name: 'T17 model pack', extensions: ['t17model', 'zip'] }], properties: ['openFile'] }); if (r.canceled || !r.filePaths[0]) return null; p = r.filePaths[0]; }
+      const st = fs.statSync(p); if (st.size > 900 * 2 ** 20) throw new Error('Tệp quá lớn');
+      try { return manager.installPack(fs.readFileSync(p), { allowUnverified }); } catch (e) { e.file = p; if (e.code === 'unverified') e.message += ' [' + p + ']'; throw Object.assign(e, { manifest: e.manifest }); }
+    },
+    setEnabled: (id, on, opts) => manager.setEnabled(id, on, opts),
+    uninstall: id => manager.uninstall(id),
+    uninstallAll: () => manager.uninstallAll(),
+    verify: id => manager.verify(id),
+    clearCache: () => manager.clearCache(),
+    plan: id => manager.taskPlan(id),
+    saveScene: (key, scene) => saveScene(location.root, key, scene),
+    loadScene: key => loadScene(location.root, key),
+    exportJson: async (name, text) => {
+      const r = await dialog.showSaveDialog(getWin(), { title: 'Xuất dữ liệu Semantic', defaultPath: String(name || 'semantic').replace(/[^\w.\- ]+/g, '_') + '.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+      if (r.canceled || !r.filePath) return null; fs.writeFileSync(r.filePath, String(text)); return r.filePath;
+    },
+    importJson: async () => {
+      const r = await dialog.showOpenDialog(getWin(), { title: 'Nhập dữ liệu Semantic (.json)', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
+      if (r.canceled || !r.filePaths[0]) return null; if (fs.statSync(r.filePaths[0]).size > 20 * 2 ** 20) throw new Error('Tệp quá lớn'); return fs.readFileSync(r.filePaths[0], 'utf8');
+    },
+    moveStorage: async () => {
+      const r = await dialog.showOpenDialog(getWin(), { title: 'Chọn thư mục mới để lưu model', properties: ['openDirectory', 'createDirectory'] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      const to = path.join(r.filePaths[0], 'T17SketchStudio-Data');
+      const res = VisionManager.moveStorage(location.root, to);
+      fs.mkdirSync(path.join(location.base, 'Config'), { recursive: true });
+      fs.writeFileSync(path.join(location.base, 'Config', 'location.json'), JSON.stringify({ root: to }));
+      open(); return Object.assign(res, { location });
+    },
+    resetStorage: () => { const f = path.join(location.base, 'Config', 'location.json'); if (location.mode === 'custom' && fs.existsSync(f)) { VisionManager.moveStorage(location.root, location.base); fs.unlinkSync(f); open(); } return location; },
+    openFolder: () => shell.openPath(location.root),
+    netStats: () => Object.assign({}, net$),
+    memory: () => app.getAppMetrics().map(m => ({ type: m.type, pid: m.pid, workingSetKB: m.memory.workingSetSize, peakKB: m.memory.peakWorkingSetSize }))
+  };
+  for (const [k, fn] of Object.entries(H)) ipcMain.handle('vision:' + k, wrap(fn));
+}
+
+module.exports = { setup, guardNetwork, privilegedSchemes, get manager() { return manager; } };

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self'; worker-src 'self'; img-src 'self' data: blob:">
-<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="icon" href="assets/icon.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval' t17m:; worker-src 'self' blob:; connect-src 'self' data: blob: t17m:; img-src 'self' data: blob:">
+<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="icon" href="assets/icon.png">
 <style>
 :root{--bg:#0e1117;--panel:#161b24;--panel2:#1c2330;--line:#2a3343;--line2:#364156;--text:#e6ebf3;--muted:#8d9bb2;--dim:#66748c;--accent:#4c8dff;--accent2:#2f6fe0;
   font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:13px;color:var(--text);background:var(--bg)}
@@ -114,6 +114,8 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.1"/></symbol>
+ <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="11" r="3"/><path d="M7.5 17c1-2 2.6-3 4.5-3s3.5 1 4.5 3"/></symbol>
+ <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></symbol>
  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
 </svg>
 <div id="app">
@@ -144,10 +146,15 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
     <button data-act="zoomOut"><svg class="i"><use href="#i-zoomout"/></svg>Thu nhỏ<kbd>−</kbd></button><hr>
     <button data-act="prev"><svg class="i"><use href="#i-left"/></svg>Ảnh trước<kbd>←</kbd></button>
     <button data-act="next"><svg class="i"><use href="#i-right"/></svg>Ảnh sau<kbd>→</kbd></button></div></div></div>
+  <div class="menu"><button>Công cụ</button><div class="dd">
+    <button data-act="vision:analyze" data-need="image"><svg class="i"><use href="#i-scan"/></svg>Semantic Vision · Phân tích ảnh<kbd>A</kbd></button>
+    <button data-act="vision:panel"><svg class="i"><use href="#i-scan"/></svg>Mở bảng Semantic Vision</button></div></div>
+  <div class="menu"><button>Cài đặt</button><div class="dd">
+    <button data-act="vision:manager"><svg class="i"><use href="#i-chip"/></svg>AI Module Manager…</button></div></div>
   <div class="menu"><button>Trợ giúp</button><div class="dd">
     <button data-act="help"><svg class="i"><use href="#i-help"/></svg>Phím tắt<kbd>?</kbd></button>
     <button data-act="about"><svg class="i"><use href="#i-image"/></svg>Giới thiệu</button></div></div>
-  <div class="menubar-right"><span class="pill"><i></i>Offline · Không AI</span><span id="engineInfo"></span></div>
+  <div class="menubar-right"><span class="pill" id="aiPill"><i></i>Offline · Classic</span><span id="engineInfo"></span></div>
  </nav>
  <div id="optbar">
   <button class="ib" data-act="open" data-tip="Mở ảnh (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg></button>
@@ -204,7 +211,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  </main>
  <section id="film" aria-label="Ảnh đang mở"><button class="addthumb" data-act="open" title="Mở thêm ảnh"><svg class="i"><use href="#i-plus"/></svg></button><span class="filmhint" id="filmhint">Chưa có ảnh nào</span></section>
  <aside id="side">
-  <div class="tabs studio-only"><button class="active" data-tab="styles"><svg class="i"><use href="#i-brush"/></svg>Phong cách</button><button data-tab="adjust"><svg class="i"><use href="#i-sliders"/></svg>Điều chỉnh</button></div>
+  <div class="tabs studio-only"><button class="active" data-tab="styles"><svg class="i"><use href="#i-brush"/></svg>Phong cách</button><button data-tab="adjust"><svg class="i"><use href="#i-sliders"/></svg>Điều chỉnh</button><button data-tab="semantic"><svg class="i"><use href="#i-scan"/></svg>Semantic</button></div>
   <div class="pane studio-only" id="paneStyles"></div>
   <div class="pane studio-only" id="paneAdjust" hidden>
    <div class="best" id="bestFor"></div>
@@ -212,6 +219,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
    <div class="row2"><button class="btn" data-act="reset"><svg class="i"><use href="#i-reset"/></svg>Preset</button><button class="btn" data-act="reseed"><svg class="i"><use href="#i-dice"/></svg>Biến thể nét</button></div>
    <p class="note">Nhấp đúp vào một thanh trượt để đưa nó về giá trị preset. Đây là bộ lọc mô phỏng chất liệu bằng thuật toán xử lý ảnh cổ điển, không phải AI, nên kết quả phụ thuộc nhiều vào ảnh gốc.</p>
   </div>
+  <div class="pane studio-only" id="paneSemantic" hidden></div>
   <div class="pane focus-only" id="focusPanel"></div>
  </aside>
  <footer id="status"><span class="msg" id="msg">Sẵn sàng</span><span id="stSize"></span><span id="stTime"></span><span id="stZoom"></span></footer>
@@ -223,5 +231,6 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
 <script src="filters/medium-graphite.js"></script><script src="filters/medium-ink.js"></script><script src="filters/medium-wash.js"></script><script src="filters/medium-loose.js"></script><script src="filters/medium-creative.js"></script>
 <script src="filters-v2.js"></script>
 <script src="focus-mask.js"></script><script src="focus-render.js"></script><script src="focus-ui.js"></script>
+<script src="vision/semantic-scene.js"></script><script src="vision/vision-apply.js"></script><script src="vision/vision-engine.js"></script><script src="vision/vision-ui.js"></script>
 <script src="app.js"></script>
 </body></html>
