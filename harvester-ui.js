@@ -113,7 +113,7 @@ function layout(){return `
   <div class="hv-vinfo" id="hvVInfo"></div>
  </div>
 </section>
-<div class="hv-menu" id="hvMenu" role="menu" hidden></div>
+
 <section class="hv-dm collapsed" id="hvDm" aria-label="5 · Quản lý tải">
  <div class="hv-dmhead">
   <span class="hv-stt" id="hvState">Chưa chạy</span>
@@ -186,13 +186,13 @@ function bind(r){
    clickSelect(id,{toggle:box||e.ctrlKey||e.metaKey,range:e.shiftKey})});
  grid.addEventListener('error',e=>{const t=e.target;if(t.tagName==='IMG'&&t.classList.contains('th')){const d=document.createElement('div');d.className='ph';d.textContent='Không xem trước được định dạng này (tệp vẫn tải được)';t.replaceWith(d)}},true);
  grid.addEventListener('dblclick',e=>{const c=e.target.closest('.hv-card');if(c&&!e.target.matches('input'))openViewer(c.dataset.id)});
- grid.addEventListener('contextmenu',e=>{e.preventDefault();const c=e.target.closest('.hv-card');
+ if(window.T17Keys)window.T17Keys.contextMenu('#hvGrid',e=>{if(!H.active)return null;const c=e.target.closest('.hv-card');
    if(c&&!H.sel.has(c.dataset.id))clickSelect(c.dataset.id,{});
-   if(c)setCursor(c.dataset.id);showMenu(e.clientX,e.clientY,c?cardMenu(c.dataset.id):gridMenu())});
- document.addEventListener('pointerdown',e=>{if(!e.target.closest('#hvMenu'))hideMenu()},true);
- window.addEventListener('blur',hideMenu);window.addEventListener('resize',()=>{hideMenu();placeRoot()});{const ob=document.getElementById('optbar');if(ob&&window.ResizeObserver)new ResizeObserver(placeRoot).observe(ob)}
+   if(c)setCursor(c.dataset.id);return toMenu(c?cardMenu(c.dataset.id):gridMenu())});
+ if(window.T17Keys)window.T17Keys.contextMenu('#hvViewer',()=>H.viewer?toMenu(viewerMenu()):null);
+ window.addEventListener('resize',placeRoot);{const ob=document.getElementById('optbar');if(ob&&window.ResizeObserver)new ResizeObserver(placeRoot).observe(ob)}
  bindViewer(r);
- document.addEventListener('keydown',onKey,true);
+ registerKeys();
 }
 function tab(t){H.tab=t;H.ui.querySelectorAll('[data-htab]').forEach(b=>b.classList.toggle('active',b.dataset.htab===t));H.ui.querySelectorAll('[data-hpane]').forEach(p=>p.hidden=p.dataset.hpane!==t);if(t==='history'){API.sessions().then(s=>{H.sessions=s;renderSessions()});API.cacheInfo().then(c=>H.ui.querySelector('#hvCache').textContent='Ảnh đã quét được giữ trên máy để xem lại khi offline. Đang dùng '+kb(c.bytes)+'.')}}
 
@@ -428,14 +428,19 @@ function gridMenu(){
   item('Hoàn tác ẩn ảnh','undo','Ctrl+Z',!H.undo.length),item('Ẩn / hiện bảng điều khiển','togglePanels','Tab'),item('Ẩn / hiện nhật ký','toggleDm','Ctrl+L'),item('Bảng phím tắt','help','?')];
 }
 const MENU_ACT={showFile:()=>API.showFile(H.cursor),copyUrl:()=>copy((H.images.get(H.cursor)||{}).url),copyPage:()=>copy((H.images.get(H.cursor)||{}).pageUrl),detail:()=>detail(H.cursor),
- unhideSel:()=>hideIds([...H.sel].concat(H.cursor?[H.cursor]:[]),false),thumbIn:()=>setThumb(+H.ui.querySelector('#hvThumb').value+40),thumbOut:()=>setThumb(+H.ui.querySelector('#hvThumb').value-40),thumbReset:()=>setThumb(210),help:()=>shortcutHelp()};
-function showMenu(x,y,items){
- const m=document.getElementById('hvMenu');
- m.innerHTML=items.map(it=>it==='-'?'<hr>':'<button role="menuitem" data-m="'+it.act+'"'+(it.dis?' disabled':'')+'><span>'+esc(it.label)+'</span>'+(it.key?SC(esc(it.key)):'')+'</button>').join('');
- m.hidden=false;const w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.min(x,innerWidth-w-6)+'px';m.style.top=Math.min(y,innerHeight-h-6)+'px';
- m.onclick=e=>{const b=e.target.closest('[data-m]');if(!b||b.disabled)return;hideMenu();run(b.dataset.m)};
-}
-function hideMenu(){const m=document.getElementById('hvMenu');if(m)m.hidden=true}
+ unhideSel:()=>hideIds([...H.sel].concat(H.cursor?[H.cursor]:[]),false),thumbIn:()=>setThumb(+H.ui.querySelector('#hvThumb').value+40),thumbOut:()=>setThumb(+H.ui.querySelector('#hvThumb').value-40),thumbReset:()=>setThumb(210),help:()=>window.T17Keys.showSheet(),
+ vToggle:()=>clickSelect(H.viewer,{toggle:true}),vPrev:()=>viewStep(-1),vNext:()=>viewStep(1),vFit:()=>fitV(),vActual:()=>zoomV(1/V.scale),vClose:()=>closeViewer(),
+ vStudio:()=>viewerSend('studio'),vFocus:()=>viewerSend('focus')};
+function viewerSend(m){H.sel=new Set([H.viewer]);closeViewer();return sendTo(m)}
+// menu item keys show the user's current bindings from the app-wide registry
+const KEYOF={view:'hv.view',dlSel:'hv.download',dlAll:'hv.downloadAll',toStudio:'hv.toStudio',toFocus:'hv.toFocus',copyUrl:'hv.copyUrl',detail:'hv.detail',selAll:'hv.selAll',selNone:'hv.selNone',selInvert:'hv.selInvert',
+ hideSel:'hv.hide',unhideSel:'hv.hide',thumbIn:'hv.thumbIn',thumbOut:'hv.thumbOut',thumbReset:'hv.thumbReset',undo:'hv.undo',togglePanels:'hv.panels',toggleDm:'hv.log',help:'app.help'};
+function toMenu(items){const K=window.T17Keys;return items.map(it=>it==='-'?'-':{label:it.label,key:K&&KEYOF[it.act]?K.label(KEYOF[it.act]):it.key,disabled:!!it.dis,run:()=>run(it.act)})}
+function viewerMenu(){const im=H.images.get(H.viewer)||{},ready=im.status==='ready';
+ return [item(H.sel.has(H.viewer)?'Bỏ chọn ảnh này':'Chọn ảnh này','vToggle','Enter'),item('Ảnh trước','vPrev','←'),item('Ảnh sau','vNext','→'),'-',
+  item('Vừa khung','vFit','Ctrl+0'),item('100%','vActual','Ctrl+1'),'-',item('Mở trong Sketch Studio','vStudio','Ctrl+E',!ready),item('Mở trong Sketch Focus','vFocus','Ctrl+Shift+E',!ready),
+  item('Sao chép địa chỉ ảnh','copyUrl','Ctrl+C'),item('Chi tiết ảnh','detail','Ctrl+I'),'-',item('Đóng khung xem','vClose','Esc')]}
+function hideMenu(){if(window.T17Menu)window.T17Menu.hide()}
 function run(a){const f=ACT[a]||MENU_ACT[a];if(f)Promise.resolve(f()).catch(err=>{log('error',err.message);H.setStatus('Lỗi: '+err.message)})}
 async function copy(t){if(!t)return;try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}H.setStatus('Đã sao chép: '+t.slice(0,120))}
 
@@ -473,73 +478,60 @@ function zoomV(f,cx,cy){const st=H.ui.querySelector('#hvVStage');if(cx==null){cx
 function applyV(){const img=H.ui.querySelector('#hvVImg');img.style.transform='translate('+V.x+'px,'+V.y+'px) scale('+V.scale+')';H.ui.querySelector('#hvVZoom').textContent=Math.round(V.scale*100)+'%'}
 
 /* ---------------- keyboard (Photoshop-style) ---------------- */
-const KEYS=[
- ['Chọn tất cả ảnh đang hiện','Ctrl+A'],['Bỏ chọn','Ctrl+D'],['Đảo vùng chọn','Ctrl+Shift+I'],['Chọn từng ảnh / chọn dải','Ctrl+nhấp / Shift+nhấp'],['Di chuyển / mở rộng vùng chọn','Mũi tên / Shift+mũi tên'],
- ['Xem lớn ảnh đang trỏ','Space hoặc Enter, nhấp đúp'],['Trong khung xem lớn: phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Vừa khung · 100%','Ctrl+0 · Ctrl+1'],['Kéo ảnh','kéo chuột'],['Ảnh trước / sau','← / →'],
- ['Phóng to / thu nhỏ ảnh thu nhỏ','Ctrl + / Ctrl −'],['Cỡ ảnh thu nhỏ mặc định','Ctrl+0'],['Vừa ô / Lấp đầy','F'],
- ['Tải ảnh đã chọn','Ctrl+S'],['Tải tất cả ảnh đạt','Ctrl+Shift+S'],['Mở trong Studio · Sketch Focus','Ctrl+E · Ctrl+Shift+E'],['Chi tiết ảnh','Ctrl+I'],['Sao chép địa chỉ ảnh','Ctrl+C'],
- ['Ẩn ảnh khỏi thư viện','Delete'],['Hoàn tác / làm lại','Ctrl+Z / Ctrl+Shift+Z'],
- ['Nhập danh sách URL (TXT/CSV)','Ctrl+O'],['Phiên quét mới (về ô URL)','Ctrl+N'],['Bắt đầu quét','Ctrl+Enter'],['Tạm dừng / tiếp tục','Ctrl+P'],['Dừng','Ctrl+.'],
- ['Thiết lập lưu tệp','Ctrl+K'],['Bộ lọc','Ctrl+F'],['Ẩn / hiện bảng điều khiển','Tab'],['Ẩn / hiện nhật ký','Ctrl+L'],['Menu chuột phải','nhấp chuột phải'],['Bảng phím tắt này','?'],
- ['Studio · Sketch Focus · Harvester','F1 · F2 · F3']];
-function shortcutHelp(){
- const m=document.getElementById('modalBody');m.innerHTML='<h2>Phím tắt Image Harvester</h2><p class="hv-hint">Đặt theo thói quen Photoshop / Bridge. Phím tắt không chạy khi đang gõ trong ô nhập liệu (trừ Ctrl+Enter).</p><table>'+KEYS.map(([a,b])=>'<tr><td>'+esc(a)+'</td><td>'+b.split(' ').map(w=>/^(\/|·|hoặc|kéo|chuột|nhấp|đúp|phải|mũi|tên|Ctrl\+nhấp|Shift\+nhấp|Shift\+mũi)$/.test(w)?esc(w):'<kbd>'+esc(w)+'</kbd>').join(' ')+'</td></tr>').join('')+'</table>';
- document.getElementById('modal').classList.add('on');
-}
-function onKey(e){
- if(!H.active||!H.ui)return;
- const k=e.key,lk=k.length===1?k.toLowerCase():k,ctrl=e.ctrlKey||e.metaKey,shift=e.shiftKey;
- const modal=document.getElementById('modal');if(modal&&modal.classList.contains('on'))return; // app handles Esc for its dialogs
- const typing=e.target.matches&&e.target.matches('input,textarea,select,[contenteditable]');
- const stop=()=>{e.preventDefault();e.stopPropagation()};
- if(!document.getElementById('hvMenu').hidden&&k==='Escape'){stop();hideMenu();return}
- if(ctrl&&k==='Enter'){stop();run('start');return}
- if(typing)return;
- if(H.viewer){
-  if(k==='Escape'){stop();closeViewer()}
-  else if(k==='ArrowLeft'){stop();viewStep(-1)}else if(k==='ArrowRight'||k===' '){stop();viewStep(1)}
-  else if(k==='+'||k==='='){stop();zoomV(1.25)}else if(k==='-'||k==='_'){stop();zoomV(1/1.25)}
-  else if(ctrl&&k==='0'){stop();fitV()}else if(ctrl&&k==='1'){stop();zoomV(1/V.scale)}
-  else if(k==='Enter'){stop();clickSelect(H.viewer,{toggle:true})}
-  else if(ctrl&&lk==='e'){stop();H.sel=new Set([H.viewer]);const m=shift?'focus':'studio';closeViewer();sendTo(m)}
-  return;
- }
- let hit=true;
- if(ctrl&&shift&&lk==='i')ACT.selInvert();
- else if(ctrl&&shift&&lk==='z')ACT.redo();
- else if(ctrl&&shift&&lk==='s')run('dlAll');
- else if(ctrl&&shift&&lk==='e')run('toFocus');
- else if(ctrl&&lk==='a')ACT.selAll();
- else if(ctrl&&lk==='d')ACT.selNone();
- else if(ctrl&&lk==='z')run('undo');
- else if(ctrl&&lk==='y')run('redo');
- else if(ctrl&&lk==='s')run(H.sel.size?'dlSel':'dlAll');
- else if(ctrl&&lk==='e')run('toStudio');
- else if(ctrl&&lk==='o')run('importList');
- else if(ctrl&&lk==='n'){tab('sources');const t=H.ui.querySelector('#hvUrls');t.focus({preventScroll:true});t.select()}
- else if(ctrl&&lk==='k')tab('save');
- else if(ctrl&&lk==='f'){tab('filters');H.ui.querySelector('[data-k="filters.include"]').focus({preventScroll:true})}
- else if(ctrl&&lk==='l')ACT.toggleDm();
- else if(ctrl&&lk==='i'){if(H.cursor)detail(H.cursor)}
- else if(ctrl&&lk==='c'){if(H.cursor)MENU_ACT.copyUrl()}
- else if(ctrl&&lk==='p'){const st=H.state&&H.state.summary;run(st&&st.mode?'pause':'resume')}
- else if(ctrl&&k==='.')run('stop');
- else if(ctrl&&(k==='+'||k==='='))MENU_ACT.thumbIn();
- else if(ctrl&&(k==='-'||k==='_'))MENU_ACT.thumbOut();
- else if(ctrl&&k==='0')MENU_ACT.thumbReset();
- else if(ctrl&&k==='1')setThumb(420);
- else if(ctrl)hit=false;
- else if(k==='Delete'||k==='Backspace'){if(H.view==='hidden')hideIds([...H.sel],false);else ACT.hideSel()}
- else if(k===' '||k==='Enter')ACT.view();
- else if(k==='Escape'){hideMenu();ACT.selNone()}
- else if(k==='Tab')ACT.togglePanels();
- else if(lk==='f')setFit(H.ui.querySelector('#hvGrid').classList.contains('cover')?'contain':'cover');
- else if(k==='ArrowLeft')moveCursor(-1,0,shift);else if(k==='ArrowRight')moveCursor(1,0,shift);else if(k==='ArrowUp')moveCursor(0,-1,shift);else if(k==='ArrowDown')moveCursor(0,1,shift);
- else if(k==='Home'){const v=visibleIds();if(v.length)clickSelect(v[0],{range:shift}),setCursor(v[0],true)}
- else if(k==='End'){const v=visibleIds();if(v.length)clickSelect(v[v.length-1],{range:shift}),setCursor(v[v.length-1],true)}
- else if(k==='?')shortcutHelp();
- else hit=false;
- if(hit)stop();
+/* ---------------- keyboard: Photoshop / Bridge habits, in the app-wide registry (shortcuts.js) ---------------- */
+function registerKeys(){
+ const K=window.T17Keys;if(!K)return;const G='Image Harvester',GV='Harvester · khung xem lớn';
+ K.scope('harvest',{label:'Image Harvester',active:()=>H.active&&!H.viewer});
+ K.scope('harvest.viewer',{label:'Harvester · xem lớn',active:()=>H.active&&!!H.viewer});
+ const c=(id,label,keys,fn,o)=>Object.assign({id:'hv.'+id,label,group:G,scope:'harvest',keys,run:fn},o||{});
+ const v=(id,label,keys,fn,o)=>Object.assign({id:'hv.v.'+id,label,group:GV,scope:'harvest.viewer',keys,run:fn},o||{});
+ const ready=()=>!!H.cursor;
+ K.registerAll([
+  c('start','Bắt đầu quét',['Ctrl+Enter'],()=>run('start'),{input:true,scope:['harvest','harvest.viewer']}),
+  c('selAll','Chọn tất cả ảnh đang hiện',['Ctrl+A'],()=>ACT.selAll()),
+  c('selNone','Bỏ chọn',['Ctrl+D'],()=>ACT.selNone()),
+  c('selInvert','Đảo vùng chọn',['Ctrl+Shift+I'],()=>ACT.selInvert()),
+  c('undo','Hoàn tác (ẩn / hiện ảnh)',['Ctrl+Z'],()=>run('undo')),
+  c('redo','Làm lại',['Ctrl+Shift+Z','Ctrl+Y'],()=>run('redo')),
+  c('download','Tải ảnh đã chọn',['Ctrl+S'],()=>run(H.sel.size?'dlSel':'dlAll')),
+  c('downloadAll','Tải tất cả ảnh đạt',['Ctrl+Shift+S'],()=>run('dlAll')),
+  c('toStudio','Mở trong Studio',['Ctrl+E'],()=>run('toStudio')),
+  c('toFocus','Mở trong Sketch Focus',['Ctrl+Shift+E'],()=>run('toFocus')),
+  c('importList','Nhập danh sách URL (TXT/CSV)',['Ctrl+O'],()=>run('importList'),{override:true}),
+  c('newSession','Phiên quét mới (về ô URL)',['Ctrl+N'],()=>{tab('sources');const t=H.ui.querySelector('#hvUrls');t.focus({preventScroll:true});t.select()}),
+  c('saveTab','Thiết lập lưu tệp',['Ctrl+K'],()=>tab('save')),
+  c('filters','Bộ lọc',['Ctrl+F'],()=>{tab('filters');H.ui.querySelector('[data-k="filters.include"]').focus({preventScroll:true})}),
+  c('log','Ẩn / hiện nhật ký',['Ctrl+L'],()=>ACT.toggleDm()),
+  c('detail','Chi tiết ảnh',['Ctrl+I'],()=>{if(H.cursor)detail(H.cursor)},{enabled:ready}),
+  c('copyUrl','Sao chép địa chỉ ảnh',['Ctrl+C'],()=>MENU_ACT.copyUrl(),{enabled:ready}),
+  c('pause','Tạm dừng / tiếp tục quét',['Ctrl+P'],()=>{const st=H.state&&H.state.summary;run(st&&st.mode?'pause':'resume')}),
+  c('stop','Dừng quét',['Ctrl+.'],()=>run('stop')),
+  c('thumbIn','Phóng to ảnh thu nhỏ',['Ctrl+=','Ctrl++'],()=>MENU_ACT.thumbIn(),{repeat:true}),
+  c('thumbOut','Thu nhỏ ảnh thu nhỏ',['Ctrl+-'],()=>MENU_ACT.thumbOut(),{repeat:true}),
+  c('thumbReset','Cỡ ảnh thu nhỏ mặc định',['Ctrl+0'],()=>MENU_ACT.thumbReset()),
+  c('thumbMax','Ảnh thu nhỏ cỡ lớn nhất',['Ctrl+1'],()=>setThumb(420)),
+  c('hide','Ẩn ảnh khỏi thư viện (trong mục Đã ẩn: hiện lại)',['Delete','Backspace'],()=>{if(H.view==='hidden')hideIds([...H.sel],false);else ACT.hideSel()}),
+  c('view','Xem lớn ảnh đang trỏ',['Space','Enter'],()=>ACT.view()),
+  c('escape','Bỏ chọn',['Escape'],()=>ACT.selNone(),{override:true,hidden:true}),
+  c('panels','Ẩn / hiện bảng điều khiển',['Tab'],()=>ACT.togglePanels()),
+  c('fit','Vừa ô / Lấp đầy ảnh thu nhỏ',['F'],()=>setFit(H.ui.querySelector('#hvGrid').classList.contains('cover')?'contain':'cover')),
+  c('left','Di chuyển con trỏ (Shift: mở rộng vùng chọn) ←',['ArrowLeft','Shift+ArrowLeft'],e=>moveCursor(-1,0,!!e.shiftKey),{repeat:true}),
+  c('right','Di chuyển con trỏ →',['ArrowRight','Shift+ArrowRight'],e=>moveCursor(1,0,!!e.shiftKey),{repeat:true}),
+  c('up','Di chuyển con trỏ ↑',['ArrowUp','Shift+ArrowUp'],e=>moveCursor(0,-1,!!e.shiftKey),{repeat:true}),
+  c('down','Di chuyển con trỏ ↓',['ArrowDown','Shift+ArrowDown'],e=>moveCursor(0,1,!!e.shiftKey),{repeat:true}),
+  c('home','Về ảnh đầu',['Home','Shift+Home'],e=>{const l=visibleIds();if(l.length){clickSelect(l[0],{range:!!e.shiftKey});setCursor(l[0],true)}}),
+  c('end','Đến ảnh cuối',['End','Shift+End'],e=>{const l=visibleIds();if(l.length){clickSelect(l[l.length-1],{range:!!e.shiftKey});setCursor(l[l.length-1],true)}}),
+  v('close','Đóng khung xem',['Escape'],()=>closeViewer(),{override:true}),
+  v('prev','Ảnh trước',['ArrowLeft'],()=>viewStep(-1),{repeat:true}),
+  v('next','Ảnh sau',['ArrowRight','Space'],()=>viewStep(1),{repeat:true}),
+  v('zoomIn','Phóng to',['+','='],()=>zoomV(1.25),{repeat:true}),
+  v('zoomOut','Thu nhỏ',['-','_'],()=>zoomV(1/1.25),{repeat:true}),
+  v('fit','Vừa khung',['Ctrl+0'],()=>fitV()),
+  v('actual','100%',['Ctrl+1'],()=>zoomV(1/V.scale)),
+  v('toggle','Chọn / bỏ chọn ảnh đang xem',['Enter'],()=>clickSelect(H.viewer,{toggle:true})),
+  v('toStudio','Mở ảnh đang xem trong Studio',['Ctrl+E'],()=>viewerSend('studio')),
+  v('toFocus','Mở ảnh đang xem trong Sketch Focus',['Ctrl+Shift+E'],()=>viewerSend('focus'))
+ ]);
 }
 
 window.T17HarvesterUI={init};

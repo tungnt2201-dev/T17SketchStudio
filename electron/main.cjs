@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,protocol}=require('electron');
+const {app,BrowserWindow,Menu,protocol}=require('electron');
 const path=require('node:path');
 const vision=require('./vision-main.cjs');
 const harvester=require('./harvester-main.cjs');
@@ -8,6 +8,18 @@ app.commandLine.appendSwitch('disable-features','SpellcheckService');
 // registerSchemesAsPrivileged may be called only once: list every custom scheme here.
 protocol.registerSchemesAsPrivileged([...vision.privilegedSchemes,...harvester.privilegedSchemes]);
 let win=null;
+// No built-in application menu: its hidden accelerators (Ctrl+R reload, Ctrl+W close window, Ctrl+-/+ page zoom,
+// Ctrl+Shift+I dev tools) would fire on keys the app's own shortcut registry (shortcuts.js) leaves free and lose work.
+Menu.setApplicationMenu(null);
+// Right click in a text field (or on selected text): the usual Cut / Copy / Paste menu, in Vietnamese.
+// Everywhere else the page shows its own menus (shortcuts.js T17Menu) and cancels this event.
+function editMenu(wc,p){
+  const f=p.editFlags||{},t=[];
+  if(p.isEditable)t.push({label:'Hoàn tác',role:'undo',enabled:!!f.canUndo},{label:'Làm lại',role:'redo',enabled:!!f.canRedo},{type:'separator'},
+    {label:'Cắt',role:'cut',enabled:!!f.canCut},{label:'Sao chép',role:'copy',enabled:!!f.canCopy},{label:'Dán',role:'paste',enabled:!!f.canPaste},{label:'Xóa',role:'delete',enabled:!!f.canDelete},{type:'separator'},{label:'Chọn tất cả',role:'selectAll'});
+  else if(p.selectionText&&p.selectionText.trim())t.push({label:'Sao chép',role:'copy'},{label:'Chọn tất cả',role:'selectAll'});
+  if(t.length)Menu.buildFromTemplate(t).popup({window:BrowserWindow.fromWebContents(wc)||undefined});
+}
 app.whenReady().then(()=>{
   vision.setup(()=>win);
   harvester.setup(()=>win);
@@ -15,6 +27,7 @@ app.whenReady().then(()=>{
   vision.guardNetwork(win);
   win.loadFile(path.join(__dirname,'..','index.html'));
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  win.webContents.on('context-menu',(e,p)=>editMenu(win.webContents,p));
   win.webContents.on('will-navigate',e=>e.preventDefault());
   // Ctrl+Shift+L "Khôi phục giao diện": the page resets its own scroll; here we also undo an accidental
   // window zoom (Ctrl+wheel / Ctrl+-), which can make the toolbar too big to fit.

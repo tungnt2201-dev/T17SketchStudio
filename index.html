@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval' t17m:; worker-src 'self' blob:; connect-src 'self' data: blob: t17m:; img-src 'self' data: blob: t17h:">
-<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="stylesheet" href="harvester-ui.css"><link rel="icon" href="assets/icon.png">
+<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="stylesheet" href="harvester-ui.css"><link rel="stylesheet" href="shortcuts.css"><link rel="icon" href="assets/icon.png">
 <style>
 :root{--bg:#0e1117;--panel:#161b24;--panel2:#1c2330;--line:#2a3343;--line2:#364156;--text:#e6ebf3;--muted:#8d9bb2;--dim:#66748c;--accent:#4c8dff;--accent2:#2f6fe0;
   font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:13px;color:var(--text);background:var(--bg)}
@@ -131,20 +131,24 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
   <div class="menu"><button>Tệp</button><div class="dd">
     <button data-act="open"><svg class="i"><use href="#i-open"/></svg>Mở ảnh…<kbd>Ctrl+O</kbd></button>
     <button data-act="close" data-need="image"><svg class="i"><use href="#i-close"/></svg>Đóng ảnh<kbd>Ctrl+W</kbd></button>
-    <button data-act="closeAll" data-need="image"><svg class="i"><use href="#i-trash"/></svg>Đóng tất cả ảnh</button><hr>
+    <button data-act="closeAll" data-need="image"><svg class="i"><use href="#i-trash"/></svg>Đóng tất cả ảnh<kbd>Ctrl+Alt+W</kbd></button>
+    <button data-act="paste"><svg class="i"><use href="#i-image"/></svg>Dán ảnh từ bộ nhớ tạm<kbd>Ctrl+V</kbd></button><hr>
     <button data-act="export" data-need="image"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh…<kbd>Ctrl+S</kbd></button>
-    <button class="studio-only" data-act="batch" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Xuất tất cả ảnh</button></div></div>
+    <button class="studio-only" data-act="batch" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Xuất tất cả ảnh<kbd>Ctrl+Shift+S</kbd></button></div></div>
   <div class="menu"><button>Chỉnh sửa</button><div class="dd">
     <button data-act="undo"><svg class="i"><use href="#i-undo"/></svg>Hoàn tác<kbd>Ctrl+Z</kbd></button>
     <button data-act="redo"><svg class="i"><use href="#i-redo"/></svg>Làm lại<kbd>Ctrl+Y</kbd></button>
-    <button data-act="history"><svg class="i"><use href="#i-history"/></svg>Lịch sử thao tác…</button><hr class="studio-only">
-    <button class="studio-only" data-act="reset"><svg class="i"><use href="#i-reset"/></svg>Khôi phục preset của phong cách</button>
-    <button class="studio-only" data-act="reseed"><svg class="i"><use href="#i-dice"/></svg>Biến thể nét mới<kbd>R</kbd></button></div></div>
+    <button data-act="history"><svg class="i"><use href="#i-history"/></svg>Lịch sử thao tác…<kbd>Ctrl+Alt+Z</kbd></button><hr class="studio-only">
+    <button class="studio-only" data-act="reset"><svg class="i"><use href="#i-reset"/></svg>Khôi phục preset của phong cách<kbd>Ctrl+Alt+R</kbd></button>
+    <button class="studio-only" data-act="reseed"><svg class="i"><use href="#i-dice"/></svg>Biến thể nét mới<kbd>R</kbd></button><hr class="studio-only">
+    <button class="studio-only" data-act="copy" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Sao chép ảnh kết quả<kbd>Ctrl+C</kbd></button></div></div>
   <div class="menu"><button>Xem</button><div class="dd">
     <button data-act="app:studio"><svg class="i"><use href="#i-brush"/></svg>Chế độ Studio<kbd>F1</kbd></button>
     <button data-act="app:focus"><svg class="i"><use href="#i-eye"/></svg>Chế độ Sketch Focus (chọn vùng)<kbd>F2</kbd></button>
     <button data-act="app:harvest"><svg class="i"><use href="#i-harvest"/></svg>Image Harvester (tải ảnh từ web)<kbd>F3</kbd></button>
-    <button data-act="restoreLayout"><svg class="i"><use href="#i-fit"/></svg>Khôi phục giao diện / thanh công cụ<kbd>Ctrl+Shift+L</kbd></button><hr>
+    <button data-act="restoreLayout"><svg class="i"><use href="#i-fit"/></svg>Khôi phục giao diện / thanh công cụ<kbd>Ctrl+Shift+L</kbd></button>
+    <button data-act="fullscreen"><svg class="i"><use href="#i-actual"/></svg>Toàn màn hình<kbd>F11</kbd></button>
+    <button class="studio-only" data-act="panels"><svg class="i"><use href="#i-sliders"/></svg>Ẩn / hiện bảng bên<kbd>Tab</kbd></button><hr>
     <div class="studio-only">
     <button data-act="mode:result"><svg class="i"><use href="#i-brush"/></svg>Kết quả<kbd>V</kbd></button>
     <button data-act="mode:split"><svg class="i"><use href="#i-split"/></svg>So sánh trước / sau<kbd>C</kbd></button>
@@ -163,6 +167,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
     <button data-act="vision:manager"><svg class="i"><use href="#i-chip"/></svg>AI Module Manager…</button></div></div>
   <div class="menu"><button>Trợ giúp</button><div class="dd">
     <button data-act="help"><svg class="i"><use href="#i-help"/></svg>Phím tắt<kbd>?</kbd></button>
+    <button data-act="shortcuts"><svg class="i"><use href="#i-sliders"/></svg>Tùy chỉnh phím tắt…<kbd>Ctrl+Alt+Shift+K</kbd></button>
     <button data-act="about"><svg class="i"><use href="#i-image"/></svg>Giới thiệu</button></div></div>
   <div class="menubar-right"><span class="pill" id="aiPill"><i></i>Offline · Classic</span><span id="engineInfo"></span></div>
  </nav>
@@ -241,7 +246,8 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
 <script src="filters/texture-engine.js"></script><script src="filters/composite-engine.js"></script><script src="filters/scene.js"></script>
 <script src="filters/medium-graphite.js"></script><script src="filters/medium-ink.js"></script><script src="filters/medium-wash.js"></script><script src="filters/medium-loose.js"></script><script src="filters/medium-creative.js"></script>
 <script src="filters-v2.js"></script>
-<script src="history.js"></script><script src="focus-mask.js"></script><script src="focus-render.js"></script><script src="focus-layers.js"></script><script src="focus-ui.js"></script>
+<script src="history.js"></script><script src="shortcuts.js"></script>
+<script src="focus-mask.js"></script><script src="focus-render.js"></script><script src="focus-layers.js"></script><script src="focus-ui.js"></script>
 <script src="vision/face-detail.js"></script><script src="vision/raster-mask.js"></script><script src="vision/semantic-scene.js"></script><script src="vision/vision-apply.js"></script><script src="vision/vision-engine.js"></script><script src="vision/vision-ui.js"></script>
 <script src="harvester-ui.js"></script>
 <script src="app.js"></script>

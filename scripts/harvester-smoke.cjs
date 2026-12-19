@@ -79,7 +79,7 @@ const { site } = require('../tests/harvester-site.cjs');
   console.log('cards before/after Delete, after Ctrl+Z:', nAll, afterHide, afterUndo);
   await page.click('.hv-card >> nth=0', { button: 'right' });
   await page.waitForTimeout(200);
-  console.log('context menu items:', await page.$$eval('#hvMenu button', e => e.map(b => b.textContent)));
+  console.log('context menu items:', await page.$$eval('.t17-menu button', e => e.map(b => b.textContent)));
   await page.screenshot({ path: path.join(out, 'harvester-context-menu.png') });
   await page.keyboard.press('Escape');
   await page.click('.hv-card >> nth=0');

@@ -394,12 +394,24 @@ function init(app){
  App=app;bindPanel();refreshModules().then(()=>renderPanel());
  document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="vision:"]');if(!b||b.disabled)return;const a=b.dataset.act.slice(7);document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
   if(a==='manager')openManager();else if(a==='panel')showPane();else if(a==='analyze'){showPane();analyze()}});
- document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
-  if((e.key==='Enter'||e.key==='Escape')&&magic.active){endMagic();e.preventDefault();return}
-  if((e.key==='w'||e.key==='W')&&!e.ctrlKey&&!e.metaKey&&App.state.app==='studio'&&App.entry()&&magicModule()&&usable(magicModule())){magic.active?endMagic():startMagic();return}
-  if(e.key==='Escape'){if(drawKind){drawKind=null;renderPanel();drawOverlay()}if(editParts){editParts=false;renderPanel();drawOverlay()}if(mgrEl&&!mgrEl.hidden)mgrEl.hidden=true}
-  else if((e.key==='a'||e.key==='A')&&!e.ctrlKey&&!e.metaKey&&App.state.app==='studio'&&App.entry()){showPane();analyze()}
-  else if(e.key==='Delete'&&sel.size&&App.state.app==='studio'){const en=App.entry();if(en&&en.scene){for(const id of sel)Scene.removeObject(en.scene,id);sel.clear();changed(en)}}});
+ // shortcuts live in the app-wide registry (shortcuts.js): scope "studio" plus two sub-modes
+ const K=window.T17Keys,G='Semantic Vision',studio=()=>App.state.app==='studio';
+ if(K){
+  K.scope('studio.magic',{parent:'studio',label:'Magic Select',active:()=>studio()&&magic.active});
+  K.scope('studio.vision',{parent:'studio',label:'Semantic Vision · vẽ / sửa điểm',active:()=>studio()&&(!!drawKind||editParts)});
+  K.scope('vision.manager',{label:'AI Module Manager',exclusive:true,active:()=>!!mgrEl&&!mgrEl.hidden});
+  K.registerAll([
+   {id:'vision.analyze',label:'Semantic Vision · Phân tích ảnh',group:G,scope:'studio',keys:['A'],act:'vision:analyze',enabled:()=>!!App.entry(),run:()=>{showPane();analyze()}},
+   {id:'vision.magic',label:'Magic Select (bật / tắt)',group:G,scope:'studio',keys:['W'],enabled:()=>!!App.entry()&&!!magicModule()&&usable(magicModule()),run:()=>magic.active?endMagic():startMagic()},
+   {id:'vision.panel',label:'Mở bảng Semantic Vision',group:G,scope:'studio',keys:[],act:'vision:panel',run:showPane},
+   {id:'vision.manager',label:'AI Module Manager…',group:G,keys:[],act:'vision:manager',run:openManager},
+   {id:'vision.delete',label:'Xóa vùng Semantic đang chọn',group:G,scope:'studio',keys:['Delete','Backspace'],enabled:()=>{const en=App.entry();return sel.size>0&&!!(en&&en.scene)},run:()=>{const en=App.entry();for(const id of sel)Scene.removeObject(en.scene,id);sel.clear();changed(en)}},
+   {id:'vision.magicEnd',label:'Kết thúc Magic Select',group:G,scope:'studio.magic',keys:['Enter','Escape'],override:true,run:endMagic},
+   {id:'vision.drawEnd',label:'Thoát chế độ vẽ vùng / sửa điểm',group:G,scope:'studio.vision',keys:['Escape'],override:true,run:()=>{if(drawKind){drawKind=null}if(editParts){editParts=false}renderPanel();drawOverlay()}},
+   {id:'vision.managerClose',label:'Đóng AI Module Manager',group:G,scope:'vision.manager',keys:['Escape'],input:true,override:true,run:()=>{mgrEl.hidden=true}}
+  ]);
+  K.contextMenu('.sv-pane, #paneSemantic',()=>[{cmd:'vision.analyze'},{cmd:'vision.magic',checked:magic.active},{cmd:'vision.delete'},'-',{cmd:'vision.manager'}]);
+ }
  const film=$('film');if(film)film.addEventListener('click',()=>setTimeout(()=>{sel.clear();renderPanel()},0));
 }
 window.T17SemanticUI={init,attach,needs,postProcess,analyze,cancel,openManager,renderPanel,refreshModules,state:U,get selection(){return sel},focusPost,magic,startMagic,endMagic,runMagic,get editParts(){return editParts},set editParts(v){editParts=!!v;renderPanel();drawOverlay()}};
