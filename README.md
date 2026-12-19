@@ -26,12 +26,14 @@ This is **classical offline image stylization** (blurs, edge detection, tonal ma
 ### How to use
 
 1. Open a photo, then click the **Sketch Focus** tab.
-2. Pick a tool and draw on the preview:
-   - **Chữ nhật** (rectangle): drag.
-   - **Tròn / Elip** (circle / ellipse): drag, hold Shift for a perfect circle.
-   - **Đa giác** (polygon): click each corner, then click the first point, double-click or press Enter to close. Esc cancels, Backspace removes the last point.
-   - **Lasso tự do** (freehand): hold the mouse button and draw.
-   You can draw several shapes; they are combined.
+2. Pick a tool on the editor toolbar above the preview (keyboard shortcut in brackets) and draw:
+   - **Chọn / sửa** [V]: select a shape to move or resize it.
+   - **Chữ nhật** (rectangle) [M]: drag, hold Shift for a square.
+   - **Tròn / Elip** (circle / ellipse) [E]: drag, hold Shift for a perfect circle.
+   - **Đa giác** (polygon) [P]: click each corner. While drawing, the action bar shows **Khép hình** (close, Enter, or click the first point / double-click), **Bỏ điểm cuối** (remove last point, Backspace) and **Hủy hình** (cancel, Esc).
+   - **Lasso tự do** (freehand) [L]: hold the mouse button and draw.
+   You can draw several shapes; they are combined. With a shape selected, the action bar shows **Bỏ chọn** (deselect, Esc / Ctrl+D) and **Xóa hình** (delete, Delete); **Xóa hết** clears the mask.
+   The toolbar also has undo / redo (Ctrl+Z / Ctrl+Shift+Z), overlay on/off (O), invert (Ctrl+Shift+I) and hold-to-compare with the original (hold \\).
 3. **Edit Mask**: drag the yellow handles to resize (polygon: move a vertex), drag inside a shape to move it, Delete removes the selected shape. **New Mask** starts over, **Clear Mask** removes everything, **Invert Mask** swaps inside and outside.
 4. Choose a preset and click **Apply Preset**, or adjust the sliders:
    - Focus area: overlay on/off, feather.
@@ -51,6 +53,7 @@ The preview is rendered at 600 / 900 / 1400 px (selectable). Export re-renders a
 | Ink Wash / Thủy mặc | monochrome ink dilutions, blooms, granulation, dry-brush line emphasis |
 | Mixed Sketch + Wash | pencil lines over a watercolour wash |
 | Clean Line Art (Architectural) | clean contours with light shadow strokes |
+| Urban Sketch · Ink + Watercolor | thin, wobbly, broken fine-liner lines (edge thinning + hand-tremor offset), loose saturated washes that drift across the lines, grey ink in deep shadows, coloured splatter |
 
 ### Presets
 
@@ -61,12 +64,13 @@ The preview is rendered at 600 / 900 / 1400 px (selectable). Export re-renders a
 | C · Ink Wash / Thủy mặc | monochrome ink wash + line emphasis | very pale grayscale fade |
 | D · Architectural Focus | clean line art, sepia ink | almost white washed background |
 | E · Mixed Sketch + Wash | pencil + wash | soft blur + fade |
+| F · Urban Sketch | fine-liner ink + loose watercolour, splatter | almost bare paper |
 
 ### Code layout
 
 - `focus-mask.js`: mask model in normalized coordinates (rectangle, ellipse, polygon, lasso), rasterization to an alpha map, feathering, hit-testing and editing helpers.
 - `focus-render.js`: inner styles, outer effects, compositing, paper texture, splatter, presets, file naming and a cached renderer (moving the mask only re-feathers and re-blends; outer sliders do not re-run the inner style).
-- `focus-ui.js`: drawing and editing on the preview canvas, controls, live preview, full-resolution export.
+- `focus-ui.js` + `focus-ui.css`: self-contained editor UI (SVG icon toolbar, contextual action bar, side panel, undo/redo, keyboard shortcuts), live preview, full-resolution export. The host page only provides a panel container, the stage and a status callback.
 - `tests/focus.test.cjs`: logic tests (shapes, feather, blend, presets, empty / tiny / edge masks, cache and crop consistency, splatter, texture, engine swap).
 
 Pipeline: load image → mask from user shapes → rasterize to alpha → feather → inner style → outer effect → blend by alpha → splatter + paper texture → preview / export.

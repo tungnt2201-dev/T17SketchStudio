@@ -28,7 +28,8 @@ const STYLES=[
  ['watercolor','Watercolor Focus'],
  ['inkwash','Ink Wash / Thủy mặc'],
  ['mixed','Mixed Sketch + Wash'],
- ['archline','Clean Line Art (Architectural)']
+ ['archline','Clean Line Art (Architectural)'],
+ ['urban','Urban Sketch · Ink + Watercolor']
 ];
 
 // Presets only set the keys they name; everything else keeps the user's value.
@@ -37,7 +38,8 @@ const PRESETS={
  watercolor:{label:'B · Watercolor Focus',values:{style:'watercolor',strength:.6,detail:.5,contrast:.5,ink:'#3a3f4a',paper:'#fbf7ee',wash:.75,colorKeep:.9,feather:.5,keepOriginal:false,blur:.15,desaturate:.4,brightness:.15,fade:.5,texture:0.45,splatter:0.3}},
  inkwash:{label:'C · Ink Wash / Thủy mặc',values:{style:'inkwash',strength:.8,detail:.5,contrast:.6,ink:'#141416',paper:'#f3eee2',wash:.7,colorKeep:0,feather:.55,keepOriginal:false,blur:.25,desaturate:1,brightness:.2,fade:.8,texture:0.5,splatter:0.15}},
  architectural:{label:'D · Architectural Focus',values:{style:'archline',strength:.85,detail:.7,contrast:.6,ink:'#5a3d26',paper:'#fbf6ea',wash:.2,colorKeep:0,feather:.2,keepOriginal:false,blur:.1,desaturate:1,brightness:.5,fade:.9,texture:0.2,splatter:0}},
- mixed:{label:'E · Mixed Sketch + Wash',values:{style:'mixed',strength:.7,detail:.55,contrast:.55,ink:'#2b2a33',paper:'#fbf7ef',wash:.6,colorKeep:.75,feather:.45,keepOriginal:false,blur:.3,desaturate:.6,brightness:.2,fade:.4,texture:0.35,splatter:0.2}}
+ mixed:{label:'E · Mixed Sketch + Wash',values:{style:'mixed',strength:.7,detail:.55,contrast:.55,ink:'#2b2a33',paper:'#fbf7ef',wash:.6,colorKeep:.75,feather:.45,keepOriginal:false,blur:.3,desaturate:.6,brightness:.2,fade:.4,texture:0.35,splatter:0.2}},
+ urban:{label:'F · Urban Sketch (nét mực + màu nước)',values:{style:'urban',strength:.8,detail:.6,contrast:.6,ink:'#16161a',paper:'#f7f8f6',wash:.75,colorKeep:1,feather:.6,keepOriginal:false,blur:.2,desaturate:.7,brightness:.35,fade:.88,texture:.3,splatter:.45}}
 };
 function applyPreset(id,current){const p=PRESETS[id];if(!p)throw new Error('Unknown preset: '+id);return settings(Object.assign({},current||{},p.values))}
 
@@ -94,6 +96,21 @@ function colorLayer(A,src){
  return A.col=col;
 }
 
+// Thin contour map for fine-liner styles: light smoothing, Sobel, then non-maximum
+// suppression along the gradient so each edge becomes a one-pixel ridge, widened
+// a little with resolution so preview and export look alike.
+function thinLines(A){
+ if(A.thin)return A.thin;
+ const w=A.w,h=A.h,k=A.k,f=engine.boxBlur(A.lum,w,h,Math.max(1,.8*k)),mag=new Float32Array(w*h),dir=new Uint8Array(w*h),out=new Float32Array(w*h);
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,a=f[i-w-1],b=f[i-w],c=f[i-w+1],d=f[i-1],e=f[i+1],g=f[i+w-1],m=f[i+w],z=f[i+w+1];
+  const gx=c+2*e+z-a-2*d-g,gy=g+2*m+z-a-2*b-c;mag[i]=Math.hypot(gx,gy)*.25*k;
+  const t=Math.atan2(gy,gx);let q=Math.round(((t<0?t+Math.PI:t))/(Math.PI/4))%4;dir[i]=q}
+ const off=[1,w+1,w,w-1];
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,o=off[dir[i]],v=mag[i];if(v>=mag[i+o]&&v>=mag[i-o])out[i]=v}
+ const r=Math.round(.45*k);
+ return A.thin=r>=1?(()=>{const b=engine.boxBlur(out,w,h,r),sc=(2*r+1)*.8;for(let i=0;i<b.length;i++)b[i]*=sc;return b})():out;
+}
+
 // ---------- inner styles ----------
 // Each style returns ink coverage (0..1) per pixel. Styles with their own
 // colour layer (washes) also define base(), which writes the paper/pigment colour.
@@ -133,6 +150,18 @@ const INNER={
   return clamp01(1-(1-wash*A.st)*(1-clamp01(line*A.st)));
  },
  mixed(A,s,x,y,i){return clamp01(INNER.pencil(A,s,x,y,i)*.8)},
+ // Urban sketch: thin, wobbly, broken fine-liner lines sampled at a slightly
+ // displaced position (hand tremor), plus grey ink wash in the deep shadows.
+ urban(A,s,x,y,i){
+  const k=A.k,w=A.w,h=A.h,T=A.thin;
+  const dx=(valueNoise(x/(22*k),y/(22*k),31)-.5)*3*k,dy=(valueNoise(x/(22*k),y/(22*k),32)-.5)*3*k;
+  const xs=Math.min(w-1,Math.max(0,Math.round(x+dx))),ys=Math.min(h-1,Math.max(0,Math.round(y+dy))),j=ys*w+xs;
+  const brk=valueNoise(x/(7*k),y/(7*k),33);
+  const line=smoothstep(18-10*s.detail,42-18*s.detail,T[j]*A.sharp)*(brk>.3?1:.15);
+  const t=1-A.light(A.broad[i]*.6+A.soft[i]*.4)/255,bloom=valueNoise(x/(30*k),y/(30*k),35);
+  const shadow=Math.pow(smoothstep(.4,.9,t),1.3)*(.18+.25*s.wash)*(.6+.8*bloom);
+  return clamp01(1-(1-clamp01(line*(.55+.5*A.st)))*(1-shadow));
+ },
  archline(A,s,x,y,i){
   const L=A.light(A.soft[i]),tone=1-L/255,k=A.k;
   const line=smoothstep(10-6*s.detail,24-10*s.detail,A.edge[i]*A.sharp);
@@ -151,11 +180,15 @@ function washBase(A,s,x,y,i,paper,out,amount){
  // flat wash layers: luminance softly stepped into 5 bands, highlights left as bare paper
  const t=Lc/255*5,fl=Math.floor(t),Lq=(fl+smoothstep(.3,.7,t-fl))/5*255,flat=Lq/Math.max(1,Lc);
  const light=.3+.7*smoothstep(.03,.32,1-Lc/255);
- const sat=(.25+.75*clamp01(s.colorKeep))*1.35,inten=clamp01(amount*light*(.75+.5*bloom)*(.93+.14*gran));
+ const sat=(.25+.75*clamp01(s.colorKeep))*(s.style==='urban'?1.7:1.35),inten=clamp01(amount*light*(.75+.5*bloom)*(.93+.14*gran));
  const rgb=[r,g,b];
  for(let c=0;c<3;c++){const pig=clamp((Lc+(rgb[c]-Lc)*sat)*flat*edgeDark);out[c]=paper[c]+(pig-paper[c])*inten}
 }
-const WASH_STYLES={watercolor:s=>.35+.6*s.wash,mixed:s=>.25+.55*s.wash};
+const WASH_STYLES={watercolor:s=>.35+.6*s.wash,mixed:s=>.25+.55*s.wash,urban:s=>.4+.6*s.wash};
+// Urban sketch colour is laid loosely: the wash is sampled with a large, slow offset
+// so pigment drifts across the pen lines instead of filling them exactly.
+const WASH_SHIFT={urban(A,x,y){const k=A.k,ox=(valueNoise(x/(60*k),y/(60*k),41)-.5)*16*k,oy=(valueNoise(x/(60*k),y/(60*k),42)-.5)*16*k;
+ return Math.min(A.h-1,Math.max(0,Math.round(y+oy)))*A.w+Math.min(A.w-1,Math.max(0,Math.round(x+ox)))}};
 
 // region (optional) limits work to the mask's bounding box, used for big exports.
 function renderInner(src,s,analysis,region){
@@ -163,11 +196,11 @@ function renderInner(src,s,analysis,region){
  const fn=INNER[s.style]||INNER.pencil,ink=parseColor(s.ink,[29,36,51]),paper=parseColor(s.paper,[250,246,236]);
  A.sharp=.65+s.contrast*1.6;A.st=.45+s.strength*.85;A.light=v=>clamp(128+(v-128)*A.sharp);
  const keep=clamp01(s.colorKeep),washOf=WASH_STYLES[s.style],washAmt=washOf?washOf(s):0,base=[0,0,0];
- if(washOf)colorLayer(A,src);
+ if(washOf)colorLayer(A,src);if(s.style==='urban')thinLines(A);
  const R=region||{x0:0,y0:0,x1:w-1,y1:h-1};
  for(let y=R.y0;y<=R.y1;y++)for(let x=R.x0;x<=R.x1;x++){
   const i=y*w+x,j=i*4,a=fn(A,s,x,y,i);
-  if(washOf)washBase(A,s,x,y,i,paper,base,washAmt);
+  if(washOf)washBase(A,s,x,y,WASH_SHIFT[s.style]?WASH_SHIFT[s.style](A,x,y):i,paper,base,washAmt);
   else for(let c=0;c<3;c++)base[c]=paper[c]+(p[j+c]-paper[c])*keep;
   for(let c=0;c<3;c++)o[j+c]=clamp(base[c]*(1-a)+ink[c]*a);
   o[j+3]=255;
@@ -227,7 +260,7 @@ function applyTexture(buf,amount,map){
 function applySplatter(buf,src,alpha,s){
  const amt=clamp01(s.splatter);if(!(amt>0))return buf;
  const w=buf.width,h=buf.height,d=buf.data,M=Math.max(w,h),rnd=mulberry32((s.seed|0)*7919+1),ink=parseColor(s.ink,[29,36,51]);
- const colourful=s.style==='watercolor'||s.style==='mixed',count=Math.round(amt*140);
+ const colourful=s.style==='watercolor'||s.style==='mixed'||s.style==='urban',count=Math.round(amt*140);
  const dot=(cx,cy,r,col,op)=>{
   const x0=Math.max(0,Math.floor(cx-r-1)),x1=Math.min(w-1,Math.ceil(cx+r+1)),y0=Math.max(0,Math.floor(cy-r-1)),y1=Math.min(h-1,Math.ceil(cy+r+1)),seed=(cx*13+cy*7)|0;
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){

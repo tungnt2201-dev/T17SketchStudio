@@ -24,6 +24,7 @@
       "focus-mask.js",
       "focus-render.js",
       "focus-ui.js",
+      "focus-ui.css",
       "electron/**/*",
       "package.json"
     ],

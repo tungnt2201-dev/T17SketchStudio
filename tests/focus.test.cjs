@@ -160,3 +160,11 @@ test('engine can be swapped (OpenCV.js-ready) and reset',()=>{
  assert.equal(name,'test-engine');const m=Mask.createMask();m.shapes.push(Mask.rect(.2,.2,.8,.8));FR.render(photo(20,20),m,{blur:.5});assert(calls>0);
  assert.throws(()=>FR.registerEngine({sobel:42}));FR.resetEngine();assert.equal(FR.engine.name,'canvas-js');
 });
+
+test('urban sketch style: thin lines, colour kept, no crash on tiny images',()=>{
+ const src=photo(90,70),m=Mask.createMask();m.shapes.push(Mask.rect(0,0,1,1));
+ const s=FR.applyPreset('urban',{texture:0,splatter:0});const img=FR.render(src,m,s).image;
+ let dark=0,colour=0;for(let i=0;i<img.data.length;i+=4){const r=img.data[i],g=img.data[i+1],b=img.data[i+2];if(r+g+b<150)dark++;if(Math.max(r,g,b)-Math.min(r,g,b)>40)colour++}
+ const N=90*70;assert(dark>0&&dark<N*.2,'some, but thin, ink lines: '+dark);assert(colour>N*.05,'watercolour keeps colour: '+colour);
+ const one=FR.makeBuffer(2,2);one.data.fill(128);FR.render(one,m,s);
+});
