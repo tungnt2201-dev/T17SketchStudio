@@ -118,7 +118,7 @@ async function addFiles(list){
 }
 function buildFilm(){
   const film=$('film');film.querySelectorAll('.thumb').forEach(t=>t.remove());
-  S.images.forEach((im,i)=>{const t=document.createElement('button');t.className='thumb'+(i===S.active?' active':'');t.style.backgroundImage='url("'+im.url+'")';t.title=im.name+' ('+im.img.naturalWidth+'×'+im.img.naturalHeight+')';
+  S.images.forEach((im,i)=>{const t=document.createElement('button');t.className='thumb'+(i===S.active?' active':'');t.dataset.i=i;t.style.backgroundImage='url("'+im.url+'")';t.title=im.name+' ('+im.img.naturalWidth+'×'+im.img.naturalHeight+')';
     const s=document.createElement('span');s.textContent=im.name;const x=document.createElement('button');x.className='x';x.title='Đóng ảnh';x.innerHTML=icon('close');
     x.onclick=e=>{e.stopPropagation();closeImage(i)};t.onclick=()=>activate(i);t.append(s,x);film.insertBefore(t,film.querySelector('.addthumb'))});
   $('filmhint').textContent=S.images.length?S.images.length+' ảnh':'Chưa có ảnh nào';
@@ -229,6 +229,12 @@ async function semantic(en,r,limit){
   catch(e){msg('Semantic: '+e.message);return r}
 }
 
+/* shortcut scopes, one per mode (shortcuts.js); the modes register their own commands */
+const K=window.T17Keys;K.setStatus(msg);
+const modalOn=()=>$('modal').classList.contains('on');
+K.scope('studio',{label:'Studio',active:()=>S.app==='studio'});
+K.scope('focus',{label:'Sketch Focus',active:()=>S.app==='focus'});
+K.scope('dialog',{label:'Hộp thoại',exclusive:true,active:modalOn});
 /* ---------------- Sketch Focus mode (select regions to draw, soften the rest) ---------------- */
 const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg,studioRender:(key,px,id,cfg)=>Engine.render(key,px,id,cfg),
   postProcess:(en,img,ctx)=>window.T17SemanticUI&&window.T17SemanticUI.needs(en)?window.T17SemanticUI.focusPost(en,img,ctx):img});
@@ -275,16 +281,13 @@ function restoreLayout(){
 window.addEventListener('scroll',restoreLayout,{passive:true});$('app').addEventListener('scroll',restoreLayout,{passive:true});
 window.addEventListener('resize',restoreLayout);
 function modal(html){$('modalBody').innerHTML=html;$('modal').classList.add('on')}
-function help(){modal('<h2>Phím tắt</h2><table>'+[
-  ['Mở ảnh','Ctrl+O'],['Khôi phục giao diện nếu mất thanh công cụ','Ctrl+Shift+L'],['Đóng ảnh đang xem','Ctrl+W'],['Xuất ảnh','Ctrl+S'],['Hoàn tác / Làm lại','Ctrl+Z / Ctrl+Y'],['Kết quả · Trước/sau · Gốc · Thư viện','V · C · O · G'],
-  ['Vừa khung · 100%','0 · 1'],['Phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Kéo ảnh','H, hoặc giữ Space rồi kéo'],['Ảnh trước / sau','← / →'],['Biến thể nét mới','R'],['Đóng hộp thoại','Esc'],['Studio · Sketch Focus · Image Harvester','F1 · F2 · F3']
-].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b.split(' ').join('</kbd> <kbd>').replace(/<kbd>(\/|·|hoặc|rồi|cuộn|chuột|giữ|kéo|Space)<\/kbd>/g,'$1')+'</kbd></td></tr>').join('')+'</table><h2 style="margin-top:16px">Trong Sketch Focus</h2><table>'+[['Khung chữ nhật · Elip','M · E'],['Đa giác · Vẽ tự do (lasso)','P · L'],['Chọn / sửa vùng đã vẽ','V'],['Khép đa giác','Enter, hoặc nhấp đúp'],['Hủy nét đang vẽ / bỏ chọn','Esc'],['Bỏ toàn bộ vùng chọn','Ctrl+D'],['Đảo vùng chọn','Ctrl+Shift+I'],['Xóa vùng đang chọn','Delete'],['Hoàn tác / làm lại vùng','Ctrl+Z / Ctrl+Y'],['Giữ để xem ảnh gốc','\\'],['Ẩn/hiện viền vùng chọn','O']].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b+'</kbd></td></tr>').join('')+'</table>')}
+function help(){window.T17Keys.showSheet()}
 function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline và không tải ảnh lên mạng. Bộ lọc là thuật toán cổ điển; Semantic Vision (tùy chọn, gỡ được) dùng model nhận diện khuôn mặt / chữ chạy cục bộ để bảo vệ các vùng đó khi dựng.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
 
 /* ---------------- actions, menus, keyboard ---------------- */
 const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,undo,redo,reset:resetPreset,reseed,
   fit:()=>{S.zoom='fit';layout()},actual:()=>zoomTo(1),zoomIn:()=>zoomStep(1),zoomOut:()=>zoomStep(-1),
-  focusOriginal,restoreLayout:()=>{restoreLayout();ACT.closeModal();msg('Đã khôi phục giao diện')},prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,closeModal:()=>$('modal').classList.remove('on')};
+  focusOriginal,restoreLayout:()=>{restoreLayout();ACT.closeModal();msg('Đã khôi phục giao diện')},prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,shortcuts:()=>window.T17Keys.openEditor(),paste:()=>pasteImages(),copy:()=>copyResult(),fullscreen:()=>fullscreen(),panels:()=>togglePanels(),closeModal:()=>{window.T17Keys.closeSheet();$('modal').classList.remove('on')}};
 document.addEventListener('click',e=>{
   const m=e.target.closest('.menu');document.querySelectorAll('.menu.open').forEach(x=>{if(x!==m)x.classList.remove('open')});
   if(m&&e.target.closest('.menu>button')){m.classList.toggle('open');return}
@@ -296,28 +299,105 @@ document.querySelectorAll('.menu').forEach(m=>m.addEventListener('mouseenter',()
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))ACT.closeModal()});
 $('files').onchange=e=>{addFiles(e.target.files);e.target.value=''};
 $('quality').onchange=()=>{S.zoom='fit';render();};
-document.addEventListener('keydown',e=>{
-  if(e.target.matches('input,select,textarea')&&!(e.ctrlKey||e.metaKey))return;
-  const k=e.key,ctrl=e.ctrlKey||e.metaKey;
-  if(ctrl&&e.shiftKey&&k.toLowerCase()==='l'){e.preventDefault();ACT.restoreLayout();return}
-  if(S.app==='harvest'&&ctrl&&/^[ows]$/i.test(k)){e.preventDefault();return}
-  if(ctrl&&k.toLowerCase()==='o'){e.preventDefault();ACT.open()}
-  else if(ctrl&&k.toLowerCase()==='w'){e.preventDefault();closeImage()}
-  else if(ctrl&&k.toLowerCase()==='s'){e.preventDefault();exportOne()}
-  else if(k==='F1'){e.preventDefault();setApp('studio')}else if(k==='F2'){e.preventDefault();setApp('focus')}else if(k==='F3'){e.preventDefault();setApp('harvest')}
-  else if(S.app==='harvest'){if(k==='?')help();else if(k==='Escape')ACT.closeModal();return}
-  else if(S.app==='focus'){if(k==='ArrowLeft')ACT.prev();else if(k==='ArrowRight')ACT.next();else if(k==='?')help();else if(k==='Escape')ACT.closeModal();return}
-  else if(ctrl&&(k.toLowerCase()==='y'||(e.shiftKey&&k.toLowerCase()==='z'))){e.preventDefault();redo()}
-  else if(ctrl&&k.toLowerCase()==='z'){e.preventDefault();undo()}
-  else if(ctrl)return;
-  else if(k==='Escape'){ACT.closeModal();document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'))}
-  else if(k===' '){if(!spaceDown){spaceDown=true;view.classList.add('hand')}e.preventDefault()}
-  else if(k==='+'||k==='='){zoomStep(1)}else if(k==='-'||k==='_'){zoomStep(-1)}
-  else if(k==='0'){ACT.fit()}else if(k==='1'){zoomTo(1)}
-  else if(k==='ArrowLeft'){ACT.prev()}else if(k==='ArrowRight'){ACT.next()}
-  else if(k==='v'||k==='V'){setMode('result')}else if(k==='c'||k==='C'){setMode('split')}else if(k==='o'||k==='O'){setMode('original')}else if(k==='g'||k==='G'){setMode('gallery')}
-  else if(k==='h'||k==='H'){setTool('hand')}else if(k==='r'||k==='R'){reseed()}else if(k==='?'){help()}
-});
+/* ---------------- keyboard shortcuts (central registry: shortcuts.js) ----------------
+   Photoshop habits where they fit. Each mode owns a scope; a key may mean different things in
+   different modes but never two things at once (tests/shortcuts.test.cjs checks every binding). */
+const inStudio=()=>S.app==='studio',hasImg=()=>!!entry();
+function closeMenus(){document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'))}
+function togglePanels(){const on=document.body.classList.toggle('nopanels');requestAnimationFrame(()=>{layout()});msg(on?'Đã ẩn bảng bên (Tab để hiện lại)':'Đã hiện bảng bên')}
+function fullscreen(){const d=document;if(d.fullscreenElement)d.exitFullscreen().catch(()=>{});else d.documentElement.requestFullscreen().catch(()=>msg('Không bật được toàn màn hình'))}
+function stepStyle(d){const ids=F.styles.map(x=>x[0]),i=ids.indexOf(S.style);selectStyle(ids[(i+d+ids.length)%ids.length]);msg('Phong cách: '+F.info(S.style).label+' ('+(ids.indexOf(S.style)+1)+'/'+ids.length+')')}
+function closeOthers(i){const keep=S.images[i];if(!keep)return;for(let j=S.images.length-1;j>=0;j--)if(S.images[j]!==keep)closeImage(j)}
+async function copyResult(){
+  const c=S.app==='studio'&&S.mode!=='gallery'?(S.mode==='original'?sourceCanvas(entry().img,previewLimit()):S.result):null;
+  if(!c){msg(S.app==='focus'?'Trong Sketch Focus, dùng Xuất ảnh (Ctrl+S)':'Chưa có kết quả để sao chép');return}
+  try{const blob=await new Promise(r=>c.toBlob(r,'image/png'));await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);msg('Đã sao chép ảnh '+c.width+' × '+c.height+' vào bộ nhớ tạm')}
+  catch(e){msg('Không sao chép được ảnh: '+e.message)}
+}
+async function pasteImages(){
+  try{const items=await navigator.clipboard.read(),files=[];let n=0;
+    for(const it of items){const t=it.types.find(x=>/^image\/(png|jpeg|webp)$/.test(x));if(t){const b=await it.getType(t);files.push(new File([b],'clipboard-'+(++n)+'.'+(t.split('/')[1]==='jpeg'?'jpg':t.split('/')[1]),{type:t}))}}
+    if(files.length)addFiles(files);else msg('Bộ nhớ tạm không có ảnh')}
+  catch(e){msg('Nhấn Ctrl+V để dán ảnh từ bộ nhớ tạm')}
+}
+// Ctrl+V: the browser delivers clipboard images through the paste event (no permission prompt).
+document.addEventListener('paste',e=>{if(S.app==='harvest'||K.fieldKind(e.target)==='text')return;
+  const files=[...(e.clipboardData&&e.clipboardData.files||[])].filter(f=>/^image\/(jpeg|png|webp)$/.test(f.type));
+  if(files.length){e.preventDefault();addFiles(files.map((f,i)=>new File([f],f.name&&f.name!=='image.png'?f.name:'clipboard-'+(i+1)+'.'+(f.type.split('/')[1]==='jpeg'?'jpg':f.type.split('/')[1]),{type:f.type})))}});
+const G1='Tệp',G2='Chỉnh sửa',G3='Xem',G4='Chế độ & giao diện',G5='Công cụ';
+K.registerAll([
+  // global
+  {id:'app.studio',label:'Chế độ Studio',group:G4,keys:['F1'],input:true,act:'app:studio',run:()=>setApp('studio')},
+  {id:'app.focus',label:'Chế độ Sketch Focus',group:G4,keys:['F2'],input:true,act:'app:focus',run:()=>setApp('focus')},
+  {id:'app.harvest',label:'Image Harvester',group:G4,keys:['F3'],input:true,act:'app:harvest',run:()=>setApp('harvest')},
+  {id:'app.restoreLayout',label:'Khôi phục giao diện / thanh công cụ',group:G4,keys:['Ctrl+Shift+L'],input:true,act:'restoreLayout',run:()=>ACT.restoreLayout()},
+  {id:'app.fullscreen',label:'Toàn màn hình',group:G4,keys:['F11'],input:true,act:'fullscreen',run:fullscreen},
+  {id:'app.help',label:'Bảng phím tắt',group:G4,keys:['?','Ctrl+/'],act:'help',run:()=>help()},
+  {id:'app.shortcutEditor',label:'Tùy chỉnh phím tắt…',group:G4,keys:['Ctrl+Alt+Shift+K'],input:true,act:'shortcuts',run:()=>K.openEditor()},
+  {id:'app.escape',label:'Đóng menu đang mở',group:G4,keys:['Escape'],run:closeMenus,hidden:true},
+  {id:'file.open',label:'Mở ảnh…',group:G1,keys:['Ctrl+O'],input:true,act:'open',run:()=>ACT.open()},
+  {id:'file.paste',label:'Dán ảnh từ bộ nhớ tạm',group:G1,keys:['Ctrl+V'],passive:true,fixed:true,act:'paste',run:pasteImages},
+  // studio + focus (images)
+  {id:'file.close',label:'Đóng ảnh đang xem',group:G1,scope:['studio','focus'],keys:['Ctrl+W'],input:true,act:'close',enabled:hasImg,run:()=>closeImage()},
+  {id:'file.closeAll',label:'Đóng tất cả ảnh',group:G1,scope:['studio','focus'],keys:['Ctrl+Alt+W'],act:'closeAll',enabled:hasImg,run:closeAll},
+  {id:'file.export',label:'Xuất ảnh',group:G1,scope:['studio','focus'],keys:['Ctrl+S'],input:true,act:'export',enabled:hasImg,run:exportOne},
+  {id:'file.exportAll',label:'Xuất tất cả ảnh',group:G1,scope:'studio',keys:['Ctrl+Shift+S'],act:'batch',enabled:hasImg,run:exportAll},
+  {id:'image.prev',label:'Ảnh trước',group:G3,scope:['studio','focus'],keys:['ArrowLeft','Ctrl+Shift+Tab'],act:'prev',repeat:true,run:()=>ACT.prev()},
+  {id:'image.next',label:'Ảnh sau',group:G3,scope:['studio','focus'],keys:['ArrowRight','Ctrl+Tab'],act:'next',repeat:true,run:()=>ACT.next()},
+  // studio
+  {id:'studio.undo',label:'Hoàn tác',group:G2,scope:'studio',keys:['Ctrl+Z'],act:'undo',repeat:true,run:undo},
+  {id:'studio.redo',label:'Làm lại',group:G2,scope:'studio',keys:['Ctrl+Y','Ctrl+Shift+Z'],act:'redo',repeat:true,run:redo},
+  {id:'studio.copy',label:'Sao chép ảnh kết quả',group:G2,scope:'studio',keys:['Ctrl+C'],act:'copy',enabled:hasImg,run:copyResult},
+  {id:'studio.reseed',label:'Biến thể nét mới',group:G2,scope:'studio',keys:['R'],act:'reseed',run:reseed},
+  {id:'studio.reset',label:'Khôi phục preset của phong cách',group:G2,scope:'studio',keys:['Ctrl+Alt+R'],act:'reset',run:resetPreset},
+  {id:'studio.prevStyle',label:'Phong cách trước',group:G2,scope:'studio',keys:['['],repeat:true,run:()=>stepStyle(-1)},
+  {id:'studio.nextStyle',label:'Phong cách sau',group:G2,scope:'studio',keys:[']'],repeat:true,run:()=>stepStyle(1)},
+  {id:'view.result',label:'Kết quả',group:G3,scope:'studio',keys:['V'],act:'mode:result',run:()=>setMode('result')},
+  {id:'view.split',label:'So sánh trước / sau',group:G3,scope:'studio',keys:['C'],act:'mode:split',run:()=>setMode('split')},
+  {id:'view.original',label:'Ảnh gốc',group:G3,scope:'studio',keys:['O'],act:'mode:original',run:()=>setMode('original')},
+  {id:'view.gallery',label:'Thư viện phong cách',group:G3,scope:'studio',keys:['G'],act:'mode:gallery',run:()=>setMode('gallery')},
+  {id:'view.fit',label:'Vừa khung',group:G3,scope:'studio',keys:['0','Ctrl+0'],act:'fit',run:()=>ACT.fit()},
+  {id:'view.actual',label:'Kích thước thật (100%)',group:G3,scope:'studio',keys:['1','Ctrl+1'],act:'actual',run:()=>ACT.actual()},
+  {id:'view.zoomIn',label:'Phóng to',group:G3,scope:'studio',keys:['+','=','Ctrl+=','Ctrl++'],act:'zoomIn',repeat:true,run:()=>zoomStep(1)},
+  {id:'view.zoomOut',label:'Thu nhỏ',group:G3,scope:'studio',keys:['-','_','Ctrl+-'],act:'zoomOut',repeat:true,run:()=>zoomStep(-1)},
+  {id:'view.hand',label:'Công cụ kéo ảnh (Hand)',group:G5,scope:'studio',keys:['H'],act:'tool:hand',run:()=>setTool('hand')},
+  {id:'view.pan',label:'Giữ để kéo ảnh tạm thời',group:G5,scope:'studio',keys:['Space'],fixed:true,run:()=>{if(!spaceDown){spaceDown=true;view.classList.add('hand')}}},
+  {id:'view.panels',label:'Ẩn / hiện bảng bên',group:G4,scope:'studio',keys:['Tab'],act:'panels',run:togglePanels},
+  // dialogs
+  {id:'dialog.close',label:'Đóng hộp thoại',group:G4,scope:'dialog',keys:['Escape'],input:true,override:true,act:'closeModal',run:()=>{K.closeSheet();ACT.closeModal()}}
+]);
+
+/* ---------------- right-click menus (T17Menu, shortcuts.js) ---------------- */
+const M=window.T17Menu;
+const chk=(cmd,on)=>({cmd,checked:on});
+function viewMenu(){
+  if(!inStudio())return null;
+  if(!entry())return [{cmd:'file.open'},{cmd:'file.paste'},'-',{cmd:'app.help'},{cmd:'app.shortcutEditor'}];
+  return [chk('view.result',S.mode==='result'),chk('view.split',S.mode==='split'),chk('view.original',S.mode==='original'),chk('view.gallery',S.mode==='gallery'),'-',
+    {cmd:'view.fit'},{cmd:'view.actual'},{cmd:'view.zoomIn'},{cmd:'view.zoomOut'},chk('view.hand',S.tool==='hand'),'-',
+    {cmd:'studio.reseed'},{cmd:'studio.reset'},{cmd:'studio.undo',disabled:!S.history.length},{cmd:'studio.redo',disabled:!S.future.length},'-',
+    {cmd:'vision.analyze'},{cmd:'vision.magic'},{cmd:'vision.panel'},'-',
+    {cmd:'studio.copy',disabled:!S.result&&S.mode!=='original'},{cmd:'file.export'},{label:'Mở ảnh này trong Sketch Focus',key:K.label('app.focus'),run:()=>setApp('focus')},{cmd:'file.close'}];
+}
+function styleMenu(id){
+  const name=F.info(id).label,cur=id===S.style;
+  return [{label:cur?'Đang dùng: '+name:'Dùng phong cách '+name,checked:cur,disabled:cur,run:()=>selectStyle(id)},
+    {label:'Xuất ảnh với '+name,disabled:!entry(),run:()=>{if(!cur)selectStyle(id);exportOne()}},
+    {label:'Khôi phục preset của '+name,run:()=>{S.settings[id]=F.defaults(id);if(cur){commit();buildControls();render()}else renderStyleThumbs();msg('Đã khôi phục preset của '+name)}},'-',
+    {cmd:'studio.prevStyle'},{cmd:'studio.nextStyle'},chk('view.gallery',S.mode==='gallery')];
+}
+K.contextMenu('#view',()=>viewMenu());
+K.contextMenu('#view .card',(e,el)=>inStudio()?styleMenu(el.dataset.id):null);
+K.contextMenu('#paneStyles .st',(e,el)=>styleMenu(el.dataset.style));
+K.contextMenu('#controls .prm',(e,el)=>{const inp=el.querySelector('[id^="p_"]');if(!inp)return null;const key=inp.id.slice(2),p=F.params[key];
+  return [{label:'Đặt lại “'+(p?p.label:key)+'” về preset',run:()=>{const cfg=cfgFor(S.style);cfg[key]=F.defaults(S.style)[key];buildControls();commit();render()}},{cmd:'studio.reset'},'-',{cmd:'studio.undo',disabled:!S.history.length},{cmd:'studio.redo',disabled:!S.future.length}]});
+K.contextMenu('#film',(e)=>{const t=e.target.closest('.thumb');const i=t?+t.dataset.i:-1;
+  if(i<0)return [{cmd:'file.open'},{cmd:'file.paste'},'-',{cmd:'file.closeAll',disabled:!S.images.length}];
+  const im=S.images[i];return [{label:i===S.active?'Đang xem: '+im.name:'Xem ảnh này',disabled:i===S.active,run:()=>activate(i)},
+    {label:'Mở trong '+(S.app==='focus'?'Studio':'Sketch Focus'),run:()=>{activate(i);setApp(S.app==='focus'?'studio':'focus')}},
+    {label:'Xuất ảnh này',key:i===S.active?K.label('file.export'):'',run:()=>{activate(i);exportOne()}},'-',
+    {label:'Đóng ảnh',key:i===S.active?K.label('file.close'):'',run:()=>closeImage(i)},{label:'Đóng các ảnh khác',disabled:S.images.length<2,run:()=>closeOthers(i)},{cmd:'file.closeAll'},'-',{cmd:'file.open'}]});
+K.setFallbackMenu(()=>[{cmd:'app.help'},{cmd:'app.shortcutEditor'},'-',{cmd:'app.restoreLayout'},{cmd:'app.fullscreen'},'-',{cmd:'app.studio',checked:S.app==='studio'},{cmd:'app.focus',checked:S.app==='focus'},{cmd:'app.harvest',checked:S.app==='harvest'}]);
 document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.classList.toggle('hand',S.tool==='hand')}});
 
 /* ---------------- start ---------------- */
@@ -328,4 +408,5 @@ window.T17App={state:S,addFiles,render,closeImage,setMode,setApp,focus:Focus,ent
   showTab:t=>{const b=document.querySelector('.tabs [data-tab="'+t+'"]');if(b)b.click()}}; // also used by Semantic Vision and UI tests
 if(window.T17SemanticUI)window.T17SemanticUI.init(window.T17App); // for automated UI tests
 Harvest=window.T17HarvesterUI?window.T17HarvesterUI.init({setStatus:msg,app:window.T17App}):Harvest;
+K.syncLabels(); // menu bar <kbd> and tooltips show the user's own bindings
 })();

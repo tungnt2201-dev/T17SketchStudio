@@ -360,23 +360,49 @@ function init(host){
  function circle(x0,y0,x,y){const w=over.width,h=over.height,r=Math.max(Math.abs(x-x0)*w,Math.abs(y-y0)*h)/2;const cx=x0+Math.sign(x-x0||1)*r/w,cy=y0+Math.sign(y-y0||1)*r/h;return Mask.ellipse(cx,cy,r/w,r/h)}
  function square(x0,y0,x,y){const w=over.width,h=over.height,d=Math.max(Math.abs(x-x0)*w,Math.abs(y-y0)*h);return Mask.rect(x0,y0,x0+Math.sign(x-x0||1)*d/w,y0+Math.sign(y-y0||1)*d/h)}
 
- // ----- keyboard (only while Sketch Focus is shown and no form field has focus) -----
- document.addEventListener('keydown',e=>{
-  if(!active||!preview)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;
-  const k=e.key,lk=k.toLowerCase(),mod=e.ctrlKey||e.metaKey;let done=true;
-  if(mod&&lk==='z'){e.shiftKey?redo():undo()}
-  else if(mod&&lk==='y')redo();
-  else if(mod&&e.shiftKey&&lk==='i')invert();
-  else if(mod&&lk==='d')deselect();
-  else if(mod)done=false;
-  else if(k==='Enter'&&poly){if(poly.length>=3)closePolygon()}
-  else if(k==='Escape'){if(poly||drag)cancelDraw();else deselect()}
-  else if(k==='Backspace'&&poly)undoPoint();
-  else if((k==='Delete'||k==='Backspace')&&selected>=0)deleteSelected();
-  else if(k==='\\'){if(!peek){peek=true;renderNow()}}
-  else{const m={v:'edit',m:'rect',e:'ellipse',p:'polygon',l:'lasso'}[lk];if(m)setTool(m);else if(lk==='o')toggleOverlay();else if(lk==='n')newMask();else done=false}
-  if(done)e.preventDefault();
- });
+ // ----- keyboard: registered in the app-wide shortcut registry (shortcuts.js), scope "focus" -----
+ const K=window.T17Keys,has=()=>active&&!!preview,G='Sketch Focus';
+ if(K){
+  const T=(id,label,key)=>({id:'focus.tool.'+id,label:'Công cụ: '+label,group:G,scope:'focus',keys:[key],enabled:has,run:()=>setTool(id)});
+  K.registerAll([
+   T('edit','Chọn / sửa vùng','V'),T('rect','Khung chữ nhật','M'),T('ellipse','Elip','E'),T('polygon','Đa giác','P'),T('lasso','Lasso tự do','L'),
+   {id:'focus.undo',label:'Hoàn tác vùng chọn',group:G,scope:'focus',keys:['Ctrl+Z'],repeat:true,enabled:has,run:undo},
+   {id:'focus.redo',label:'Làm lại vùng chọn',group:G,scope:'focus',keys:['Ctrl+Shift+Z','Ctrl+Y'],repeat:true,enabled:has,run:redo},
+   {id:'focus.invert',label:'Đảo vùng chọn',group:G,scope:'focus',keys:['Ctrl+Shift+I'],enabled:has,run:invert},
+   {id:'focus.deselect',label:'Bỏ chọn hình',group:G,scope:'focus',keys:['Ctrl+D'],enabled:has,run:deselect},
+   {id:'focus.clear',label:'Xóa toàn bộ mask',group:G,scope:'focus',keys:['Shift+Delete'],enabled:has,run:clearMask},
+   {id:'focus.new',label:'Mask mới',group:G,scope:'focus',keys:['N'],enabled:has,run:newMask},
+   {id:'focus.close',label:'Khép đa giác',group:G,scope:'focus',keys:['Enter'],enabled:()=>has()&&!!poly,run:()=>{if(poly.length>=3)closePolygon()}},
+   {id:'focus.escape',label:'Hủy nét đang vẽ / bỏ chọn',group:G,scope:'focus',keys:['Escape'],override:true,enabled:has,run:()=>{if(poly||drag)cancelDraw();else deselect()}},
+   {id:'focus.delete',label:'Xóa hình đang chọn (khi vẽ đa giác: bỏ điểm cuối)',group:G,scope:'focus',keys:['Delete','Backspace'],enabled:()=>has()&&(!!poly||selected>=0),run:()=>{if(poly)undoPoint();else deleteSelected()}},
+   {id:'focus.peek',label:'Giữ để xem ảnh gốc',group:G,scope:'focus',keys:['\\'],fixed:true,enabled:has,run:()=>{if(!peek){peek=true;renderNow()}}},
+   {id:'focus.overlay',label:'Ẩn / hiện viền vùng chọn',group:G,scope:'focus',keys:['O','Ctrl+H'],enabled:has,run:toggleOverlay},
+   {id:'focus.original',label:'Bật / tắt xem ảnh gốc',group:G,scope:'focus',keys:['Shift+O'],act:'focusOriginal',enabled:has,run:()=>{const b=document.getElementById('bFocusOrig');showOriginal=!showOriginal;schedule();if(b)b.classList.toggle('active',showOriginal)}},
+   {id:'focus.reseed',label:'Đổi vị trí splatter',group:G,scope:'focus',keys:['R'],enabled:has,run:()=>{s.seed=1+Math.floor(Math.random()*1e6);schedule()}},
+   // region layers (Photoshop: Ctrl+Shift+N new layer, Ctrl+J duplicate, Ctrl+[ ] move, Alt+[ ] select)
+   {id:'focus.layer.new',label:'Vùng (layer) mới',group:G,scope:'focus',keys:['Ctrl+Shift+N'],enabled:has,run:()=>addLayer()},
+   {id:'focus.layer.dup',label:'Nhân bản vùng đang chọn',group:G,scope:'focus',keys:['Ctrl+J'],enabled:has,run:dupLayer},
+   {id:'focus.layer.del',label:'Xóa vùng (layer) đang chọn',group:G,scope:'focus',keys:[],enabled:()=>has()&&doc.layers.length>1,run:delLayer},
+   {id:'focus.layer.up',label:'Đưa vùng lên trên',group:G,scope:'focus',keys:['Ctrl+]'],enabled:()=>has()&&cur<doc.layers.length-1,run:()=>moveLayer(1)},
+   {id:'focus.layer.down',label:'Đưa vùng xuống dưới',group:G,scope:'focus',keys:['Ctrl+['],enabled:()=>has()&&cur>0,run:()=>moveLayer(-1)},
+   {id:'focus.layer.above',label:'Chọn vùng phía trên',group:G,scope:'focus',keys:['Alt+]'],enabled:()=>has()&&cur<doc.layers.length-1,run:()=>{selectLayer(cur+1);renderLayers()}},
+   {id:'focus.layer.below',label:'Chọn vùng phía dưới',group:G,scope:'focus',keys:['Alt+['],enabled:()=>has()&&cur>0,run:()=>{selectLayer(cur-1);renderLayers()}}
+  ]);
+  K.contextMenu('#focusLayers',(e)=>{const r=e.target.closest('[data-layer]');if(r){const i=+r.dataset.layer;if(i!==cur){selectLayer(i);renderLayers()}}
+   return [{cmd:'focus.layer.new'},{cmd:'focus.layer.dup'},'-',{cmd:'focus.layer.up'},{cmd:'focus.layer.down'},{cmd:'focus.layer.above'},{cmd:'focus.layer.below'},'-',{cmd:'focus.layer.del'}]});
+  // right click on the picture: tools and mask actions; on a shape: select it first
+  K.contextMenu('.fx-canvasbox',e=>{
+   if(!active||!preview)return [{cmd:'file.open'},{cmd:'file.paste'}];
+   if(e.target===over&&!poly){const [x,y]=pos(e),[tx,ty]=tol(),hit=Mask.hitTest(mask,x,y,tx,ty,selected);if(hit&&hit.shape!==selected){selected=hit.shape;refresh()}}
+   const c=id=>({cmd:'focus.tool.'+id,checked:tool===id});
+   if(poly)return [{cmd:'focus.close',disabled:poly.length<3},{label:'Bỏ điểm cuối',key:'Backspace',run:undoPoint},{label:'Hủy đa giác',key:'Esc',run:cancelDraw}];
+   return [c('rect'),c('ellipse'),c('polygon'),c('lasso'),c('edit'),'-',
+    {cmd:'focus.delete',label:'Xóa hình đang chọn',disabled:selected<0},{cmd:'focus.deselect',disabled:selected<0},{cmd:'focus.invert',checked:mask.inverted},{cmd:'focus.clear',disabled:Mask.isEmpty(mask)&&!mask.inverted},{cmd:'focus.new'},'-',
+    {cmd:'focus.layer.new'},{cmd:'focus.layer.dup'},{cmd:'focus.layer.up'},{cmd:'focus.layer.down'},{cmd:'focus.layer.del'},'-',
+    {cmd:'focus.undo',disabled:!undoStack.length},{cmd:'focus.redo',disabled:!redoStack.length},'-',
+    {cmd:'focus.overlay',checked:overlayOn()},{cmd:'focus.original',checked:showOriginal},{cmd:'focus.reseed'},'-',{cmd:'file.export'},{label:'Mở ảnh này trong Studio',key:K.label('app.studio'),run:()=>K.run('app.studio')}];
+  });
+ }
  document.addEventListener('keyup',e=>{if(e.key==='\\'&&peek){peek=false;renderNow()}});
 
  // ----- export (re-rendered at full resolution, capped for memory) -----
@@ -400,6 +426,7 @@ function init(host){
   setImage,exportImage,
   setActive(on){active=!!on;if(!active){poly=null;drag=null}refresh()},
   toggleOriginal(){showOriginal=!showOriginal;schedule();return showOriginal},
+  get showOriginal(){return showOriginal},
   getState(){return {mask:Mask.cloneMask(mask),settings:merged(),layers:JSON.parse(JSON.stringify(doc.layers)),activeLayer:cur,background:Object.assign({},doc.background),tool,selected,polygonPoints:poly?poly.length:0,undo:undoStack.length,redo:redoStack.length}},
   // Shared settings + the active layer's style settings (as getState().settings returns them).
   setSettings(next){next=next||{};s=FR.settings(next);const l=L();for(const k of FL.LAYER_KEYS)if(next[k]!==undefined)l.settings[k]=next[k];if(next.feather!=null)l.transition.amount=next.feather;

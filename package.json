@@ -39,6 +39,8 @@
       "focus-ui.css",
       "harvester-ui.js",
       "harvester-ui.css",
+      "shortcuts.js",
+      "shortcuts.css",
       "harvester/**/*",
       "vision/**/*",
       "electron/**/*",

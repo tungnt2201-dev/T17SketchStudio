@@ -17,7 +17,7 @@ test('restore-layout action and shortcut exist',()=>{
   const js=read('app.js');
   assert.match(js,/function restoreLayout\(\)/);
   assert.match(js,/window\.addEventListener\('scroll',restoreLayout/);
-  assert.match(js,/e\.shiftKey&&k\.toLowerCase\(\)==='l'/);
+  assert.match(js,/id:'app\.restoreLayout'[^\n]*keys:\['Ctrl\+Shift\+L'\],input:true/);
 });
 test('focusing the mask overlay does not scroll its containers',()=>{
   assert.match(read('focus-ui.js'),/over\.focus\(\{preventScroll:true\}\)/);
