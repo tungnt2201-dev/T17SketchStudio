@@ -2,7 +2,7 @@
    Coordinates are normalised to the original image (0..1), so one scene works at preview, export
    and Sketch Focus resolutions. Works in the browser (window.T17Semantic) and in Node (tests).
    A scene is plain JSON: it is saved per image and can be exported / imported. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.T17Semantic=api})(typeof self!=='undefined'?self:this,function(){
+(function(root,factory){const FD=typeof module==='object'&&module.exports?require('./face-detail.js'):root.T17FaceDetail;const api=factory(FD);if(typeof module==='object'&&module.exports)module.exports=api;else root.T17Semantic=api})(typeof self!=='undefined'?self:this,function(FD){
 'use strict';
 const SCHEMA='t17.semantic-scene',VERSION=1;
 const KINDS=['face','text','object','hand','pose','region','group'];
@@ -24,6 +24,7 @@ function makeObject(o){
   bbox:normBox(o.bbox||{}),landmarks:o.landmarks?o.landmarks.map(p=>[r4(p[0]),r4(p[1])]):null,landmarkSet:o.landmarkSet||null,
   mask:o.mask||null,maskSource:o.maskSource||(o.mask?'model':'bbox'),features:o.features||null,
   text:o.text==null?null:String(o.text),textClass:o.textClass||null,words:o.words||null,
+  faceDetail:o.faceDetail||null,partProtect:o.partProtect||null,parent:o.parent||null,partsEdited:o.partsEdited||null,
   modelId:o.modelId||null,modelVersion:o.modelVersion||null,coords:'normalized',
   userEdited:!!o.userEdited,locked:!!o.locked,hidden:!!o.hidden,
   protect:Object.assign({enabled:false,mode:'none',amount:0},DEFAULT_PROTECT[kind]||{},o.protect||{}),
@@ -35,14 +36,15 @@ function touch(s){s.updatedAt=now();return s}
 function find(s,id){return s.objects.find(o=>o.id===id)||null}
 function addObject(s,o){const obj=makeObject(Object.assign({source:{type:'manual',at:now()},userEdited:true},o));s.objects.push(obj);touch(s);return obj}
 // Any change made through here is a manual correction: it is flagged so re-analysis never overwrites it.
-const EDITABLE=['label','name','bbox','text','textClass','hidden','locked','protect','mask','landmarks','features','maskSource'];
+const EDITABLE=['label','name','bbox','text','textClass','hidden','locked','protect','mask','landmarks','features','maskSource','partProtect','faceDetail'];
 function updateObject(s,id,patch,opts){
  const o=find(s,id);if(!o)return null;if(o.locked&&!(opts&&opts.force)&&Object.keys(patch).some(k=>k!=='locked'&&k!=='hidden'))return o;
  for(const k of Object.keys(patch)){if(!EDITABLE.includes(k))continue;
   if(k==='bbox'){const nb=normBox(Object.assign({},o.bbox,patch.bbox));moveGeometry(o,o.bbox,nb);o.bbox=nb}
   else if(k==='protect')o.protect=Object.assign({},o.protect,patch.protect);
+  else if(k==='partProtect')o.partProtect=Object.assign({},o.partProtect||{},patch.partProtect);
   else o[k]=patch[k]}
- const cosmetic=Object.keys(patch).every(k=>k==='hidden'||k==='locked'||k==='protect');
+ const cosmetic=Object.keys(patch).every(k=>k==='hidden'||k==='locked'||k==='protect'||k==='partProtect');
  if(!cosmetic&&!(opts&&opts.silent))o.userEdited=true;
  touch(s);return o;
 }
@@ -53,6 +55,26 @@ function moveGeometry(o,a,b){
  if(o.mask&&o.mask.points)o.mask={type:o.mask.type,points:o.mask.points.map(f)};
  if(o.features)for(const k in o.features)o.features[k]=o.features[k].map(f);
  if(o.words)o.words=o.words.map(w=>Object.assign({},w,{bbox:normBox({x:b.x+(w.bbox.x-a.x)*sx,y:b.y+(w.bbox.y-a.y)*sy,w:w.bbox.w*sx,h:w.bbox.h*sy})}));
+}
+/* ---- Face Details: individual facial parts (eyes, brows, nose, lips…) ---- */
+const PART_KEYS=FD?FD.PARTS:['leftEye','rightEye','leftIris','rightIris','leftBrow','rightBrow','nose','lips','mouth','forehead','leftCheek','rightCheek','chin'];
+// Replaces one part polygon (manual correction: kept through re-analysis like any edit).
+function setPart(s,id,key,points){
+ const o=find(s,id);if(!o||o.locked||!Array.isArray(points)||points.length<3||!/^[A-Za-z]{1,30}$/.test(key))return null;
+ const f=Object.assign({},o.features||{});f[key]=points.map(p=>[r4(clamp01(p[0])),r4(clamp01(p[1]))]);o.features=f;
+ o.partsEdited=[...new Set((o.partsEdited||[]).concat(key))];o.userEdited=true;touch(s);return o;
+}
+function movePart(s,id,key,dx,dy){const o=find(s,id);if(!o||!o.features||!o.features[key])return null;return setPart(s,id,key,o.features[key].map(p=>[p[0]+dx,p[1]+dy]))}
+// Normalised part polygons of a face, e.g. for Art Atelier or exporting masks: {leftEye:[[x,y]…],…}
+function faceParts(o,keys){const f=o&&o.features;if(!f)return {};const out={};for(const k of keys||Object.keys(f))if(f[k]&&f[k].length>=3)out[k]=f[k].map(p=>[p[0],p[1]]);return out}
+// Copies the chosen parts into separate region objects (own mask, own protection), linked to the face.
+function splitParts(s,id,keys){
+ const o=find(s,id);if(!o||!o.features)return [];const parts=faceParts(o,keys),made=[];
+ for(const [k,poly] of Object.entries(parts)){let x0=1,y0=1,x1=0,y1=0;for(const [x,y] of poly){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
+  const r=makeObject({kind:'region',label:'face-part:'+k,name:((FD&&FD.PART_VI[k])||k)+' · '+o.name,bbox:{x:x0,y:y0,w:x1-x0,h:y1-y0},mask:{type:'polygon',points:poly},maskSource:'landmarks',
+   parent:o.id,userEdited:true,source:{type:'split',at:now()},protect:{enabled:true,mode:'preserve',amount:.6}});
+  s.objects.push(r);made.push(r)}
+ touch(s);return made;
 }
 function removeObject(s,id){const o=find(s,id);if(!o||o.locked)return false;s.objects=s.objects.filter(x=>x.id!==id);touch(s);return true}
 const rename=(s,id,name)=>updateObject(s,id,{name});
@@ -118,15 +140,17 @@ function sanitize(json){
  const one=o=>{const m=makeObject({id:typeof o.id==='string'?o.id.slice(0,80):undefined,kind:o.kind,label:String(o.label||'').slice(0,80),name:String(o.name||'').slice(0,120),confidence:isFinite(o.confidence)?o.confidence:null,
    bbox:o.bbox||{},landmarks:pts(o.landmarks),landmarkSet:typeof o.landmarkSet==='string'?o.landmarkSet.slice(0,60):null,
    mask:o.mask&&o.mask.points?{type:'polygon',points:pts(o.mask.points)}:null,maskSource:['landmarks','bbox','manual','model','merge'].includes(o.maskSource)?o.maskSource:'bbox',
-   features:o.features&&typeof o.features==='object'?Object.fromEntries(Object.entries(o.features).slice(0,12).map(([k,v])=>[String(k).slice(0,30),pts(v)||[]])):null,
+   features:o.features&&typeof o.features==='object'?Object.fromEntries(Object.entries(o.features).slice(0,16).map(([k,v])=>[String(k).slice(0,30),pts(v)||[]])):null,
    text:o.text==null?null:String(o.text).slice(0,5000),textClass:['text','number','alphanumeric'].includes(o.textClass)?o.textClass:null,
    words:Array.isArray(o.words)?o.words.slice(0,500).map(w=>({text:String(w.text||'').slice(0,200),conf:isFinite(w.conf)?+w.conf:null,bbox:normBox(w.bbox||{})})):null,
+   faceDetail:FD&&o.faceDetail?FD.sanitize(o.faceDetail):null,partProtect:FD&&o.partProtect?FD.sanitizeWeights(o.partProtect):null,parent:typeof o.parent==='string'?o.parent.slice(0,80):null,
    modelId:typeof o.modelId==='string'?o.modelId.slice(0,64):null,modelVersion:typeof o.modelVersion==='string'?o.modelVersion.slice(0,20):null,
    userEdited:!!o.userEdited,locked:!!o.locked,hidden:!!o.hidden,origin:o.origin&&typeof o.origin==='object'?o.origin:null,
    protect:o.protect?{enabled:!!o.protect.enabled,mode:['face','preserve','stylize','hide','none'].includes(o.protect.mode)?o.protect.mode:'none',amount:clamp01(+o.protect.amount||0)}:undefined,
-   source:o.source&&typeof o.source==='object'?{type:['model','manual','merge'].includes(o.source.type)?o.source.type:'manual',at:String(o.source.at||'')}:undefined,
+   source:o.source&&typeof o.source==='object'?{type:['model','manual','merge','split'].includes(o.source.type)?o.source.type:'manual',at:String(o.source.at||'')}:undefined,
    members:null});
-  if(Array.isArray(o.members)&&o.kind==='group')m.members=o.members.slice(0,100).map(one);return m};
+  if(Array.isArray(o.members)&&o.kind==='group')m.members=o.members.slice(0,100).map(one);
+  if(Array.isArray(o.partsEdited))m.partsEdited=o.partsEdited.filter(k=>typeof k==='string'&&/^[A-Za-z]{1,30}$/.test(k)).slice(0,16);return m};
  s.objects=(Array.isArray(json.objects)?json.objects:[]).slice(0,MAX_OBJECTS).map(one);
  s.analyses=(Array.isArray(json.analyses)?json.analyses:[]).slice(0,50).map(a=>({moduleId:String(a.moduleId||'').slice(0,64),version:String(a.version||'').slice(0,20),at:String(a.at||''),ms:isFinite(a.ms)?+a.ms:null,count:isFinite(a.count)?+a.count:null}));
  if(json.topologies&&typeof json.topologies==='object')for(const [k,v] of Object.entries(json.topologies).slice(0,8)){if(v&&Array.isArray(v.edges))s.topologies[String(k).slice(0,60)]={edges:v.edges.slice(0,4000).filter(e=>Array.isArray(e)&&Number.isInteger(e[0])&&Number.isInteger(e[1])).map(e=>[e[0],e[1]])}}
@@ -137,5 +161,5 @@ function moduleStatus(s,installed){const ids=[...new Set(s.objects.map(o=>o.mode
 function toJSON(s){return JSON.stringify(s,null,1)}
 function textOf(s){return s.objects.filter(o=>o.text&&(o.kind==='text'||o.kind==='group')).sort((a,b)=>(a.bbox.y-b.bbox.y)||(a.bbox.x-b.bbox.x)).map(o=>o.text).join('\n')}
 
-return {SCHEMA,VERSION,KINDS,createScene,makeObject,addObject,updateObject,removeObject,rename,relabel,setLocked,setHidden,setHiddenKind,merge,split,mergeAnalysis,iou,classifyText,shapeOf,shapesOf,sanitize,moduleStatus,toJSON,textOf,find,newId};
+return {SCHEMA,VERSION,KINDS,PART_KEYS,setPart,movePart,faceParts,splitParts,createScene,makeObject,addObject,updateObject,removeObject,rename,relabel,setLocked,setHidden,setHiddenKind,merge,split,mergeAnalysis,iou,classifyText,shapeOf,shapesOf,sanitize,moduleStatus,toJSON,textOf,find,newId};
 });

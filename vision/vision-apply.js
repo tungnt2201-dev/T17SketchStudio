@@ -4,8 +4,8 @@
    nose and mouth are not buried under hatching/splatter. Text: Preserve (original pixels, filter skipped),
    Stylize (style kept, letters re-inked for legibility) or Hide (covered with a blur of the surroundings;
    this is NOT inpainting / background reconstruction). Works in the browser and in Node (tests). */
-(function(root,factory){const M=typeof module==='object'&&module.exports?require('../focus-mask.js'):root.T17FocusMask;const S=typeof module==='object'&&module.exports?require('./semantic-scene.js'):root.T17Semantic;
- const api=factory(M,S);if(typeof module==='object'&&module.exports)module.exports=api;else root.T17SemanticApply=api})(typeof self!=='undefined'?self:this,function(Mask,Scene){
+(function(root,factory){const node=typeof module==='object'&&module.exports;const M=node?require('../focus-mask.js'):root.T17FocusMask;const S=node?require('./semantic-scene.js'):root.T17Semantic;const FD=node?require('./face-detail.js'):root.T17FaceDetail;
+ const api=factory(M,S,FD);if(typeof module==='object'&&module.exports)module.exports=api;else root.T17SemanticApply=api})(typeof self!=='undefined'?self:this,function(Mask,Scene,FD){
 'use strict';
 const clamp01=v=>v<0?0:v>1?1:v;
 const DEFAULTS={enabled:true,faceFeather:.5,textFeather:.25,faceCalm:.7};
@@ -19,6 +19,20 @@ function maskOf(objs,w,h,featherPx,shapeFn){
  return featherPx>.5?Mask.feather(a,w,h,featherPx):a;
 }
 function featureShapes(o){const f=o.features;if(!f)return [];return Object.values(f).filter(p=>p&&p.length>=3).map(points=>({type:'polygon',points}))}
+// Face Details: each facial part can carry its own protection level. Inside a part, that level replaces
+// the face's overall level (up or down); parts without a level of their own simply follow the face.
+const partWeight=(o,k)=>FD?FD.weightOf(o,k):1;
+function partsMask(faces,w,h,featherPx){
+ const cov=new Float32Array(w*h),val=new Float32Array(w*h);let any=false;
+ for(const o of faces){const f=o.features;if(!f)continue;
+  for(const k of Object.keys(f)){const poly=f[k],wt=partWeight(o,k);if(!poly||poly.length<3||wt==null)continue;
+   const one=Mask.rasterize({shapes:[{type:'polygon',points:poly}],inverted:false},w,h);
+   for(let i=0;i<cov.length;i++){const c=one[i];if(c>0&&c>=cov[i]){cov[i]=c;val[i]=clamp01(wt)}}any=true}}
+ if(!any)return null;
+ if(featherPx>.5){const cv=new Float32Array(w*h);for(let i=0;i<cv.length;i++)cv[i]=cov[i]*val[i];
+  const fc=Mask.feather(cov,w,h,featherPx),fv=Mask.feather(cv,w,h,featherPx);for(let i=0;i<fc.length;i++){cov[i]=fc[i];val[i]=fc[i]>1e-4?clamp01(fv[i]/fc[i]):0}}
+ return {cov,val};
+}
 function boxSize(objs,w,h){if(!objs.length)return 0;const v=objs.map(o=>Math.min(o.bbox.w*w,o.bbox.h*h)).sort((a,b)=>a-b);return v[v.length>>1]}
 
 // Calmer variant of the active style for face regions: fewer, finer strokes, no splatter.
@@ -38,8 +52,8 @@ function composite({styled,calm,original,w,h,scene,settings}){
  const dim=Math.max(w,h),faces=active(scene,'face','face'),pres=active(scene,null,'preserve'),styl=active(scene,null,'stylize'),hide=active(scene,null,'hide');
  const info={faces:faces.length,preserve:pres.length,stylize:styl.length,hide:hide.length};
  if(faces.length&&calm){
-  const fs=boxSize(faces,w,h),fa=maskOf(faces,w,h,Math.max(2,fs*.12*st.faceFeather*2)),fe=maskOf(faces,w,h,Math.max(1.5,fs*.04),featureShapes);
-  for(let i=0,p=0;i<fa.length;i++,p+=4){const a=Math.max(fa[i],fe[i]);if(a<=0)continue;for(let k=0;k<3;k++)out[p+k]=out[p+k]+(calm[p+k]-out[p+k])*a}
+  const fs=boxSize(faces,w,h),fa=maskOf(faces,w,h,Math.max(2,fs*.12*st.faceFeather*2)),pm=partsMask(faces,w,h,Math.max(1.5,fs*.04));
+  for(let i=0,p=0;i<fa.length;i++,p+=4){const a=pm?fa[i]*(1-pm.cov[i])+pm.val[i]*pm.cov[i]:fa[i];if(a<=0)continue;for(let k=0;k<3;k++)out[p+k]=out[p+k]+(calm[p+k]-out[p+k])*a}
  }
  const tf=o=>Math.max(1,boxSize(o,w,h)*.35*st.textFeather*2+dim*.0015);
  if(styl.length){const a=maskOf(styl,w,h,tf(styl));
@@ -58,5 +72,9 @@ function maskImage(objs,w,h,featherPx){const a=maskOf(objs.map(o=>Object.assign(
 function layerImage(objs,src,w,h,featherPx){const a=maskOf(objs.map(o=>Object.assign({},o,{protect:{enabled:true,amount:1}})),w,h,featherPx||0),d=new Uint8ClampedArray(src);
  for(let i=0;i<a.length;i++)d[i*4+3]=Math.round(src[i*4+3]*a[i]);return d}
 
-return {DEFAULTS,hasWork,active,calmConfig,composite,maskImage,layerImage,maskOf,featureShapes};
+// Mask image of chosen facial parts (white = part) — "Xuất mask bộ phận".
+function partsMaskImage(faces,keys,w,h,featherPx){const a=maskOf(faces.map(o=>({protect:{enabled:true,amount:1},shapes:Object.entries(o.features||{}).filter(([k,p])=>keys.includes(k)&&p&&p.length>=3).map(([k,points])=>({type:'polygon',points}))})),w,h,featherPx||0,o=>o.shapes),d=new Uint8ClampedArray(w*h*4);
+ for(let i=0,p=0;i<a.length;i++,p+=4){const v=Math.round(a[i]*255);d[p]=d[p+1]=d[p+2]=v;d[p+3]=255}return d}
+
+return {DEFAULTS,hasWork,active,calmConfig,composite,maskImage,layerImage,maskOf,featureShapes,partsMask,partsMaskImage};
 });

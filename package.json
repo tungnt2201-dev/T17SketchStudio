@@ -1,6 +1,6 @@
 {
   "name": "t17-sketch-studio",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Offline portable photo-to-sketch studio: classical stylisation + optional on-device Semantic Vision (face / OCR)",
   "main": "electron/main.cjs",
   "license": "MIT",

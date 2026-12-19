@@ -26,6 +26,21 @@ Báo cáo đo thực tế (dung lượng, RAM, thời gian 1/4/12 MP, kết qu�
 6. **Phân tích lại** không bao giờ ghi đè chỉnh sửa tay: đối tượng đã sửa/khóa được giữ, kết quả mới trùng với chúng bị bỏ qua.
 7. Chuyển đổi & xuất: **Convert to Selection** (đưa vùng sang Sketch Focus để sửa tiếp bằng Lasso/Đa giác), **Convert to Mask** (PNG trắng/đen), **Layer vùng chữ** (PNG nền trong suốt), **Copy văn bản**, **Xuất OCR (.txt)**, **Export Semantic JSON**, **Nhập JSON**.
 
+### Chi tiết khuôn mặt (Face Details, v0.6)
+
+Chọn một khuôn mặt (bấm vào khung hồng) → mục **Chi tiết khuôn mặt** trong tab Semantic:
+
+- **13 bộ phận**, mỗi bộ phận là một đa giác lấy từ 478 điểm mốc: mắt trái/phải, mống mắt trái/phải, lông mày trái/phải, mũi, môi, khoang miệng, trán, má trái/phải, cằm. “Trái/phải” là **bên của người trong ảnh** (ảnh chụp thẳng thì mắt trái của họ nằm bên phải ảnh). Màu trên ảnh: xanh = mắt, cam = lông mày, xanh lá = mũi, hồng = môi/miệng, tím nét đứt = vùng da.
+- **Hướng đầu**: Yaw (quay trái/phải), Pitch (ngẩng/cúi), Roll (nghiêng) tính từ ma trận biến đổi 3D của Face Landmarker; nếu dữ liệu không có ma trận (nhập JSON cũ, mặt vẽ tay) thì ước lượng 2D từ điểm mốc và ghi rõ “ước lượng 2D”.
+- **Ánh mắt**: vị trí mống mắt so với khóe mắt (nhìn thẳng / liếc trái, phải, lên, xuống).
+- **Nét mặt**: cười, miệng mở, nhắm mắt trái/phải, nhướng mày, nhíu mày… lấy từ 52 điểm số *blendshape* của chính model Face Landmarker (có trong `face_landmarker.task`, không cần tải thêm); danh sách đầy đủ trong “blendshape (điểm số model)”.
+- **Số đo**: độ mở mắt, độ mở miệng, khoảng cách hai mắt và bán kính mống mắt (pixel).
+- **Mức bảo vệ riêng từng bộ phận**: thanh trượt cạnh mỗi bộ phận. Trong bộ phận đó, mức riêng **thay** cho “Mức bảo vệ” của cả mặt (cao hơn = nét dịu, rõ hơn; 0 = để phong cách vẽ bình thường). Mặc định: mắt/mống mắt/môi 100, khoang miệng 90, lông mày 85, mũi 80; trán, má, cằm “mặt” = theo cả khuôn mặt. **Mức bảo vệ mặc định** đưa về như cũ.
+- **Sửa điểm bộ phận**: kéo từng điểm trên ảnh để sửa đường viền; giữ **Shift** rồi kéo để dời cả bộ phận; chỉ bộ phận đang tích mới hiện điểm; **Esc** để xong. Bộ phận đã sửa có dấu ✎ và **không bị ghi đè khi Phân tích lại**.
+- **Bộ phận → Sketch Focus**, **Tách thành vùng riêng** (mỗi bộ phận thành một vùng có mask riêng, mặc định giữ chi tiết 60%, chỉnh/khóa/xuất như mọi vùng khác), **Mask bộ phận (PNG)**.
+
+Đây chỉ là **mô tả hình học** của khuôn mặt trong một bức ảnh. Ứng dụng **không** nhận diện danh tính, không đoán tuổi, giới tính, dân tộc hay cảm xúc thật; “đang cười” nghĩa là khóe miệng nhếch lên, không phải “đang vui”. Toàn bộ chạy trong worker cục bộ, không gửi gì ra ngoài.
+
 ### Chế độ OCR
 
 | Chế độ | Dùng khi |
@@ -106,6 +121,11 @@ Tiến trình chính (Node, Electron)                Renderer (sandbox, contextI
 const sc = T17App.entry().scene;                 // Semantic Scene của ảnh đang mở
 T17Semantic.shapesOf(obj)                        // hình T17FocusMask (polygon/ellipse/rect) của một đối tượng
 T17SemanticApply.maskOf(objs, w, h, featherPx)   // Float32Array alpha (đã nhân protect.amount)
+T17Semantic.faceParts(faceObj, ['leftEye','lips'])  // {leftEye:[[x,y]…], lips:[…]} đa giác bộ phận, tọa độ chuẩn hóa
+T17Semantic.splitParts(scene, faceId, keys)      // tạo vùng riêng cho từng bộ phận (parent = faceId)
+T17SemanticApply.partsMaskImage(faces, keys, w, h, featherPx)  // RGBA mask của các bộ phận đã chọn
+T17FaceDetail.build(det, w, h)                   // {pose, measures, expression, tags, blendshapes} từ 478 điểm (+ blendshape/ma trận)
+T17FaceDetail.weightOf(faceObj, 'nose')          // mức bảo vệ riêng của bộ phận (null = theo cả mặt)
 T17SemanticApply.calmConfig(cfg, amount)         // biến thể “nét dịu” của một style cho vùng mặt
 T17SemanticApply.composite({styled, calm, original, w, h, scene, settings})
 T17VisionEngine.run('t17.face-vision', img, {options:{smallFaces:true}})
@@ -191,9 +211,11 @@ Runtime được tải từ gói npm chính thức (một tarball) rồi chỉ l
 - “Hide Text” chỉ che bằng màu xung quanh, không phục hồi nền.
 - Bảo vệ khuôn mặt dựng thêm một lần cùng phong cách với cấu hình dịu hơn → thời gian dựng ảnh có mặt tăng gần gấp đôi.
 - Sketch Focus nhận vùng nhận diện qua Convert to Selection; chế độ bảo vệ mặt/chữ tự động hiện áp dụng cho Studio (và khi xuất từ Studio).
+- Chi tiết khuôn mặt: chỉ có khi model tìm được đủ 478 điểm (mặt rất nhỏ, dưới ~40 px, hoặc quay nghiêng gần 90° thì không có). Pitch (ngẩng/cúi) kém chính xác hơn Yaw/Roll; nét mặt là điểm số hình học của model, có thể sai với mặt bị che, đeo kính râm, khẩu trang hoặc ảnh vẽ. Vùng trán/má/cằm là đa giác suy ra từ điểm mốc (không có tóc, tai, cổ).
 - RAM: nạp Face + OCR làm ứng dụng tăng khoảng 200–370 MB trong lúc chạy (xem báo cáo); được trả lại khi runtime dừng.
 
 ## 8. Kiểm thử
 
 - `npm test` — kiểm tra gói/ZIP độc hại, cài/tắt/bật/gỡ/cài lại, phụ thuộc dùng chung, Classic Only, portable, mô hình Semantic Scene, compositing, và **OCR thật** bằng model trong `.cache/packs` (CI chạy `npm run packs` trước).
-- `npm run vision:smoke` — chạy ứng dụng Electron thật với model thật: 16 kiểm thử bắt buộc + đo dung lượng/RAM/thời gian, ghi [VISION_REPORT.md](VISION_REPORT.md). Ảnh mẫu lấy từ thư mục `skimage/data` trong gói wheel scikit-image (không commit vào repo).
+- `tests/face-detail.test.cjs` — bộ phận, hướng đầu (xoay/lật điểm mốc), nhắm một mắt, mức bảo vệ theo bộ phận, sửa tay giữ qua Phân tích lại, trên 478 điểm mốc thật của ảnh mẫu (`tests/fixtures/face-astronaut.json`).
+- `npm run vision:smoke` — chạy ứng dụng Electron thật với model thật: 16 kiểm thử bắt buộc + 6 kiểm thử Chi tiết khuôn mặt (F1–F6: xoay ảnh 20°, ảnh nén giả quay đầu, che một mắt, kéo điểm trên overlay, tách bộ phận, mức bảo vệ theo bộ phận) + đo dung lượng/RAM/thời gian, ghi [VISION_REPORT.md](VISION_REPORT.md). Ảnh mẫu lấy từ thư mục `skimage/data` trong gói wheel scikit-image (không commit vào repo).

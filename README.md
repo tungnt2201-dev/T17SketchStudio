@@ -1,4 +1,4 @@
-# T17 Sketch Studio v0.5
+# T17 Sketch Studio v0.6
 
 **Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision · Windows portable · JavaScript + Canvas**
 
@@ -6,6 +6,12 @@ T17 Sketch Studio turns a photo into a drawing-like image with **classical image
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
 pigment models). The filters are **not generative AI**: nothing is invented and the result is always a
 re-interpretation of the photo's own shapes and tones, so the quality depends a lot on the source photo.
+
+**New in v0.6 — Face Details.** For each detected face: 13 editable parts (eyes, irises, brows, nose, lips,
+mouth, forehead, cheeks, chin), head pose (yaw/pitch/roll), gaze, expression scores (52 blendshapes from the same
+Face Landmarker model) and eye/mouth measurements, with a separate protection level per part, point-by-point
+manual correction that survives re-analysis, and export of parts as regions, Sketch Focus selections or masks.
+Geometry only: no identity, age, gender or emotion recognition.
 
 **New in v0.5 — T17 Semantic Vision (optional, removable).** Small recognition models that run entirely on
 your computer tell the app *where* the faces and the text are, so the filters can treat them differently:

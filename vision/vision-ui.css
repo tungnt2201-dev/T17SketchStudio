@@ -41,3 +41,15 @@
 .sv-det{margin-top:8px;font-size:11.5px;line-height:1.6;color:#b8c6db;word-break:break-all}.sv-det table{width:100%;border-collapse:collapse;margin-top:4px}.sv-det td{padding:2px 4px;border-top:1px solid var(--line)}.sv-det code{font-size:11px}
 /* three side tabs must fit 270-318px */
 #side .tabs button{gap:5px;font-size:12.5px;padding:0 4px;white-space:nowrap}#side .tabs button svg.i{width:16px;height:16px}
+/* Face Details */
+.sv-part{fill:none;stroke-width:1.2;vector-effect:non-scaling-stroke;stroke-opacity:.55;pointer-events:none}.sv-part.on{stroke-opacity:1;stroke-width:1.6}.sv-part.edit{pointer-events:visiblePainted;fill:rgba(255,255,255,.04);cursor:move}
+.sv-part.p-eyes,.sv-pk.p-eyes{stroke:#5fe0ff;background:#5fe0ff}.sv-part.p-brows,.sv-pk.p-brows{stroke:#ffb35c;background:#ffb35c}.sv-part.p-nose,.sv-pk.p-nose{stroke:#b9f27a;background:#b9f27a}
+.sv-part.p-mouth,.sv-pk.p-mouth{stroke:#ff6b8b;background:#ff6b8b}.sv-part.p-skin,.sv-pk.p-skin{stroke:#d9c6ff;background:#d9c6ff;stroke-dasharray:4 3}
+.sv-pv{fill:#fff;stroke:#0b1220;stroke-width:1;vector-effect:non-scaling-stroke;cursor:grab}.sv-pv:hover{fill:#ffd24a}
+.sv-fd .sv-fdrow{display:flex;gap:8px;align-items:baseline;font-size:12px;margin:3px 0}.sv-fd .sv-fdrow span{color:var(--muted);min-width:70px}.sv-fd .sv-fdrow b{font-weight:600}
+.sv-fdnum{font-size:11px;color:var(--muted);margin:2px 0 6px}
+.sv-bars{display:grid;grid-template-columns:auto 1fr 34px;gap:3px 6px;align-items:center;font-size:11px;margin:4px 0 6px}.sv-bars i{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}.sv-bars i b{display:block;height:100%;background:#ff7aa8}.sv-bars em{font-style:normal;text-align:right;color:var(--muted)}
+.sv-bs{font-size:11px;margin:2px 0 6px}.sv-bs summary{cursor:pointer;color:var(--muted)}.sv-bs div{display:grid;grid-template-columns:1fr auto;gap:1px 8px;max-height:160px;overflow:auto;margin-top:4px}.sv-bs em{font-style:normal}
+.sv-parts{display:flex;flex-direction:column;gap:2px;margin:4px 0 6px}.sv-part-row{display:grid;grid-template-columns:auto auto 1fr 80px 24px;gap:6px;align-items:center;font-size:12px}.sv-part-row input[type=range]{width:80px}.sv-part-row em{font-style:normal;font-size:11px;color:var(--muted);text-align:right}
+.sv-pk{width:8px;height:8px;border-radius:50%;display:inline-block}
+.sv-dim.sm{font-size:10.5px;line-height:1.35;margin-top:6px}
