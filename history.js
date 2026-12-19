@@ -8,20 +8,21 @@
 const now=()=>Date.now();
 const sizeOf=s=>typeof s==='string'?s.length*2:0;
 
-/* opts: {capture():string, apply(string), limit=200, maxBytes=48MB, mergeMs=1200, onChange(h)} */
+/* opts: {capture():string, apply(string), limit=200, maxBytes=48MB, mergeMs=1200, onChange(h)}
+   commit(label,{merge,before}) */
 function create(opts){
  const o=Object.assign({limit:200,maxBytes:48*1024*1024,mergeMs:1200},opts||{});
  let past=[],future=[],bytes=0,lastMerge=null,lastTime=0,silent=0;
  const total=()=>bytes;
  function trim(){while(past.length&&(past.length>o.limit||bytes>o.maxBytes)){const e=past.shift();bytes-=e.bytes}}
  function changed(){if(o.onChange)try{o.onChange(api)}catch(e){}}
- function entry(label){const snap=o.capture();return {label:label||'Thay đổi',snap,bytes:sizeOf(snap),time:now()}}
+ function entry(label,snap){if(snap==null)snap=o.capture();return {label:label||'Thay đổi',snap,bytes:sizeOf(snap),time:now()}}
  // merge: a key such as 'slider:strength'. Repeated commits with the same key within mergeMs
  // (one slider drag, arrow keys held down) collapse into one step.
  function commit(label,cfg){
   if(silent)return false;const merge=cfg&&cfg.merge||null,t=now();
   if(merge&&merge===lastMerge&&t-lastTime<o.mergeMs&&!future.length&&past.length){lastTime=t;return false}
-  const e=entry(label);
+  const e=entry(label,cfg&&cfg.before); // cfg.before: the state before the change, for editors that record after it
   // nothing changed since the previous step: do not add an empty step
   if(past.length&&past[past.length-1].snap===e.snap&&!future.length){lastMerge=merge;lastTime=t;return false}
   past.push(e);bytes+=e.bytes;for(const f of future)bytes-=f.bytes;future=[];lastMerge=merge;lastTime=t;trim();changed();return true;

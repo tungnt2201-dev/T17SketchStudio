@@ -1,6 +1,6 @@
-# T17 Sketch Studio v0.8
+# T17 Sketch Studio v0.9
 
-**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester · Windows portable · JavaScript + Canvas**
+**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan · Windows portable · JavaScript + Canvas**
 
 T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
@@ -47,6 +47,28 @@ Queue control (start, pause, resume, stop, retry), session history with resume, 
 a metadata log, and one-click hand-off to Sketch Studio or Sketch Focus are included. It respects
 robots.txt, rate limits and access restrictions and blocks SSRF / path traversal / non-image files.
 It only works in the desktop (.exe) build. Full guide (Vietnamese): [docs/HARVESTER.md](docs/HARVESTER.md).
+
+## Smart Scan (F4, new in v0.8)
+
+A fourth mode turns phone photos of documents, handwritten pages, notebooks and sketches into clean scans.
+Everything is classical image processing written in JavaScript (scan core 1.0.0) and runs in a worker on
+the computer; no document is uploaded.
+
+| Step | What it does |
+|---|---|
+| Page | Finds the paper edge (paper-likeness + colour distance from the background, convex-hull quad, sub-pixel edge fit), crops, corrects perspective with a homography, estimates the real aspect ratio from the camera geometry (snaps to A4/Letter) and deskews the text |
+| Light | Removes shadows, uneven light and folds by dividing by an estimated paper-background map (morphological closing with a content guard) plus a fine crease pass; denoises and removes dirt specks without dropping Vietnamese diacritics |
+| Ink | Levels and sharpens handwriting, pen and ruled lines; keeps stamp / pen colours or converts to grey, blueprint or 1-bit black & white (Sauvola) |
+| Paper pattern | Detects dot grid, ruled (with margin), squared Vietnamese *ô ly* and grid paper and optionally removes it with directional opening, keeping strokes that cross the lines |
+| Modes | Document, Handwriting, Technical Sketch, Blueprint (auto-inverts white-on-blue photos), Black & White, Preserve Original Ink |
+| Manual edits | Corner editing (perspective), crop, rotate 90° / fine angle, restore brush, eraser, lasso (protect / erase / restore) and protected rectangles; stored as vectors, undo / redo |
+| OCR | Reuses the Semantic Vision Text module (Tesseract, `vie`+`eng`, offline); the recognised text is editable and becomes the invisible text layer of a searchable PDF |
+| Output | Before/after compare, PNG / JPG / PDF (A4, Letter or page size), batch export of all open images into one multi-page PDF |
+
+Processing is non-destructive: the original photo is never changed; each image keeps its own settings
+(mode, corners, edits, OCR corrections) and user presets are saved locally. Guide and design notes (Vietnamese):
+[docs/SMART_SCAN.md](docs/SMART_SCAN.md); measured quality on handwriting and technical-drawing test pages:
+[docs/SMART_SCAN_REPORT.md](docs/SMART_SCAN_REPORT.md); Electron end-to-end run: [docs/SMART_SCAN_E2E.md](docs/SMART_SCAN_E2E.md).
 
 ## What changed in v0.3
 
@@ -232,6 +254,8 @@ npm run quality   # statistics per style on synthetic scenes; add -- --png out/ 
 npm run dist      # Windows portable exe (electron-builder) — app only, no model inside
 npm run release   # dist/release/T17SketchStudio/{T17SketchStudio.exe, Data/Models (Core AI)} + model-packs/
 xvfb-run -a npm run vision:smoke -- --photos <dir> --report docs/VISION_REPORT.md   # real Electron + real models end-to-end
+npm run scan:report -- --out docs/SMART_SCAN_REPORT.md  # Smart Scan quality table -> docs/SMART_SCAN_REPORT.md
+xvfb-run -a npm run scan:smoke -- --report docs/SMART_SCAN_E2E.md   # Smart Scan in the real Electron app (OCR needs npm run packs)
 ```
 
 GitHub Actions builds on pushes to `main` and on pull requests (Actions → Build Windows Portable → Artifacts):
@@ -253,6 +277,11 @@ scope, robots.txt, CSS / lazy / srcset / script detection, SHA-256 de-duplicatio
 (private addresses, redirects into the LAN), size limits, path traversal and Windows names, file naming,
 no-overwrite, Mode A / Mode B, metadata, pause / resume / stop / retry and session persistence.
 `xvfb-run -a node scripts/harvester-smoke.cjs` drives the real Electron app through the whole Harvester UI.
+
+`tests/scan.test.cjs` uses handwritten pages (ô ly, ruled), technical sketches (grid, dot paper), a printed
+document with stamp and signature and a blueprint (`tests/fixtures/scan`, made by `scripts/make-scan-fixtures.cjs`),
+photographs them in simulation (`tests/scan-sim.cjs`: camera tilt, shadow, fold, noise, blur) and checks corner
+error, kept ink, false ink, pattern residue, deskew, aspect ratio, edits, presets and the PDF writer.
 
 ## API (for other features in the app)
 
@@ -291,6 +320,10 @@ Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in th
 - Image Harvester: no login / cookies / CAPTCHA solving (by design), no system proxy support yet, and the
   JavaScript-rendering option is slower and can miss lazy images that wait for an image load event. See
   [docs/HARVESTER.md](docs/HARVESTER.md#giới-hạn-hiện-tại).
+- Smart Scan: paper detection needs the page edge to be visible against a different background (white paper on a
+  white desk may need the 4 corners set by hand); heavy curl of a thick notebook spine is only flattened as far as
+  lighting goes, not geometrically; OCR of handwriting is weak (Tesseract is trained on print). See
+  [docs/SMART_SCAN.md](docs/SMART_SCAN.md).
 - The implementation is original; techniques follow published ideas (guided filter: He et al. 2010;
   DoG/XDoG line drawing: Winnemöller et al.; watercolor pigment density: Bousseau et al. 2006;
   line integral convolution: Cabral & Leedom 1993). No third-party code is included.
