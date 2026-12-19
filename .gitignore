@@ -3,4 +3,5 @@ dist/
 *.log
 .DS_Store
 smoke-out/
+.cache/
 package-lock.json

@@ -1,14 +1,32 @@
-# T17 Sketch Studio v0.4
+# T17 Sketch Studio v0.5
 
-**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Image Harvester · Windows portable · JavaScript + Canvas**
+**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester · Windows portable · JavaScript + Canvas**
 
 T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
-pigment models). It is **not generative AI**: nothing is invented, no model is downloaded, no image leaves
-your computer. The result is always a re-interpretation of the photo's own shapes and tones, so the
-quality depends a lot on the source photo.
+pigment models). The filters are **not generative AI**: nothing is invented and the result is always a
+re-interpretation of the photo's own shapes and tones, so the quality depends a lot on the source photo.
 
-## New in v0.4: Image Harvester (F3)
+**New in v0.5 — T17 Semantic Vision (optional, removable).** Small recognition models that run entirely on
+your computer tell the app *where* the faces and the text are, so the filters can treat them differently:
+calmer strokes on faces, text kept readable or skipped by the filter, and recognised regions turned into
+editable Sketch Focus selections or masks. No image, face or OCR text ever leaves the computer; there is no
+cloud inference, no telemetry and no background download. Without any model the app runs in **Classic Only**
+exactly as before. See [docs/SEMANTIC_VISION.md](docs/SEMANTIC_VISION.md) (Vietnamese) and the measured
+[size / RAM / speed report](docs/VISION_REPORT.md).
+
+| Module | Status | Model / runtime | Licence |
+|---|---|---|---|
+| Human Face Vision | Core (pre-installed, removable) | MediaPipe BlazeFace full-range + Face Landmarker (478 points) | Apache-2.0 |
+| Text & Number Vision (OCR) | Core (pre-installed, removable) | Tesseract 5 LSTM (tesseract.js 7, WASM SIMD) + tessdata_fast `vie` + `eng` | Apache-2.0 |
+| Object Vision · Hand Vision · Human Pose | Optional (install on request) | MediaPipe EfficientDet-Lite0 · Hand Landmarker · Pose Landmarker Lite | Apache-2.0 |
+| Feet · Animal · Animal Face · Scene · Segmentation | Planned (shown, not installable) | — | — |
+
+Models are **not inside the EXE**: the portable release is `T17SketchStudio.exe` + `Data/Models/…` (28 MB of
+Core AI). *Settings → AI Module Manager* installs, disables (frees RAM), uninstalls (frees disk), verifies
+SHA-256, updates, installs offline `.t17model` packs and switches to Classic Only.
+
+## Image Harvester (F3)
 
 A third mode collects images from websites: enter one or more URLs (or import a TXT/CSV list), crawl to a
 chosen depth inside a scope (same page / same URL folder / same domain / with subdomains), detect images in
@@ -181,14 +199,18 @@ Requires Node.js 22:
 
 ```bash
 npm install
-npm test          # syntax check + API and output-quality tests (no browser needed)
+npm run packs     # downloads the model files from their publishers, checks SHA-256, builds .cache/packs/*.t17model
+npm test          # syntax check + filters, Sketch Focus, module manager, semantic scene and real-model OCR tests
 npm run quality   # statistics per style on synthetic scenes; add -- --png out/ to save renders
-npm run dist      # Windows portable exe (electron-builder)
+npm run dist      # Windows portable exe (electron-builder) — app only, no model inside
+npm run release   # dist/release/T17SketchStudio/{T17SketchStudio.exe, Data/Models (Core AI)} + model-packs/
+xvfb-run -a npm run vision:smoke -- --photos <dir> --report docs/VISION_REPORT.md   # real Electron + real models end-to-end
 ```
 
-GitHub Actions builds the portable exe on pushes to `main` and on pull requests
-(Actions → Build Windows Portable → Artifacts). The exe bundles Electron/Chromium, so it is large (~70 MB),
-but needs no installation and no separate runtime.
+GitHub Actions builds on pushes to `main` and on pull requests (Actions → Build Windows Portable → Artifacts):
+**T17SketchStudio-Windows-Portable** (exe + `Data/` with Core AI — keep them together), **T17SketchStudio-Model-Packs**
+(offline `.t17model` installers, incl. optional modules) and **T17SketchStudio-Windows-Classic-exe** (exe only = Classic Only).
+The exe bundles Electron/Chromium, so it is large (~71 MB), but needs no installation and no separate runtime.
 
 ### Tests
 
@@ -221,8 +243,13 @@ Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in th
 
 ## Honest limitations
 
-- These are algorithmic simulations. They do not understand the scene: they cannot decide that an eye
-  matters more than a pattern on a shirt, and they will not invent missing detail. Busy, flat-lit or very
+- The filters are algorithmic simulations. On their own they do not understand the scene; Semantic Vision
+  now tells them where faces and text are, but only faces and text (bounding boxes for objects/hands/pose),
+  and they still will not invent missing detail.
+- Semantic Vision: BlazeFace + Face Landmarker find frontal and moderately turned faces; very small, strongly
+  turned or occluded faces can be missed (the 4-tile scan helps with small ones). OCR (tessdata_fast) is good
+  on printed text, weaker on handwriting, stylised signage, curved or very small text. "Hide Text" covers text
+  with a blur of its surroundings; it does not reconstruct the background (no inpainting). Busy, flat-lit or very
   low-contrast photos give weaker results; a subject that stands out from its background works best.
 - Line extraction follows tone edges, so a face against a similar-toned wall can lose part of its outline,
   and textured areas (grass, gravel, hair) can still produce more marks than an artist would draw.

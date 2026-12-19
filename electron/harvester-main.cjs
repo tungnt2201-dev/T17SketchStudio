@@ -13,10 +13,8 @@ const { isInside } = require('../harvester/naming.cjs');
 
 const SCHEME = 't17h';
 
-/** must run before app 'ready' */
-function registerScheme() {
-  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false, stream: false } }]);
-}
+/** passed to protocol.registerSchemesAsPrivileged in main.cjs (that call is allowed only once) */
+const privilegedSchemes = [{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false, stream: false } }];
 
 function setup(getWindow) {
   const base = path.join(app.getPath('userData'), 'harvester');
@@ -174,4 +172,4 @@ async function dirSize(dir) {
   return total;
 }
 
-module.exports = { registerScheme, setup, SCHEME };
+module.exports = { privilegedSchemes, setup, SCHEME };

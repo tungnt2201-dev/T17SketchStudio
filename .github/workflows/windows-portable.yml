@@ -17,15 +17,31 @@ jobs:
           node-version: '22'
       - name: Install packages
         run: npm install --no-audit --no-fund
-      - name: Validate filters
+      - name: Build model packs (publisher sources, SHA-256 pinned)
+        run: npm run packs
+      - name: Tests (filters, Sketch Focus, module manager, real OCR)
         run: npm test
       - name: Build portable exe
         run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Upload portable executable
+      - name: Lay out portable release (exe + Data/Models)
+        run: npm run release
+      - name: Upload portable app with Core AI
         uses: actions/upload-artifact@v4
         with:
           name: T17SketchStudio-Windows-Portable
+          path: dist/release/T17SketchStudio
+          if-no-files-found: error
+      - name: Upload model packs (offline install / optional AI)
+        uses: actions/upload-artifact@v4
+        with:
+          name: T17SketchStudio-Model-Packs
+          path: dist/release/model-packs
+          if-no-files-found: error
+      - name: Upload Classic exe only (no AI)
+        uses: actions/upload-artifact@v4
+        with:
+          name: T17SketchStudio-Windows-Classic-exe
           path: dist/*.exe
           if-no-files-found: error
