@@ -221,11 +221,13 @@ async function renderGallery(tok,en){
 
 /* ---------------- Sketch Focus mode (select regions to draw, soften the rest) ---------------- */
 const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg});
+let Harvest={setActive(){}}; // Image Harvester (F3), created at start-up below
 function setApp(m){
-  if(m!=='focus')m='studio';if(S.app===m)return;S.app=m;document.body.classList.toggle('focus',m==='focus');
+  if(m!=='focus'&&m!=='harvest')m='studio';if(S.app===m)return;S.app=m;document.body.classList.toggle('focus',m==='focus');document.body.classList.toggle('harvest',m==='harvest');
   document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===m));
   document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
-  Focus.setActive(m==='focus');
+  Focus.setActive(m==='focus');Harvest.setActive(m==='harvest');
+  if(m==='harvest')return;
   if(m==='studio'){$('focusStage').hidden=true;S.zoom='fit';render();renderStyleThumbs()}else{view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());wrap=null;busy(false);render()}
   msg(m==='focus'?'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi':'Studio · chọn phong cách cho cả ảnh');
 }
@@ -255,7 +257,7 @@ async function exportAll(){
 function modal(html){$('modalBody').innerHTML=html;$('modal').classList.add('on')}
 function help(){modal('<h2>Phím tắt</h2><table>'+[
   ['Mở ảnh','Ctrl+O'],['Đóng ảnh đang xem','Ctrl+W'],['Xuất ảnh','Ctrl+S'],['Hoàn tác / Làm lại','Ctrl+Z / Ctrl+Y'],['Kết quả · Trước/sau · Gốc · Thư viện','V · C · O · G'],
-  ['Vừa khung · 100%','0 · 1'],['Phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Kéo ảnh','H, hoặc giữ Space rồi kéo'],['Ảnh trước / sau','← / →'],['Biến thể nét mới','R'],['Đóng hộp thoại','Esc'],['Chế độ Studio · Sketch Focus','F1 · F2']
+  ['Vừa khung · 100%','0 · 1'],['Phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Kéo ảnh','H, hoặc giữ Space rồi kéo'],['Ảnh trước / sau','← / →'],['Biến thể nét mới','R'],['Đóng hộp thoại','Esc'],['Studio · Sketch Focus · Image Harvester','F1 · F2 · F3']
 ].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b.split(' ').join('</kbd> <kbd>').replace(/<kbd>(\/|·|hoặc|rồi|cuộn|chuột|giữ|kéo|Space)<\/kbd>/g,'$1')+'</kbd></td></tr>').join('')+'</table><h2 style="margin-top:16px">Trong Sketch Focus</h2><table>'+[['Khung chữ nhật · Elip','M · E'],['Đa giác · Vẽ tự do (lasso)','P · L'],['Chọn / sửa vùng đã vẽ','V'],['Khép đa giác','Enter, hoặc nhấp đúp'],['Hủy nét đang vẽ / bỏ chọn','Esc'],['Bỏ toàn bộ vùng chọn','Ctrl+D'],['Đảo vùng chọn','Ctrl+Shift+I'],['Xóa vùng đang chọn','Delete'],['Hoàn tác / làm lại vùng','Ctrl+Z / Ctrl+Y'],['Giữ để xem ảnh gốc','\\'],['Ẩn/hiện viền vùng chọn','O']].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b+'</kbd></td></tr>').join('')+'</table>')}
 function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline, không dùng AI, không tải ảnh lên mạng.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
 
@@ -277,10 +279,12 @@ $('quality').onchange=()=>{S.zoom='fit';render();};
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea')&&!(e.ctrlKey||e.metaKey))return;
   const k=e.key,ctrl=e.ctrlKey||e.metaKey;
+  if(S.app==='harvest'&&ctrl&&/^[ows]$/i.test(k)){e.preventDefault();return}
   if(ctrl&&k.toLowerCase()==='o'){e.preventDefault();ACT.open()}
   else if(ctrl&&k.toLowerCase()==='w'){e.preventDefault();closeImage()}
   else if(ctrl&&k.toLowerCase()==='s'){e.preventDefault();exportOne()}
-  else if(k==='F1'){e.preventDefault();setApp('studio')}else if(k==='F2'){e.preventDefault();setApp('focus')}
+  else if(k==='F1'){e.preventDefault();setApp('studio')}else if(k==='F2'){e.preventDefault();setApp('focus')}else if(k==='F3'){e.preventDefault();setApp('harvest')}
+  else if(S.app==='harvest'){if(k==='?')help();else if(k==='Escape')ACT.closeModal();return}
   else if(S.app==='focus'){if(k==='ArrowLeft')ACT.prev();else if(k==='ArrowRight')ACT.next();else if(k==='?')help();else if(k==='Escape')ACT.closeModal();return}
   else if(ctrl&&(k.toLowerCase()==='y'||(e.shiftKey&&k.toLowerCase()==='z'))){e.preventDefault();redo()}
   else if(ctrl&&k.toLowerCase()==='z'){e.preventDefault();undo()}
@@ -300,4 +304,5 @@ $('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b
 buildStyles();buildControls();lastSnap=snapshot();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
 window.T17App={state:S,addFiles,render,closeImage,setMode,setApp,focus:Focus}; // for automated UI tests
+Harvest=window.T17HarvesterUI?window.T17HarvesterUI.init({setStatus:msg,app:window.T17App}):Harvest;
 })();

@@ -1,7 +1,7 @@
 {
   "name": "t17-sketch-studio",
-  "version": "0.3.0",
-  "description": "Offline portable photo-to-sketch studio (classical image stylisation, no AI)",
+  "version": "0.4.0",
+  "description": "Offline portable photo-to-sketch studio (classical image stylisation, no AI) with an Image Harvester for collecting images from websites",
   "main": "electron/main.cjs",
   "license": "MIT",
   "private": true,
@@ -30,6 +30,9 @@
       "focus-render.js",
       "focus-ui.js",
       "focus-ui.css",
+      "harvester-ui.js",
+      "harvester-ui.css",
+      "harvester/**/*",
       "electron/**/*",
       "package.json"
     ],
