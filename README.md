@@ -1,11 +1,17 @@
-# T17 Sketch Studio v0.5
+# T17 Sketch Studio v0.8
 
-**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision · Windows portable · JavaScript + Canvas**
+**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan · Windows portable · JavaScript + Canvas**
 
 T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
 pigment models). The filters are **not generative AI**: nothing is invented and the result is always a
 re-interpretation of the photo's own shapes and tones, so the quality depends a lot on the source photo.
+
+**New in v0.6 — Face Details.** For each detected face: 13 editable parts (eyes, irises, brows, nose, lips,
+mouth, forehead, cheeks, chin), head pose (yaw/pitch/roll), gaze, expression scores (52 blendshapes from the same
+Face Landmarker model) and eye/mouth measurements, with a separate protection level per part, point-by-point
+manual correction that survives re-analysis, and export of parts as regions, Sketch Focus selections or masks.
+Geometry only: no identity, age, gender or emotion recognition.
 
 **New in v0.5 — T17 Semantic Vision (optional, removable).** Small recognition models that run entirely on
 your computer tell the app *where* the faces and the text are, so the filters can treat them differently:
@@ -20,11 +26,49 @@ exactly as before. See [docs/SEMANTIC_VISION.md](docs/SEMANTIC_VISION.md) (Vietn
 | Human Face Vision | Core (pre-installed, removable) | MediaPipe BlazeFace full-range + Face Landmarker (478 points) | Apache-2.0 |
 | Text & Number Vision (OCR) | Core (pre-installed, removable) | Tesseract 5 LSTM (tesseract.js 7, WASM SIMD) + tessdata_fast `vie` + `eng` | Apache-2.0 |
 | Object Vision · Hand Vision · Human Pose | Optional (install on request) | MediaPipe EfficientDet-Lite0 · Hand Landmarker · Pose Landmarker Lite | Apache-2.0 |
-| Feet · Animal · Animal Face · Scene · Segmentation | Planned (shown, not installable) | — | — |
+| Person Segmentation | Optional | MediaPipe Selfie Multiclass 256 (hair, face skin, body skin, clothes, accessories; pixel masks) | Apache-2.0 |
+| Magic Select (key W) | Optional | MediaPipe Interactive Segmenter MagicTouch v2 (stroke to select any object) | Apache-2.0 |
+| Animal Vision | Optional | EfficientDet-Lite0 + DeepLab-v3 (pixel masks for bird, cat, cow, dog, horse, sheep) | Apache-2.0 |
+| Feet · Animal Face · Scene | Planned (shown, not installable) | — | — |
 
 Models are **not inside the EXE**: the portable release is `T17SketchStudio.exe` + `Data/Models/…` (28 MB of
 Core AI). *Settings → AI Module Manager* installs, disables (frees RAM), uninstalls (frees disk), verifies
 SHA-256, updates, installs offline `.t17model` packs and switches to Classic Only.
+
+## Image Harvester (F3)
+
+A third mode collects images from websites: enter one or more URLs (or import a TXT/CSV list), crawl to a
+chosen depth inside a scope (same page / same URL folder / same domain / with subdomains), detect images in
+HTML, CSS, lazy-loading attributes, `srcset` and (optionally) JavaScript-rendered pages, filter them by pixel
+size, aspect ratio, file size, real file type and include/exclude keywords (AND / OR), drop duplicates by
+SHA-256, and save them either mirroring the website structure (Mode A) or into one flat folder (Mode B),
+with Original / YYMMDD / YYMMDD_HHMM / YYMMDD_HHMMSS names that never overwrite an existing file.
+Queue control (start, pause, resume, stop, retry), session history with resume, JSON config import/export,
+a metadata log, and one-click hand-off to Sketch Studio or Sketch Focus are included. It respects
+robots.txt, rate limits and access restrictions and blocks SSRF / path traversal / non-image files.
+It only works in the desktop (.exe) build. Full guide (Vietnamese): [docs/HARVESTER.md](docs/HARVESTER.md).
+
+## Smart Scan (F4, new in v0.8)
+
+A fourth mode turns phone photos of documents, handwritten pages, notebooks and sketches into clean scans.
+Everything is classical image processing written in JavaScript (scan core 1.0.0) and runs in a worker on
+the computer; no document is uploaded.
+
+| Step | What it does |
+|---|---|
+| Page | Finds the paper edge (paper-likeness + colour distance from the background, convex-hull quad, sub-pixel edge fit), crops, corrects perspective with a homography, estimates the real aspect ratio from the camera geometry (snaps to A4/Letter) and deskews the text |
+| Light | Removes shadows, uneven light and folds by dividing by an estimated paper-background map (morphological closing with a content guard) plus a fine crease pass; denoises and removes dirt specks without dropping Vietnamese diacritics |
+| Ink | Levels and sharpens handwriting, pen and ruled lines; keeps stamp / pen colours or converts to grey, blueprint or 1-bit black & white (Sauvola) |
+| Paper pattern | Detects dot grid, ruled (with margin), squared Vietnamese *ô ly* and grid paper and optionally removes it with directional opening, keeping strokes that cross the lines |
+| Modes | Document, Handwriting, Technical Sketch, Blueprint (auto-inverts white-on-blue photos), Black & White, Preserve Original Ink |
+| Manual edits | Corner editing (perspective), crop, rotate 90° / fine angle, restore brush, eraser, lasso (protect / erase / restore) and protected rectangles; stored as vectors, undo / redo |
+| OCR | Reuses the Semantic Vision Text module (Tesseract, `vie`+`eng`, offline); the recognised text is editable and becomes the invisible text layer of a searchable PDF |
+| Output | Before/after compare, PNG / JPG / PDF (A4, Letter or page size), batch export of all open images into one multi-page PDF |
+
+Processing is non-destructive: the original photo is never changed; each image keeps its own settings
+(mode, corners, edits, OCR corrections) and user presets are saved locally. Guide and design notes (Vietnamese):
+[docs/SMART_SCAN.md](docs/SMART_SCAN.md); measured quality on handwriting and technical-drawing test pages:
+[docs/SMART_SCAN_REPORT.md](docs/SMART_SCAN_REPORT.md); Electron end-to-end run: [docs/SMART_SCAN_E2E.md](docs/SMART_SCAN_E2E.md).
 
 ## What changed in v0.3
 
@@ -160,6 +204,17 @@ The preview is rendered at 600 / 900 / 1400 px (selectable). Export re-renders a
 | E · Mixed Sketch + Wash | pencil + wash | soft blur + fade |
 | F · Urban Sketch | fine-liner ink + loose watercolour, splatter | almost bare paper |
 
+### Region layers (new in v0.7)
+
+Sketch Focus can now hold several regions (**Lớp vùng**), each with its own filter, stacked like layers:
+
+- **Filter per region**: any of the 7 Sketch Focus styles or any of the 18 Studio styles (with that style's own parameters: strength, detail, edge, wash, colour, paper texture, ink, paper, stroke variant...). Studio filters run in the background worker and are cached, so moving or reshaping a region only re-composites.
+- **Order**: the list shows the top layer first; ↑ / ↓ move the active region, the eye hides it, *Thêm vùng* adds one, the copy button duplicates, the bin deletes. Drawing tools always edit the active region. Undo / redo covers shapes and the layer stack.
+- **Transition to what lies below** (*Chuyển tiếp với lớp dưới*): soft edge (feather), linear gradient (with direction), radial gradient, luminosity blend (show the region mainly in the dark or the light parts of the photo, with a threshold) and watercolour bleed (an irregular, noise-driven edge with darker pigment at the front). Each region also has an opacity.
+- **Background** (*Vùng ngoài (nền)*): the classic blur / fade treatment, or any Studio style.
+- Presets apply to the active region (style) and to the shared paper / outer settings. Semantic Vision protection and *Convert to Selection* work as before (shapes go to the active region; `addShapes(shapes,{newLayer:'Mặt'})` puts them on a new one).
+- Code: `focus-layers.js` (layer model, transitions, compositor), tests in `tests/focus-layers.test.cjs`.
+
 ### Code layout
 
 - `focus-mask.js`: mask model in normalized coordinates (rectangle, ellipse, polygon, lasso), rasterization to an alpha map, feathering, hit-testing and editing helpers.
@@ -192,6 +247,8 @@ npm run quality   # statistics per style on synthetic scenes; add -- --png out/ 
 npm run dist      # Windows portable exe (electron-builder) — app only, no model inside
 npm run release   # dist/release/T17SketchStudio/{T17SketchStudio.exe, Data/Models (Core AI)} + model-packs/
 xvfb-run -a npm run vision:smoke -- --photos <dir> --report docs/VISION_REPORT.md   # real Electron + real models end-to-end
+npm run scan:report -- --out docs/SMART_SCAN_REPORT.md  # Smart Scan quality table -> docs/SMART_SCAN_REPORT.md
+xvfb-run -a npm run scan:smoke -- --report docs/SMART_SCAN_E2E.md   # Smart Scan in the real Electron app (OCR needs npm run packs)
 ```
 
 GitHub Actions builds on pushes to `main` and on pull requests (Actions → Build Windows Portable → Artifacts):
@@ -207,6 +264,17 @@ light backgrounds and a bright sky stay clean paper (no hatching wallpaper); lin
 building contour and leave flat walls clean; hatch coverage rises with darkness; dark (night) photos
 are not turned into a black sheet; no two styles are near-identical; preview and full-size output
 have the same tone; results are deterministic and the stroke seed works; the v0.2 API still works.
+
+`tests/harvester.test.cjs` runs the Image Harvester core against a local test website: crawl depth and
+scope, robots.txt, CSS / lazy / srcset / script detection, SHA-256 de-duplication, fake image files, SSRF
+(private addresses, redirects into the LAN), size limits, path traversal and Windows names, file naming,
+no-overwrite, Mode A / Mode B, metadata, pause / resume / stop / retry and session persistence.
+`xvfb-run -a node scripts/harvester-smoke.cjs` drives the real Electron app through the whole Harvester UI.
+
+`tests/scan.test.cjs` uses handwritten pages (ô ly, ruled), technical sketches (grid, dot paper), a printed
+document with stamp and signature and a blueprint (`tests/fixtures/scan`, made by `scripts/make-scan-fixtures.cjs`),
+photographs them in simulation (`tests/scan-sim.cjs`: camera tilt, shadow, fold, noise, blur) and checks corner
+error, kept ink, false ink, pattern residue, deskew, aspect ratio, edits, presets and the PDF writer.
 
 ## API (for other features in the app)
 
@@ -240,8 +308,15 @@ Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in th
 - Large exports (7 MP+) take several seconds; output is raster only (no SVG/vector tracing).
 - Loose Ink & Watercolor imitates the look of a loose urban sketch, but its drips, blooms and splatter are
   placed by rules and noise, not by composition; on busy photos it can look noisier than an artist would draw.
-- Sketch Focus renders on the main thread with its own (simpler) style set; at the 1400px preview setting heavy styles can take a few hundred ms per change, and a 3000px export a few seconds.
+- Sketch Focus renders its own styles on the main thread; Studio styles used in a region run in the worker (about 1–2 s per region at preview size, a few seconds each at 3000 px export). The luminosity and bleed transitions are rule-based, not a simulation of real paint flow.
 - Batch export triggers several downloads, which the browser may ask permission for.
+- Image Harvester: no login / cookies / CAPTCHA solving (by design), no system proxy support yet, and the
+  JavaScript-rendering option is slower and can miss lazy images that wait for an image load event. See
+  [docs/HARVESTER.md](docs/HARVESTER.md#giới-hạn-hiện-tại).
+- Smart Scan: paper detection needs the page edge to be visible against a different background (white paper on a
+  white desk may need the 4 corners set by hand); heavy curl of a thick notebook spine is only flattened as far as
+  lighting goes, not geometrically; OCR of handwriting is weak (Tesseract is trained on print). See
+  [docs/SMART_SCAN.md](docs/SMART_SCAN.md).
 - The implementation is original; techniques follow published ideas (guided filter: He et al. 2010;
   DoG/XDoG line drawing: Winnemöller et al.; watercolor pigment density: Bousseau et al. 2006;
   line integral convolution: Cabral & Leedom 1993). No third-party code is included.

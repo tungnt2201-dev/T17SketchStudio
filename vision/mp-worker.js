@@ -4,6 +4,7 @@
    GPU delegate only when asked, with automatic CPU fallback. */
 (function(){ // own scope: runtime scripts loaded with importScripts share the global lexical scope
 'use strict';
+importScripts('face-detail.js','raster-mask.js');const FD=self.T17FaceDetail,RM=self.T17RasterMask;
 let V=null,fileset=null;const tasks=new Map();// task -> {moduleId,version,objs:{}}
 const post=(m,t)=>self.postMessage(m,t||[]);
 async function bytes(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('Không đọc được model ('+r.status+'): '+url.split('/').pop());return new Uint8Array(await r.arrayBuffer())}
@@ -18,11 +19,6 @@ async function create(Cls,buf,extra,gpu){
  return {obj:await mk('CPU'),delegate:'CPU'};
 }
 function edgesOf(list){return (list||[]).map(c=>[c.start,c.end])}
-// Orders a closed set of edges (e.g. FACE_OVAL) into a polygon loop of landmark indices.
-function loopOf(list){const e=edgesOf(list);if(!e.length)return [];const nx=new Map();for(const [a,b] of e){if(!nx.has(a))nx.set(a,[]);if(!nx.has(b))nx.set(b,[]);nx.get(a).push(b);nx.get(b).push(a)}
- const start=e[0][0],out=[start];let prev=-1,cur=start;for(let i=0;i<e.length+2;i++){const n=(nx.get(cur)||[]).find(v=>v!==prev&&(v!==start||out.length>2));if(n==null||n===start)break;out.push(n);prev=cur;cur=n}return out}
-const NOSE=[168,6,197,195,5,4,1,19,94,2,98,97,326,327,294,278,344,440,275,45,220,115,48,64];
-function hull(points){const p=points.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(p.length<3)return p;const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];for(const q of p){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q)}for(let i=p.length-1;i>=0;i--){const q=p[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}up.pop();lo.pop();return lo.concat(up)}
 function boxOf(pts){let x0=1,y0=1,x1=0,y1=0;for(const [x,y] of pts){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y}return {x:Math.max(0,x0),y:Math.max(0,y0),w:Math.max(0,Math.min(1,x1)-Math.max(0,x0)),h:Math.max(0,Math.min(1,y1)-Math.max(0,y0))}}
 function canvasOf(src,w,h,sx,sy,sw,sh){const c=new OffscreenCanvas(Math.max(1,Math.round(w)),Math.max(1,Math.round(h)));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,sx||0,sy||0,sw||src.width,sh||src.height,0,0,c.width,c.height);return c}
 function iou(a,b){const x0=Math.max(a.x,b.x),y0=Math.max(a.y,b.y),x1=Math.min(a.x+a.w,b.x+b.w),y1=Math.min(a.y+a.h,b.y+b.h);const i=Math.max(0,x1-x0)*Math.max(0,y1-y0);return i/(a.w*a.h+b.w*b.h-i||1)}
@@ -31,13 +27,23 @@ function nms(list,th){list.sort((a,b)=>b.score-a.score);const out=[];for(const d
 const LOADERS={
  async face(files,opt){
   const det=await create(V.FaceDetector,await bytes(files.detector),{minDetectionConfidence:opt.minConfidence||.5,minSuppressionThreshold:.3},opt.gpu);
-  const lm=await create(V.FaceLandmarker,await bytes(files.landmarker),{numFaces:1,minFaceDetectionConfidence:.3,minFacePresenceConfidence:.3},opt.gpu);
-  const F=V.FaceLandmarker,oval=loopOf(F.FACE_LANDMARKS_FACE_OVAL);
-  const feats={leftEye:loopOf(F.FACE_LANDMARKS_LEFT_EYE),rightEye:loopOf(F.FACE_LANDMARKS_RIGHT_EYE),lips:loopOf(F.FACE_LANDMARKS_LIPS).slice(0,40),leftBrow:loopOf(F.FACE_LANDMARKS_LEFT_EYEBROW),rightBrow:loopOf(F.FACE_LANDMARKS_RIGHT_EYEBROW)};
-  return {objs:{det:det.obj,lm:lm.obj},delegate:det.delegate,topology:{id:'mediapipe-face-478',data:{edges:edgesOf(F.FACE_LANDMARKS_CONTOURS)}},oval,feats};
+  // the face_landmarker.task bundle also carries the blendshape model and the face geometry pipeline
+  const lm=await create(V.FaceLandmarker,await bytes(files.landmarker),{numFaces:1,minFaceDetectionConfidence:.3,minFacePresenceConfidence:.3,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true},opt.gpu);
+  const F=V.FaceLandmarker;
+  return {objs:{det:det.obj,lm:lm.obj},delegate:det.delegate,topology:{id:'mediapipe-face-478',data:{edges:edgesOf(F.FACE_LANDMARKS_CONTOURS)}}};
  },
  async object(files,opt){const o=await create(V.ObjectDetector,await bytes(Object.values(files)[0]),{scoreThreshold:opt.minConfidence||.35,maxResults:60},opt.gpu);return {objs:{od:o.obj},delegate:o.delegate}},
  async hand(files,opt){const o=await create(V.HandLandmarker,await bytes(Object.values(files)[0]),{numHands:opt.max||4,minHandDetectionConfidence:.4},opt.gpu);return {objs:{hl:o.obj},delegate:o.delegate,topology:{id:'mediapipe-hand-21',data:{edges:edgesOf(V.HandLandmarker.HAND_CONNECTIONS)}}}},
+ async segment(files,opt){const o=await create(V.ImageSegmenter,await bytes(files.segmenter),{outputConfidenceMasks:true,outputCategoryMask:false},opt.gpu);
+  // the selfie model labels any texture as "person"; a face detector gates it (Person Segmentation depends on Face Vision)
+  const fd=files.detector?await create(V.FaceDetector,await bytes(files.detector),{minDetectionConfidence:.5},opt.gpu):null;
+  return {objs:fd?{seg:o.obj,fd:fd.obj}:{seg:o.obj},delegate:o.delegate,labels:o.obj.getLabels()}},
+ async interactive(files,opt){const o=await create(V.InteractiveSegmenter,await bytes(files.interactive),{},false);return {objs:{is:o.obj},delegate:o.delegate,imageKey:null}},
+ async animal(files,opt){
+  const od=await create(V.ObjectDetector,await bytes(files['efficientdet_lite0.tflite']),{scoreThreshold:opt.minConfidence||.35,maxResults:40},opt.gpu);
+  const dl=await create(V.ImageSegmenter,await bytes(files.deeplab),{outputConfidenceMasks:true,outputCategoryMask:false},opt.gpu);
+  return {objs:{od:od.obj,dl:dl.obj},delegate:od.delegate,labels:dl.obj.getLabels()};
+ },
  async pose(files,opt){const o=await create(V.PoseLandmarker,await bytes(Object.values(files)[0]),{numPoses:opt.max||4,minPoseDetectionConfidence:.4},opt.gpu);return {objs:{pl:o.obj},delegate:o.delegate,topology:{id:'mediapipe-pose-33',data:{edges:edgesOf(V.PoseLandmarker.POSE_CONNECTIONS)}}}}
 };
 
@@ -50,25 +56,68 @@ const RUN={
     for(const d of t.objs.det.detect(c).detections)raw.push({box:{x:tx+d.boundingBox.originX/c.width*.55,y:ty+d.boundingBox.originY/c.height*.55,w:d.boundingBox.width/c.width*.55,h:d.boundingBox.height/c.height*.55},score:(d.categories[0]?d.categories[0].score:0)*.98})}
   }
   raw=nms(raw,.3).filter(d=>d.score>=(opt.minConfidence||.5)).slice(0,opt.maxFaces||30);
-  if(!raw.length){const r=t.objs.lm.detect(small);if(r.faceLandmarks.length)raw=[{box:boxOf(r.faceLandmarks[0].map(p=>[p.x,p.y])),score:null,pts:r.faceLandmarks[0].map(p=>[p.x,p.y])}]}
+  if(!raw.length){const r=t.objs.lm.detect(small);if(r.faceLandmarks.length)raw=[{box:boxOf(r.faceLandmarks[0].map(p=>[p.x,p.y])),score:null,pts:r.faceLandmarks[0].map(p=>[p.x,p.y]),extra:extraOf(r)}]}
   return raw.map(d=>{
-   let pts=d.pts||null;
+   let pts=d.pts||null,extra=d.extra||null;
    if(!pts&&opt.landmarks!==false){ // landmarks on an enlarged square crop around each face
     const cx=(d.box.x+d.box.w/2)*W,cy=(d.box.y+d.box.h/2)*H,s=Math.max(d.box.w*W,d.box.h*H)*1.9,x0=cx-s/2,y0=cy-s/2,size=Math.min(512,Math.max(256,s));
     const c=canvasOf(bmp,size,size,x0,y0,s,s),r=t.objs.lm.detect(c);
-    if(r.faceLandmarks.length)pts=r.faceLandmarks[0].map(p=>[(x0+p.x*s)/W,(y0+p.y*s)/H]);
+    if(r.faceLandmarks.length){pts=r.faceLandmarks[0].map(p=>[(x0+p.x*s)/W,(y0+p.y*s)/H]);extra=extraOf(r)}
    }
    const o={kind:'face',label:'face',confidence:d.score,bbox:d.box,maskSource:'bbox'};
-   if(pts){o.landmarks=pts;o.landmarkSet='mediapipe-face-478';o.mask={type:'polygon',points:t.oval.map(i=>pts[i])};o.maskSource='landmarks';
-    o.features={leftEye:t.feats.leftEye.map(i=>pts[i]),rightEye:t.feats.rightEye.map(i=>pts[i]),lips:t.feats.lips.map(i=>pts[i]),nose:hull(NOSE.map(i=>pts[i])),leftBrow:t.feats.leftBrow.map(i=>pts[i]),rightBrow:t.feats.rightBrow.map(i=>pts[i])};
-    const lb=boxOf(o.mask.points);if(d.score==null)o.bbox=lb}
+   if(pts){o.landmarks=pts;o.landmarkSet='mediapipe-face-478';o.raw=extra||{};FD.enrich(o,W,H); // parts, oval mask, pose, gaze, expression
+    if(d.score==null)o.bbox=boxOf(o.mask.points)}
    return o;
   });
  },
  object(t,bmp){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1280));return t.objs.od.detect(c).detections.map(d=>({kind:'object',label:d.categories[0]?d.categories[0].categoryName:'object',confidence:d.categories[0]?d.categories[0].score:null,bbox:{x:d.boundingBox.originX/c.width,y:d.boundingBox.originY/c.height,w:d.boundingBox.width/c.width,h:d.boundingBox.height/c.height},maskSource:'bbox'}))},
  hand(t,bmp){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1280)),r=t.objs.hl.detect(c);return r.landmarks.map((l,i)=>{const pts=l.map(p=>[p.x,p.y]),h=r.handedness[i]&&r.handedness[i][0];return {kind:'hand',label:h?(h.categoryName==='Left'?'hand-left':'hand-right'):'hand',confidence:h?h.score:null,bbox:pad(boxOf(pts),.15),landmarks:pts,landmarkSet:'mediapipe-hand-21',maskSource:'bbox'}})},
+ segment(t,bmp,opt){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1024));
+  if(t.objs.fd&&opt.requireFace!==false){let n=t.objs.fd.detect(c).detections.length;
+   if(!n&&Math.max(bmp.width,bmp.height)>=900)for(const [tx,ty] of [[0,0],[.45,0],[0,.45],[.45,.45]]){const tw=bmp.width*.55,th=bmp.height*.55;n+=t.objs.fd.detect(canvasOf(bmp,...fit(tw,th,1024),tx*bmp.width,ty*bmp.height,tw,th)).detections.length;if(n)break}
+   if(!n)return []}
+  const r=t.objs.seg.segment(c),ms=(r.confidenceMasks||[]).map(maskData);try{r.close&&r.close()}catch(e){}
+  if(!ms.length)return [];const W=ms[0].w,H=ms[0].h,labels=t.labels||[],out=[];
+  const bg=labels.indexOf('background')>=0?labels.indexOf('background'):0;
+  const person=new Float32Array(W*H);for(let i=0;i<person.length;i++)person[i]=1-ms[bg].d[i];
+  const add=(label,d)=>{const m=RM.fromAlpha(d,W,H,{minPixels:Math.max(24,W*H*.0008)});if(!m)return;
+   out.push({kind:'segment',label,name:SEG_VI[label]||label,confidence:meanIn(d,.5),bbox:Object.assign({},m.box),mask:m,maskSource:'segmentation'})};
+  add('person',person);
+  ms.forEach((m,i)=>{if(i===bg)return;add(labels[i]||('class-'+i),m.d)});
+  return out;
+ },
+ interactive(t,bmp,opt){const key=opt.imageKey||null;
+  if(!key||t.imageKey!==key){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1024));t.objs.is.setImage(c);t.imageKey=key}
+  const {d,w,h}=strokeMask(t.objs.is,opt.strokes||[]);const m=RM.fromAlpha(d,w,h,{minPixels:16});if(!m)return [];
+  return [{kind:'region',label:'magic-select',name:'Vùng chọn (Magic Select)',confidence:meanIn(d,.5),bbox:Object.assign({},m.box),mask:m,maskSource:'segmentation'}];
+ },
+ animal(t,bmp){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1024));const dets=t.objs.od.detect(c).detections.filter(d=>d.categories[0]&&ANIMALS[d.categories[0].categoryName]);
+  if(!dets.length)return [];
+  // DeepLab-v3 (Pascal VOC) gives pixel masks for bird, cat, cow, dog, horse, sheep
+  const r=t.objs.dl.segment(c),ms=(r.confidenceMasks||[]).map(maskData);try{r.close&&r.close()}catch(e){}const labels=t.labels||[];
+  return dets.map(d=>{const cat=d.categories[0],b={x:d.boundingBox.originX/c.width,y:d.boundingBox.originY/c.height,w:d.boundingBox.width/c.width,h:d.boundingBox.height/c.height};
+   const o={kind:'animal',label:cat.categoryName,name:ANIMALS[cat.categoryName],confidence:cat.score,bbox:b,maskSource:'bbox'};
+   const li=labels.indexOf(cat.categoryName),src=li>=0&&ms[li];
+   if(src){const {w,h}=src,a=new Float32Array(src.d);const px0=Math.floor((b.x-b.w*.05)*w),px1=Math.ceil((b.x+b.w*1.05)*w),py0=Math.floor((b.y-b.h*.05)*h),py1=Math.ceil((b.y+b.h*1.05)*h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<px0||x>px1||y<py0||y>py1)a[y*w+x]=0;
+    const m=RM.fromAlpha(a,w,h,{minPixels:16});if(m&&RM.area(m)>b.w*b.h*.1){o.mask=m;o.maskSource='segmentation'}}
+   return o});
+ },
  pose(t,bmp){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1280)),r=t.objs.pl.detect(c);return r.landmarks.map(l=>{const pts=l.map(p=>[p.x,p.y]);const vis=l.reduce((s,p)=>s+(p.visibility||0),0)/l.length;return {kind:'pose',label:'person-pose',confidence:vis,bbox:pad(boxOf(pts),.06),landmarks:pts,landmarkSet:'mediapipe-pose-33',maskSource:'bbox'}})}
 };
+// blendshape scores {name:score} and the 4x4 facial transformation matrix (rotation of the head)
+function extraOf(r){const b=r.faceBlendshapes&&r.faceBlendshapes[0],m=r.facialTransformationMatrixes&&r.facialTransformationMatrixes[0];
+ return {blendshapes:b?Object.fromEntries(b.categories.map(c=>[c.categoryName,c.score])):null,matrix:m&&m.data?Array.from(m.data):null}}
+// MPMask -> Float32Array (copy) and release the mask
+function maskData(m){const d=m.getAsFloat32Array().slice();const w=m.width,h=m.height;try{m.close()}catch(e){}return {d,w,h}}
+const SEG_VI={hair:'Tóc','body-skin':'Da người','face-skin':'Da mặt',clothes:'Quần áo',others:'Phụ kiện',person:'Người'};
+const ANIMALS={bird:'Chim',cat:'Mèo',dog:'Chó',horse:'Ngựa',sheep:'Cừu',cow:'Bò',elephant:'Voi',bear:'Gấu',zebra:'Ngựa vằn',giraffe:'Hươu cao cổ'};
+function meanIn(d,th){let s=0,n=0;for(const v of d)if(v>=th){s+=v;n++}return n?s/n:null}
+// positive / negative strokes (normalised points) -> one mask over the whole image
+function strokeMask(is,strokes){const BM=V.BrushMode||{POSITIVE:1,NEGATIVE:2};
+ const list=strokes.filter(s=>s.points&&s.points.length).map(s=>({brushMode:s.negative?BM.NEGATIVE:BM.POSITIVE,point:s.points.map(p=>({x:Math.min(1,Math.max(0,p[0])),y:Math.min(1,Math.max(0,p[1]))})),isCompleted:true}));
+ if(!list.some(s=>s.brushMode===BM.POSITIVE))throw new Error('Cần ít nhất một nét chọn (+)');
+ return maskData(is.segment(list))}
 function fit(w,h,max){const s=Math.min(1,max/Math.max(w,h));return [w*s,h*s]}
 function pad(b,p){const x=Math.max(0,b.x-b.w*p),y=Math.max(0,b.y-b.h*p);return {x,y,w:Math.min(1-x,b.w*(1+2*p)),h:Math.min(1-y,b.h*(1+2*p))}}
 

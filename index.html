@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval' t17m:; worker-src 'self' blob:; connect-src 'self' data: blob: t17m:; img-src 'self' data: blob:">
-<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="stylesheet" href="scan/scan-ui.css"><link rel="icon" href="assets/icon.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval' t17m:; worker-src 'self' blob:; connect-src 'self' data: blob: t17m:; img-src 'self' data: blob: t17h:">
+<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="stylesheet" href="harvester-ui.css"><link rel="stylesheet" href="scan/scan-ui.css"><link rel="icon" href="assets/icon.png">
 <style>
 :root{--bg:#0e1117;--panel:#161b24;--panel2:#1c2330;--line:#2a3343;--line2:#364156;--text:#e6ebf3;--muted:#8d9bb2;--dim:#66748c;--accent:#4c8dff;--accent2:#2f6fe0;
   font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:13px;color:var(--text);background:var(--bg)}
@@ -115,6 +115,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.1"/></symbol>
+ <symbol id="i-harvest" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/><path d="M12 14v7M9.5 18.5 12 21l2.5-2.5"/></symbol>
  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="11" r="3"/><path d="M7.5 17c1-2 2.6-3 4.5-3s3.5 1 4.5 3"/></symbol>
  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></symbol>
  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15h6M9 18h4"/><path d="M3 7V4h3M21 17v3h-3" opacity=".6"/></symbol>
@@ -122,7 +123,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
 </svg>
 <div id="app">
  <nav id="menubar" aria-label="Menu">
-  <div class="brand"><img src="assets/icon.png" alt="">T17 Sketch Studio <small>v0.7</small></div>
+  <div class="brand"><img src="assets/icon.png" alt="">T17 Sketch Studio <small>v0.8</small></div>
   <div class="menu"><button>Tệp</button><div class="dd">
     <button data-act="open"><svg class="i"><use href="#i-open"/></svg>Mở ảnh…<kbd>Ctrl+O</kbd></button>
     <button data-act="close" data-need="image"><svg class="i"><use href="#i-close"/></svg>Đóng ảnh<kbd>Ctrl+W</kbd></button>
@@ -138,6 +139,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
   <div class="menu"><button>Xem</button><div class="dd">
     <button data-act="app:studio"><svg class="i"><use href="#i-brush"/></svg>Chế độ Studio<kbd>F1</kbd></button>
     <button data-act="app:focus"><svg class="i"><use href="#i-eye"/></svg>Chế độ Sketch Focus (chọn vùng)<kbd>F2</kbd></button>
+    <button data-act="app:harvest"><svg class="i"><use href="#i-harvest"/></svg>Image Harvester (tải ảnh từ web)<kbd>F3</kbd></button>
     <button data-act="app:scan"><svg class="i"><use href="#i-doc"/></svg>Chế độ Smart Scan (scan tài liệu)<kbd>F4</kbd></button>
     <button data-act="restoreLayout"><svg class="i"><use href="#i-fit"/></svg>Khôi phục giao diện / thanh công cụ<kbd>Ctrl+Shift+L</kbd></button><hr>
     <div class="studio-only">
@@ -164,7 +166,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  <div id="optbar">
   <button class="ib" data-act="open" data-tip="Mở ảnh (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg></button>
   <div class="sep"></div>
-  <div class="appmode" role="group" aria-label="Chế độ làm việc"><button data-app="studio" data-act="app:studio" data-tip="Studio: áp phong cách cho cả ảnh (F1)"><svg class="i"><use href="#i-brush"/></svg>Studio</button><button data-app="focus" data-act="app:focus" data-tip="Sketch Focus: chọn vùng để vẽ, phần còn lại làm mờ (F2)"><svg class="i"><use href="#i-eye"/></svg>Sketch Focus</button><button data-app="scan" data-act="app:scan" data-tip="Smart Scan: ảnh chụp tài liệu, vở, bản vẽ thành bản scan (F4)"><svg class="i"><use href="#i-doc"/></svg>Smart Scan</button></div>
+  <div class="appmode" role="group" aria-label="Chế độ làm việc"><button data-app="studio" data-act="app:studio" data-tip="Studio: áp phong cách cho cả ảnh (F1)"><svg class="i"><use href="#i-brush"/></svg>Studio</button><button data-app="focus" data-act="app:focus" data-tip="Sketch Focus: chọn vùng để vẽ, phần còn lại làm mờ (F2)"><svg class="i"><use href="#i-eye"/></svg>Sketch Focus</button><button data-app="harvest" data-act="app:harvest" data-tip="Image Harvester: thu thập ảnh từ website (F3)"><svg class="i"><use href="#i-harvest"/></svg>Harvester</button><button data-app="scan" data-act="app:scan" data-tip="Smart Scan: ảnh chụp tài liệu, vở, bản vẽ thành bản scan (F4)"><svg class="i"><use href="#i-doc"/></svg>Smart Scan</button></div>
   <div class="sep"></div>
   <span class="studio-only" style="display:contents">
   <button class="ib" id="bUndo" data-act="undo" data-tip="Hoàn tác (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button>
@@ -237,8 +239,9 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
 <script src="filters/texture-engine.js"></script><script src="filters/composite-engine.js"></script><script src="filters/scene.js"></script>
 <script src="filters/medium-graphite.js"></script><script src="filters/medium-ink.js"></script><script src="filters/medium-wash.js"></script><script src="filters/medium-loose.js"></script><script src="filters/medium-creative.js"></script>
 <script src="filters-v2.js"></script>
-<script src="focus-mask.js"></script><script src="focus-render.js"></script><script src="focus-ui.js"></script>
-<script src="vision/semantic-scene.js"></script><script src="vision/vision-apply.js"></script><script src="vision/vision-engine.js"></script><script src="vision/vision-ui.js"></script>
+<script src="focus-mask.js"></script><script src="focus-render.js"></script><script src="focus-layers.js"></script><script src="focus-ui.js"></script>
+<script src="vision/face-detail.js"></script><script src="vision/raster-mask.js"></script><script src="vision/semantic-scene.js"></script><script src="vision/vision-apply.js"></script><script src="vision/vision-engine.js"></script><script src="vision/vision-ui.js"></script>
+<script src="harvester-ui.js"></script>
 <script src="scan/scan-core.js"></script><script src="scan/scan-pdf.js"></script><script src="scan/scan-ui.js"></script>
 <script src="app.js"></script>
 </body></html>

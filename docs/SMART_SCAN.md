@@ -1,4 +1,4 @@
-# T17 Smart Scan (v0.7)
+# T17 Smart Scan (app v0.8.0 · lõi scan 1.0.0)
 
 Smart Scan biến ảnh chụp tài liệu, giấy viết tay, sổ tay, vở ô ly và bản vẽ phác thảo thành bản scan rõ nét.
 Mở bằng nút **Smart Scan** trên thanh công cụ, menu *Xem → Chế độ Smart Scan* hoặc phím **F4**.
