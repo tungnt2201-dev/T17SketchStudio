@@ -28,6 +28,7 @@ function init(host){
  $('focusClear').onclick=()=>{mask=Mask.createMask();selected=-1;drawOverlay();schedule();host.setStatus('Đã xóa mask')};
  $('focusInvert').onclick=()=>{mask.inverted=!mask.inverted;$('focusInvert').classList.toggle('active',mask.inverted);drawOverlay();schedule()};
  $('focusOverlay').onchange=drawOverlay;
+ if($('focusReseed'))$('focusReseed').onclick=()=>{s.seed=1+Math.floor(Math.random()*1e6);schedule()};
  if($('focusQuality'))$('focusQuality').onchange=()=>{previewMax=+$('focusQuality').value;if(entry){const e=entry;entry=null;setImage(e)}};
  const presetSel=$('focusPreset');
  if(presetSel){for(const [id,p] of Object.entries(FR.PRESETS)){const o=document.createElement('option');o.value=id;o.textContent=p.label;presetSel.appendChild(o)}
@@ -139,9 +140,9 @@ function init(host){
   if(!entry){host.setStatus('Hãy mở ảnh trước');return}
   host.setStatus('Đang dựng ảnh độ phân giải đầy đủ...');
   setTimeout(()=>{
-   const full=toBuffer(entry.img,EXPORT_MAX),res=showOriginal?{image:full}:FR.render(full,mask,s),c=toCanvas(res.image);
+   const t0=performance.now(),full=toBuffer(entry.img,EXPORT_MAX),res=showOriginal?{image:full}:FR.createRenderer({crop:true}).render(full,mask,s),c=toCanvas(res.image);
    const a=document.createElement('a');a.href=c.toDataURL('image/'+format,format==='jpeg'?.93:.92);a.download=FR.fileName(entry.name,showOriginal?'original':s.style,format);
-   document.body.append(a);a.click();a.remove();host.setStatus('Đã xuất '+a.download+' · '+full.width+' × '+full.height);
+   document.body.append(a);a.click();a.remove();host.setStatus('Đã xuất '+a.download+' · '+full.width+' × '+full.height+' · '+Math.round(performance.now()-t0)+' ms');
   },20);
  }
 

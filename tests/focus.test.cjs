@@ -131,3 +131,32 @@ test('cached renderer gives the same result as a fresh render',()=>{
  assert.deepEqual([...a],[...b]);
  const c=R.render(src,m,Object.assign({},s,{blur:0,fade:0})).image.data,d=FR.render(src,m,Object.assign({},s,{blur:0,fade:0})).image.data;assert.deepEqual([...c],[...d]);
 });
+
+test('paper texture is deterministic, subtle and resolution-scaled',()=>{
+ const a=FR.paperMap(60,40,3),b=FR.paperMap(60,40,3),c=FR.paperMap(60,40,4);
+ assert.deepEqual([...a],[...b]);assert.notDeepEqual([...a],[...c]);
+ for(const v of a)assert(Math.abs(v)<.6);
+ const buf=FR.makeBuffer(60,40);buf.data.fill(200);FR.applyTexture(buf,1,a);let lo=255,hi=0;for(let i=0;i<buf.data.length;i+=4){lo=Math.min(lo,buf.data[i]);hi=Math.max(hi,buf.data[i])}
+ assert(hi>lo&&lo>150,'visible but light grain: '+lo+'..'+hi);
+});
+
+test('splatter is seeded, stays near the focus area and can be turned off',()=>{
+ const src=photo(120,90),m=Mask.createMask();m.shapes.push(Mask.ellipse(.5,.5,.2,.2));
+ const base={style:'watercolor',texture:0,feather:.3},off=FR.render(src,m,Object.assign({},base,{splatter:0})).image;
+ const on1=FR.render(src,m,Object.assign({},base,{splatter:1,seed:9})).image,on2=FR.render(src,m,Object.assign({},base,{splatter:1,seed:9})).image,on3=FR.render(src,m,Object.assign({},base,{splatter:1,seed:10})).image;
+ assert.deepEqual([...on1.data],[...on2.data]);assert.notDeepEqual([...on1.data],[...on3.data]);
+ const alpha=Mask.alphaMap(m,120,90,.3);let changed=0,far=0;
+ for(let i=0;i<alpha.length;i++){if(on1.data[i*4]!==off.data[i*4]){changed++;if(alpha[i]===0){const x=i%120,y=i/120|0;if(Math.hypot(x-60,y-45)>45)far++}}}
+ assert(changed>50,'drops are drawn');assert.equal(far,0,'no drops far from the focus area');
+});
+
+test('export crop renders the same pixels as a full render',()=>{
+ const src=photo(64,48),m=Mask.createMask();m.shapes.push(Mask.polygon([[.1,.2],[.6,.1],[.5,.8]]));
+ for(const style of ['pencil','inkwash']){const s={style,splatter:.5,texture:.3};assert.deepEqual([...FR.createRenderer({crop:true}).render(src,m,s).image.data],[...FR.render(src,m,s).image.data])}
+});
+
+test('engine can be swapped (OpenCV.js-ready) and reset',()=>{
+ let calls=0;const name=FR.registerEngine({name:'test-engine',gaussian:(a,w,h,r)=>{calls++;return Mask.gaussianish(a,w,h,r)}});
+ assert.equal(name,'test-engine');const m=Mask.createMask();m.shapes.push(Mask.rect(.2,.2,.8,.8));FR.render(photo(20,20),m,{blur:.5});assert(calls>0);
+ assert.throws(()=>FR.registerEngine({sobel:42}));FR.resetEngine();assert.equal(FR.engine.name,'canvas-js');
+});

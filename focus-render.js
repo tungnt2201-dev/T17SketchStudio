@@ -17,6 +17,7 @@ const REFERENCE=900; // effect scales are tuned for a ~900px preview and scaled 
 const DEFAULTS={
  style:'pencil',strength:.75,detail:.55,contrast:.55,ink:'#1d2433',paper:'#faf6ec',
  wash:.5,colorKeep:0,
+ texture:.25,splatter:0,seed:17,
  feather:.35,
  keepOriginal:false,blur:.35,fade:.2,desaturate:.7,brightness:.2
 };
@@ -32,11 +33,11 @@ const STYLES=[
 
 // Presets only set the keys they name; everything else keeps the user's value.
 const PRESETS={
- classic:{label:'A · Sketch Focus Classic',values:{style:'pencil',strength:.78,detail:.55,contrast:.55,ink:'#22262e',paper:'#fbf8f1',wash:.3,colorKeep:0,feather:.35,keepOriginal:false,blur:.4,desaturate:.85,brightness:.3,fade:.15}},
- watercolor:{label:'B · Watercolor Focus',values:{style:'watercolor',strength:.6,detail:.5,contrast:.5,ink:'#3a3f4a',paper:'#fbf7ee',wash:.75,colorKeep:.9,feather:.5,keepOriginal:false,blur:.15,desaturate:.4,brightness:.15,fade:.5}},
- inkwash:{label:'C · Ink Wash / Thủy mặc',values:{style:'inkwash',strength:.8,detail:.5,contrast:.6,ink:'#141416',paper:'#f3eee2',wash:.7,colorKeep:0,feather:.55,keepOriginal:false,blur:.25,desaturate:1,brightness:.2,fade:.8}},
- architectural:{label:'D · Architectural Focus',values:{style:'archline',strength:.85,detail:.7,contrast:.6,ink:'#5a3d26',paper:'#fbf6ea',wash:.2,colorKeep:0,feather:.2,keepOriginal:false,blur:.1,desaturate:1,brightness:.5,fade:.9}},
- mixed:{label:'E · Mixed Sketch + Wash',values:{style:'mixed',strength:.7,detail:.55,contrast:.55,ink:'#2b2a33',paper:'#fbf7ef',wash:.6,colorKeep:.75,feather:.45,keepOriginal:false,blur:.3,desaturate:.6,brightness:.2,fade:.4}}
+ classic:{label:'A · Sketch Focus Classic',values:{style:'pencil',strength:.78,detail:.55,contrast:.55,ink:'#22262e',paper:'#fbf8f1',wash:.3,colorKeep:0,feather:.35,keepOriginal:false,blur:.4,desaturate:.85,brightness:.3,fade:.15,texture:0.25,splatter:0}},
+ watercolor:{label:'B · Watercolor Focus',values:{style:'watercolor',strength:.6,detail:.5,contrast:.5,ink:'#3a3f4a',paper:'#fbf7ee',wash:.75,colorKeep:.9,feather:.5,keepOriginal:false,blur:.15,desaturate:.4,brightness:.15,fade:.5,texture:0.45,splatter:0.3}},
+ inkwash:{label:'C · Ink Wash / Thủy mặc',values:{style:'inkwash',strength:.8,detail:.5,contrast:.6,ink:'#141416',paper:'#f3eee2',wash:.7,colorKeep:0,feather:.55,keepOriginal:false,blur:.25,desaturate:1,brightness:.2,fade:.8,texture:0.5,splatter:0.15}},
+ architectural:{label:'D · Architectural Focus',values:{style:'archline',strength:.85,detail:.7,contrast:.6,ink:'#5a3d26',paper:'#fbf6ea',wash:.2,colorKeep:0,feather:.2,keepOriginal:false,blur:.1,desaturate:1,brightness:.5,fade:.9,texture:0.2,splatter:0}},
+ mixed:{label:'E · Mixed Sketch + Wash',values:{style:'mixed',strength:.7,detail:.55,contrast:.55,ink:'#2b2a33',paper:'#fbf7ef',wash:.6,colorKeep:.75,feather:.45,keepOriginal:false,blur:.3,desaturate:.6,brightness:.2,fade:.4,texture:0.35,splatter:0.2}}
 };
 function applyPreset(id,current){const p=PRESETS[id];if(!p)throw new Error('Unknown preset: '+id);return settings(Object.assign({},current||{},p.values))}
 
@@ -52,28 +53,44 @@ function makeBuffer(w,h){return {width:w,height:h,data:new Uint8ClampedArray(w*h
 function copyBuffer(b){return {width:b.width,height:b.height,data:new Uint8ClampedArray(b.data)}}
 
 // cheap deterministic hash noise in [0,1)
-function hash(x,y,seed){let n=(x|0)*374761393+(y|0)*668265263+(seed|0)*2147483647;n=(n^(n>>>13))*1274126177;n=n^(n>>>16);return (n>>>0)/4294967296}
+function hash(x,y,seed){let n=(Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(seed|0,2147483647))|0;n=Math.imul(n^(n>>>13),1274126177);n^=n>>>16;return (n>>>0)/4294967296}
 function valueNoise(x,y,seed){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
  const a=hash(xi,yi,seed),b=hash(xi+1,yi,seed),c=hash(xi,yi+1,seed),d=hash(xi+1,yi+1,seed);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+
+// ---------- engine ----------
+// Low-level image ops behind one small interface. The default is plain JS; an
+// offline OpenCV.js adapter (or WebGL, WASM...) can replace any of these with
+// registerEngine({name, gaussian, boxBlur, sobel}) without touching the styles.
+const engine={
+ name:'canvas-js',
+ boxBlur:(a,w,h,r)=>Mask.boxBlur(a,w,h,r),
+ gaussian:(a,w,h,r)=>Mask.gaussianish(a,w,h,r),
+ // Sobel magnitude * scale, borders left at 0
+ sobel(src,w,h,scale){const edge=new Float32Array(w*h);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,a=src[i-w-1],b=src[i-w],c=src[i-w+1],d=src[i-1],e=src[i+1],f=src[i+w-1],g=src[i+w],z=src[i+w+1];
+   const dx=c+2*e+z-a-2*d-f,dy=f+2*g+z-a-2*b-c;edge[i]=Math.hypot(dx,dy)*.25*scale}
+  return edge}
+};
+const DEFAULT_ENGINE=Object.assign({},engine);
+function registerEngine(impl){if(!impl||typeof impl!=='object')throw new Error('engine must be an object');for(const k of ['boxBlur','gaussian','sobel'])if(impl[k]&&typeof impl[k]!=='function')throw new Error('engine.'+k+' must be a function');Object.assign(engine,DEFAULT_ENGINE,impl);return engine.name}
+function resetEngine(){Object.assign(engine,DEFAULT_ENGINE)}
 
 // ---------- analysis shared by inner styles ----------
 function analyze(src,detail){
  const w=src.width,h=src.height,N=w*h,p=src.data,k=Math.max(w,h)/REFERENCE;
  const lum=new Float32Array(N);
  for(let i=0,j=0;i<N;i++,j+=4)lum[i]=p[j]*.299+p[j+1]*.587+p[j+2]*.114;
- const soft=Mask.boxBlur(lum,w,h,Math.max(1,(1+2.5*(1-detail))*k));
- const broad=Mask.gaussianish(lum,w,h,(8+14*(1-detail))*k);
- const edge=new Float32Array(N);
+ const soft=engine.boxBlur(lum,w,h,Math.max(1,(1+2.5*(1-detail))*k));
+ const broad=engine.gaussian(lum,w,h,(8+14*(1-detail))*k);
  // Sobel on the smoothed luminance; scaled by k so line strength is resolution-independent.
- for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,a=soft[i-w-1],b=soft[i-w],c=soft[i-w+1],d=soft[i-1],e=soft[i+1],f=soft[i+w-1],g=soft[i+w],z=soft[i+w+1];
-  const dx=c+2*e+z-a-2*d-f,dy=f+2*g+z-a-2*b-c;edge[i]=Math.hypot(dx,dy)*.25*k}
+ const edge=engine.sobel(soft,w,h,k);
  return {w,h,N,k,lum,soft,broad,edge};
 }
 
 // colour-smoothed RGB for watercolour washes, computed on demand and kept on the analysis
 function colorLayer(A,src){
  if(A.col)return A.col;const N=A.N,p=src.data,r=(3+5*(1-A.detail))*A.k,ch=new Float32Array(N),col=[];
- for(let c=0;c<3;c++){for(let i=0;i<N;i++)ch[i]=p[i*4+c];col.push(Mask.gaussianish(ch,A.w,A.h,r))}
+ for(let c=0;c<3;c++){for(let i=0;i<N;i++)ch[i]=p[i*4+c];col.push(engine.gaussian(ch,A.w,A.h,r))}
  return A.col=col;
 }
 
@@ -140,13 +157,15 @@ function washBase(A,s,x,y,i,paper,out,amount){
 }
 const WASH_STYLES={watercolor:s=>.35+.6*s.wash,mixed:s=>.25+.55*s.wash};
 
-function renderInner(src,s,analysis){
+// region (optional) limits work to the mask's bounding box, used for big exports.
+function renderInner(src,s,analysis,region){
  const A=analysis||analyze(src,s.detail);A.detail=s.detail;const w=A.w,h=A.h,p=src.data,out=makeBuffer(w,h),o=out.data;
  const fn=INNER[s.style]||INNER.pencil,ink=parseColor(s.ink,[29,36,51]),paper=parseColor(s.paper,[250,246,236]);
  A.sharp=.65+s.contrast*1.6;A.st=.45+s.strength*.85;A.light=v=>clamp(128+(v-128)*A.sharp);
  const keep=clamp01(s.colorKeep),washOf=WASH_STYLES[s.style],washAmt=washOf?washOf(s):0,base=[0,0,0];
  if(washOf)colorLayer(A,src);
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+ const R=region||{x0:0,y0:0,x1:w-1,y1:h-1};
+ for(let y=R.y0;y<=R.y1;y++)for(let x=R.x0;x<=R.x1;x++){
   const i=y*w+x,j=i*4,a=fn(A,s,x,y,i);
   if(washOf)washBase(A,s,x,y,i,paper,base,washAmt);
   else for(let c=0;c<3;c++)base[c]=paper[c]+(p[j+c]-paper[c])*keep;
@@ -160,7 +179,7 @@ function renderInner(src,s,analysis){
 function blurRGB(buf,radius){
  if(!(radius>=.5))return copyBuffer(buf);
  const w=buf.width,h=buf.height,N=w*h,p=buf.data,out=copyBuffer(buf),o=out.data,ch=new Float32Array(N);
- for(let c=0;c<3;c++){for(let i=0;i<N;i++)ch[i]=p[i*4+c];const b=Mask.gaussianish(ch,w,h,radius);for(let i=0;i<N;i++)o[i*4+c]=b[i]}
+ for(let c=0;c<3;c++){for(let i=0;i<N;i++)ch[i]=p[i*4+c];const b=engine.gaussian(ch,w,h,radius);for(let i=0;i<N;i++)o[i*4+c]=b[i]}
  return out;
 }
 
@@ -185,28 +204,79 @@ function blend(inner,outer,alpha){
  return out;
 }
 
+// ---------- paper texture & splatter (applied to the composite) ----------
+function mulberry32(seed){let t=seed>>>0;return ()=>{t=t+0x6D2B79F5>>>0;let r=Math.imul(t^t>>>15,1|t);r^=r+Math.imul(r^r>>>7,61|r);return ((r^r>>>14)>>>0)/4294967296}}
+
+// Grain + soft fibres, scaled like the styles so preview and export match. Values around 1.
+function paperMap(w,h,seed){
+ const k=Math.max(w,h)/REFERENCE,m=new Float32Array(w*h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const fine=valueNoise(x/(1.4*k),y/(1.4*k),seed),mid=valueNoise(x/(7*k),y/(7*k),seed+1),fib=valueNoise(x/(26*k),y/(2.2*k),seed+2);
+  m[y*w+x]=(fine-.5)*.55+(mid-.5)*.35+(fib-.5)*.25;
+ }
+ return m;
+}
+function applyTexture(buf,amount,map){
+ if(!(amount>0))return buf;const d=buf.data,a=clamp01(amount)*.16;
+ for(let i=0,j=0;i<map.length;i++,j+=4){const f=1+map[i]*a;d[j]=clamp(d[j]*f);d[j+1]=clamp(d[j+1]*f);d[j+2]=clamp(d[j+2]*f)}
+ return buf;
+}
+
+// Pigment droplets around and inside the focus area. Positions come from a seeded
+// generator in normalized space, so the same splatter appears in preview and export.
+function applySplatter(buf,src,alpha,s){
+ const amt=clamp01(s.splatter);if(!(amt>0))return buf;
+ const w=buf.width,h=buf.height,d=buf.data,M=Math.max(w,h),rnd=mulberry32((s.seed|0)*7919+1),ink=parseColor(s.ink,[29,36,51]);
+ const colourful=s.style==='watercolor'||s.style==='mixed',count=Math.round(amt*140);
+ const dot=(cx,cy,r,col,op)=>{
+  const x0=Math.max(0,Math.floor(cx-r-1)),x1=Math.min(w-1,Math.ceil(cx+r+1)),y0=Math.max(0,Math.floor(cy-r-1)),y1=Math.min(h-1,Math.ceil(cy+r+1)),seed=(cx*13+cy*7)|0;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const dx=x+.5-cx,dy=y+.5-cy,ang=Math.atan2(dy,dx),edge=r*(.85+.3*valueNoise(ang*1.6+3,seed*.01,seed)),q=Math.hypot(dx,dy)/edge;
+   if(q>=1.15)continue;const cov=op*smoothstep(1.15,.85,q),ring=1-.18*smoothstep(.55,.95,q),j=(y*w+x)*4;
+   for(let c=0;c<3;c++)d[j+c]=clamp(d[j+c]+(col[c]*ring-d[j+c])*cov);
+  }};
+ let placed=0;
+ for(let tries=0;placed<count&&tries<count*12;tries++){
+  const nx=rnd(),ny=rnd(),u=rnd(),r=(.0015+.009*u*u)*M,op=.22+.35*rnd();
+  const px=Math.min(w-1,Math.floor(nx*w)),py=Math.min(h-1,Math.floor(ny*h)),a=alpha[py*w+px];
+  // most drops sit in the feathered transition, some inside, none far outside
+  const keep=a<.04?0:a<.96?.85:.3;if(rnd()>keep)continue;
+  let col=ink;
+  if(colourful){const j=(py*w+px)*4,r0=src.data[j],g0=src.data[j+1],b0=src.data[j+2],L=r0*.299+g0*.587+b0*.114;col=[r0,g0,b0].map(v=>clamp(L+(v-L)*1.5))}
+  dot(nx*w,ny*h,r,col,op);placed++;
+  if(rnd()<.45)for(let n=2+Math.floor(rnd()*3);n>0;n--){const t=rnd()*Math.PI*2,dd=r*(1.6+2*rnd());dot(nx*w+Math.cos(t)*dd,ny*h+Math.sin(t)*dd,r*(.18+.2*rnd()),col,op*.9)}
+ }
+ return buf;
+}
+
+function alphaBox(alpha,w,h){let x0=w,y0=h,x1=-1,y1=-1;for(let y=0;y<h;y++){const row=y*w;for(let x=0;x<w;x++)if(alpha[row+x]>0){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}return x1<0?null:{x0,y0,x1,y1}}
+
 const INNER_KEYS=['style','strength','detail','contrast','ink','paper','wash','colorKeep'];
 const OUTER_KEYS=['keepOriginal','blur','fade','desaturate','brightness','paper'];
 const keyOf=(s,keys)=>keys.map(k=>s[k]).join('|');
 
 // A renderer keeps the layers of one source image, so moving the mask only
 // re-feathers and re-blends, and outer sliders do not re-run the inner style.
-function createRenderer(){
- let src=null,analysis=null,analysisKey='',inner=null,innerKey='',outer=null,outerKey='',alpha=null,alphaKey='';
+// options.crop: render the inner style only inside the mask's bounding box (export path).
+function createRenderer(options){
+ const crop=!!(options&&options.crop);
+ let src=null,analysis=null,analysisKey='',inner=null,innerKey='',outer=null,outerKey='',alpha=null,alphaKey='',paper=null,paperKey='';
  function render(source,mask,over){
   const s=settings(over),w=source.width,h=source.height;
-  if(source!==src){src=source;analysis=inner=outer=alpha=null;analysisKey=innerKey=outerKey=alphaKey=''}
+  if(source!==src){src=source;analysis=inner=outer=alpha=paper=null;analysisKey=innerKey=outerKey=alphaKey=paperKey=''}
   const ak=JSON.stringify(mask||null)+'|'+s.feather;
   if(ak!==alphaKey){alpha=Mask.alphaMap(mask,w,h,s.feather);alpha.range=Mask.alphaRange(alpha);alphaKey=ak}
   const range=alpha.range;
   if(range.min<1){const k=keyOf(s,OUTER_KEYS);if(k!==outerKey){outer=renderOuter(source,s);outerKey=k}}
   if(range.max>0){
    if(String(s.detail)!==analysisKey){analysis=analyze(source,s.detail);analysisKey=String(s.detail);innerKey=''}
-   const k=keyOf(s,INNER_KEYS);if(k!==innerKey){inner=renderInner(source,s,analysis);innerKey=k}
+   const region=crop?alphaBox(alpha,w,h):null,k=keyOf(s,INNER_KEYS)+(region?'|'+JSON.stringify(region):'');
+   if(k!==innerKey){inner=renderInner(source,s,analysis,region);innerKey=k}
   }
-  if(range.max<=0)return {image:copyBuffer(outer),alpha};
-  if(range.min>=1)return {image:copyBuffer(inner),alpha};
-  return {image:blend(inner,outer,alpha),alpha};
+  const image=range.max<=0?copyBuffer(outer):range.min>=1?copyBuffer(inner):blend(inner,outer,alpha);
+  applySplatter(image,source,alpha,s);
+  if(s.texture>0){if(paperKey!==String(s.seed)){paper=paperMap(w,h,s.seed|0);paperKey=String(s.seed)}applyTexture(image,s.texture,paper)}
+  return {image,alpha};
  }
  return {render,reset(){src=null}};
 }
@@ -222,5 +292,5 @@ function fileName(original,style,format,date){
  return base+'_sketch-focus_'+style+'_'+ts+'.'+ext;
 }
 
-return {DEFAULTS,STYLES,PRESETS,applyPreset,createRenderer,settings,parseColor,makeBuffer,copyBuffer,analyze,renderInner,renderOuter,blurRGB,blend,render,fileName,hash,valueNoise};
+return {DEFAULTS,STYLES,PRESETS,applyPreset,createRenderer,engine,registerEngine,resetEngine,paperMap,applyTexture,applySplatter,mulberry32,settings,parseColor,makeBuffer,copyBuffer,analyze,renderInner,renderOuter,blurRGB,blend,render,fileName,hash,valueNoise};
 });
