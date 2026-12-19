@@ -22,3 +22,11 @@ test('restore-layout action and shortcut exist',()=>{
 test('focusing the mask overlay does not scroll its containers',()=>{
   assert.match(read('focus-ui.js'),/over\.focus\(\{preventScroll:true\}\)/);
 });
+test('toolbar wraps to a second row instead of clipping buttons on narrow or zoomed windows',()=>{
+  const html=read('index.html');
+  assert.match(html,/grid-template-rows:38px minmax\(44px,auto\) minmax\(0,1fr\) 92px 26px;/);
+  assert.match(html,/#optbar\{grid-area:opts;display:flex;flex-wrap:wrap;/);
+});
+test('Ctrl+Shift+L also resets an accidental window zoom in the desktop app',()=>{
+  assert.match(read('electron/main.cjs'),/before-input-event[\s\S]*setZoomFactor\(1\)/);
+});
