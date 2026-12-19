@@ -1,0 +1,3 @@
+{ "schemaVersion": 1, "id": "community.ocr-lang.fra", "name": "OCR tiếng Pháp (tessdata_fast)", "version": "4.1.0", "type": "ocr-language", "runtime": "tesseract",
+  "platform": ["any"], "offline": true, "dependencies": [], "permissions": ["local-image-processing"], "license": "Apache-2.0",
+  "developer": "Tesseract OCR", "description": "Ví dụ gói bên thứ ba: dữ liệu OCR tiếng Pháp.", "config": { "language": "fra" } }

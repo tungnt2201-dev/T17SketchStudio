@@ -281,7 +281,9 @@ function init(host){
   setActive(on){active=!!on;if(!active){poly=null;drag=null}refresh()},
   toggleOriginal(){showOriginal=!showOriginal;schedule();return showOriginal},
   getState(){return {mask:Mask.cloneMask(mask),settings:Object.assign({},s),tool,selected,polygonPoints:poly?poly.length:0,undo:undoStack.length,redo:redoStack.length}},
-  setSettings(next){s=FR.settings(next);writeInputs();schedule()}
+  setSettings(next){s=FR.settings(next);writeInputs();schedule()},
+  // Semantic Vision: add recognised regions as normal, editable selection shapes (one undo step).
+  addShapes(shapes,opts){const ok=(shapes||[]).filter(x=>x&&Mask.isUsable(x,.002));if(!ok.length)return 0;commit();if(opts&&opts.replace)mask.shapes=[];for(const x of ok)mask.shapes.push(JSON.parse(JSON.stringify(x)));selected=mask.shapes.length-1;refresh();schedule();return ok.length}
  };
 }
 
