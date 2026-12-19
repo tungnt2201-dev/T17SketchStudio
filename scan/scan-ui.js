@@ -358,27 +358,40 @@ async function exportAll(){const list=H.images();if(!list.length||U.busyExport)r
  catch(e){msg('Lỗi khi xuất hàng loạt: '+e.message)}finally{busy(false);H.busy(false);prog.hidden=true;cancel.hidden=true;U.busyExport=false;U.cancel=false}}
 
 /* ---------------- keyboard (only while Smart Scan is active) ---------------- */
-function onKey(e){const k=e.key,ctrl=e.ctrlKey||e.metaKey,low=k.toLowerCase();if(e.target.matches&&e.target.matches('input,select,textarea'))return ctrl&&(low==='z'||low==='y')?false:false;
- if(ctrl&&(low==='y'||(e.shiftKey&&low==='z'))){e.preventDefault();redo();return true}if(ctrl&&low==='z'){e.preventDefault();undo();return true}if(ctrl)return false;
- if(k==='Enter'){if(U.pendingCrop){applyCrop();return true}if(U.view==='page'){setView('result');return true}return false}
- if(k==='Escape'){if(drag){drag=null;drawOverlay();return true}if(U.pendingCrop){U.pendingCrop=null;setHint('');drawOverlay();return true}if(U.tool!=='move'){setTool('move');if(U.view==='page')setView('result');return true}return false}
- if(k===' '){U.space=true;stage.classList.add('ss-move');e.preventDefault();return true}
- const T={v:'move',k:'corners',x:'crop',b:'brush',e:'eraser',l:'lasso',p:'protect'};if(T[low]&&!e.shiftKey){setTool(T[low]);return true}
- if(low==='r'){rotate(e.shiftKey?-1:1);return true}
- if(low==='c'){setView(U.view==='compare'?'result':'compare');return true}if(low==='o'){setView(U.view==='original'?'result':'original');return true}
- if(low==='t'){U.showOcr=!U.showOcr;lss('showOcr',U.showOcr);buildPanel();drawOverlay();return true}
- if(k==='['||k===']'){U.brush=clamp(U.brush*(k===']'?1.25:.8),.003,.08);buildPanel();drawOverlay();return true}
- if(k==='0'){U.zoom='fit';layout();drawOverlay();return true}if(k==='1'){zoomTo(1);return true}
- if(k==='+'||k==='='){zoomTo(U.scale*1.25);return true}if(k==='-'||k==='_'){zoomTo(U.scale/1.25);return true}
- if(k==='Delete'||k==='Backspace'){act('popEdit');return true}
- return false}
+// Keyboard: registered in the app-wide shortcut registry (shortcuts.js), scope "scan" (declared by app.js).
+function registerKeys(K){if(!K)return;const G='Smart Scan',has=()=>U.active&&!!U.entry,sc='scan';
+ const T=(id,label,key)=>({id:'scan.tool.'+id,label:'Công cụ: '+label,group:G,scope:sc,keys:[key],enabled:has,run:()=>setTool(id)});
+ K.registerAll([
+  T('move','Di chuyển / xem','V'),T('corners','Sửa 4 góc giấy (nắn phối cảnh)','K'),T('crop','Cắt khung','X'),T('brush','Cọ khôi phục nét','B'),T('eraser','Tẩy','E'),T('lasso','Lasso (bảo vệ / tẩy / khôi phục)','L'),T('protect','Vùng bảo vệ chữ nhật','P'),
+  {id:'scan.undo',label:'Hoàn tác (Smart Scan)',group:G,scope:sc,keys:['Ctrl+Z'],repeat:true,enabled:has,run:undo},
+  {id:'scan.redo',label:'Làm lại (Smart Scan)',group:G,scope:sc,keys:['Ctrl+Y','Ctrl+Shift+Z'],repeat:true,enabled:has,run:redo},
+  {id:'scan.rotateRight',label:'Xoay phải 90°',group:G,scope:sc,keys:['R'],enabled:has,run:()=>rotate(1)},
+  {id:'scan.rotateLeft',label:'Xoay trái 90°',group:G,scope:sc,keys:['Shift+R'],enabled:has,run:()=>rotate(-1)},
+  {id:'scan.compare',label:'So sánh trước / sau',group:G,scope:sc,keys:['C'],enabled:has,run:()=>setView(U.view==='compare'?'result':'compare')},
+  {id:'scan.original',label:'Xem ảnh gốc',group:G,scope:sc,keys:['O'],enabled:has,run:()=>setView(U.view==='original'?'result':'original')},
+  {id:'scan.ocrBoxes',label:'Hiện / ẩn khung chữ OCR',group:G,scope:sc,keys:['T'],enabled:has,run:()=>{U.showOcr=!U.showOcr;lss('showOcr',U.showOcr);buildPanel();drawOverlay()}},
+  {id:'scan.brushSmaller',label:'Cọ nhỏ hơn',group:G,scope:sc,keys:['['],repeat:true,enabled:has,run:()=>{U.brush=clamp(U.brush*.8,.003,.08);buildPanel();drawOverlay()}},
+  {id:'scan.brushBigger',label:'Cọ lớn hơn',group:G,scope:sc,keys:[']'],repeat:true,enabled:has,run:()=>{U.brush=clamp(U.brush*1.25,.003,.08);buildPanel();drawOverlay()}},
+  {id:'scan.fit',label:'Vừa khung',group:G,scope:sc,keys:['0','Ctrl+0'],enabled:has,run:()=>{U.zoom='fit';layout();drawOverlay()}},
+  {id:'scan.actual',label:'Kích thước thật (100%)',group:G,scope:sc,keys:['1','Ctrl+1'],enabled:has,run:()=>zoomTo(1)},
+  {id:'scan.zoomIn',label:'Phóng to',group:G,scope:sc,keys:['+','=','Ctrl+=','Ctrl++'],repeat:true,enabled:has,run:()=>zoomTo(U.scale*1.25)},
+  {id:'scan.zoomOut',label:'Thu nhỏ',group:G,scope:sc,keys:['-','_','Ctrl+-'],repeat:true,enabled:has,run:()=>zoomTo(U.scale/1.25)},
+  {id:'scan.popEdit',label:'Bỏ thao tác chỉnh tay cuối',group:G,scope:sc,keys:['Delete','Backspace'],enabled:has,run:()=>act('popEdit')},
+  {id:'scan.apply',label:'Áp dụng khung cắt / nắn góc',group:G,scope:sc,keys:['Enter'],enabled:()=>has()&&(!!U.pendingCrop||U.view==='page'),run:()=>{if(U.pendingCrop)applyCrop();else setView('result')}},
+  {id:'scan.escape',label:'Hủy thao tác / về công cụ Di chuyển',group:G,scope:sc,keys:['Escape'],override:true,enabled:has,run:()=>{if(drag){drag=null;drawOverlay()}else if(U.pendingCrop){U.pendingCrop=null;setHint('');drawOverlay()}else if(U.tool!=='move'){setTool('move');if(U.view==='page')setView('result')}else document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'))}},
+  {id:'scan.pan',label:'Giữ để kéo ảnh tạm thời',group:G,scope:sc,keys:['Space'],fixed:true,enabled:has,run:()=>{if(!U.space){U.space=true;stage.classList.add('ss-move')}}}
+ ]);
+ // right click on the page: tools, views and edit actions
+ K.contextMenu('#scanStage',()=>{if(!U.active)return null;if(!U.entry)return [{cmd:'file.open'},{cmd:'file.paste'}];const c=id=>({cmd:'scan.tool.'+id,checked:U.tool===id});
+  return [c('move'),c('corners'),c('crop'),c('brush'),c('eraser'),c('lasso'),c('protect'),'-',{cmd:'scan.compare',checked:U.view==='compare'},{cmd:'scan.original',checked:U.view==='original'},{cmd:'scan.ocrBoxes',checked:!!U.showOcr},'-',
+   {cmd:'scan.rotateLeft'},{cmd:'scan.rotateRight'},{cmd:'scan.popEdit'},{cmd:'scan.undo'},{cmd:'scan.redo'},'-',{cmd:'scan.fit'},{cmd:'scan.actual'},'-',{cmd:'file.export'},{cmd:'scan.exportAll'}]})}
 function onKeyUp(e){if(e.key===' '){U.space=false;refreshTools()}}
 
 /* ---------------- public ---------------- */
-function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=stageHTML();hint=stage.querySelector('.ss-hint');panel.classList.add('ss-panel');panel.innerHTML=panelHTML();bindStage();bindPanel();buildPanel();
+function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=stageHTML();hint=stage.querySelector('.ss-hint');panel.classList.add('ss-panel');panel.innerHTML=panelHTML();bindStage();bindPanel();buildPanel();registerKeys(window.T17Keys);
  return {setActive(on){U.active=!!on;if(on){U.zoom='fit';buildPanel();render()}else{setHint('');hideLoupe()}},
   setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel()}render()},
-  forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKey,onKeyUp,
+  forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,
   state:U,job:()=>U.entry&&U.entry.scan&&U.entry.scan.job,render,runOcr,setView,setTool,act,engine:Eng,applyCrop,
   setCrop(r){U.pendingCrop=r;applyCrop()},addEdit(e){const pg=page(U.entry);pg.job.edits.push(e);commit();return render()},setMode(m){const pg=page(U.entry);pg.job.mode=m;pg.job.params=Object.assign({},Scan.MODE[m].params);commit();buildPanel();return render()}}}
 window.T17ScanUI={init};
