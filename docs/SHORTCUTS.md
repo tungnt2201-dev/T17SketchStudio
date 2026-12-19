@@ -20,6 +20,7 @@ T17 Sketch Studio có **một hệ thống phím tắt chung cho cả ứng dụ
 | Ảnh nhỏ ở dải phim | Xem, mở trong Studio/Sketch Focus, xuất ảnh này, đóng, đóng các ảnh khác, đóng tất cả |
 | Danh sách vùng (layer) Sketch Focus | Vùng mới, nhân bản, đưa lên/xuống, chọn vùng trên/dưới, xóa vùng |
 | Ảnh trong Sketch Focus | Chọn công cụ, vùng (layer), xóa / bỏ chọn / đảo / xóa toàn bộ mask, hoàn tác, viền, xem ảnh gốc, splatter, xuất. Nhấp phải lên một hình sẽ chọn hình đó |
+| Trang trong Smart Scan | Chọn công cụ, so sánh / ảnh gốc / khung OCR, xoay, bỏ thao tác chỉnh tay, hoàn tác, vừa khung, xuất ảnh / xuất hàng loạt |
 | Bảng Semantic Vision | Phân tích, Magic Select, xóa vùng đã chọn, AI Module Manager |
 | Thư viện Harvester / khung xem lớn | Như trước (xem, tải, mở trong Studio, sao chép địa chỉ, chọn…) — nay dùng chung kiểu menu |
 | Ô nhập chữ | Hoàn tác, Cắt, Sao chép, Dán, Xóa, Chọn tất cả (tiếng Việt) |
@@ -36,6 +37,7 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 | Chế độ Studio | `F1` |
 | Chế độ Sketch Focus | `F2` |
 | Image Harvester | `F3` |
+| Chế độ Smart Scan (scan tài liệu) | `F4` |
 | Khôi phục giao diện / thanh công cụ | `Ctrl+Shift+L` |
 | Toàn màn hình | `F11` |
 | Bảng phím tắt | `?` · `Ctrl+/` |
@@ -44,7 +46,7 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 | Dán ảnh từ bộ nhớ tạm | `Ctrl+V` |
 | AI Module Manager… | — |
 
-### Studio và Sketch Focus (ảnh đang mở)
+### Studio, Sketch Focus và Smart Scan (ảnh đang mở)
 
 | Lệnh | Phím |
 |---|---|
@@ -179,6 +181,23 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 | Chọn / bỏ chọn ảnh đang xem | `Enter` |
 | Mở ảnh đang xem trong Studio | `Ctrl+E` |
 | Mở ảnh đang xem trong Sketch Focus | `Ctrl+Shift+E` |
+
+### Smart Scan (F4)
+
+| Lệnh | Phím |
+|---|---|
+| Công cụ: Di chuyển / xem · Sửa 4 góc giấy · Cắt khung | `V` · `K` · `X` |
+| Công cụ: Cọ khôi phục nét · Tẩy · Lasso · Vùng bảo vệ | `B` · `E` · `L` · `P` |
+| Áp dụng khung cắt / nắn góc | `Enter` |
+| Hủy thao tác / về công cụ Di chuyển | `Esc` |
+| Xoay phải / trái 90° | `R` · `Shift+R` |
+| So sánh trước / sau · Ảnh gốc · Khung chữ OCR | `C` · `O` · `T` |
+| Cọ nhỏ hơn / lớn hơn | `[` · `]` |
+| Vừa khung · 100% · Phóng to · Thu nhỏ | `0` · `1` · `+` · `−` |
+| Bỏ thao tác chỉnh tay cuối | `Delete` · `Backspace` |
+| Hoàn tác / Làm lại | `Ctrl+Z` · `Ctrl+Y` |
+| Giữ để kéo ảnh | `Space` |
+| Smart Scan · xuất tất cả ảnh (hàng loạt) | `Ctrl+Shift+S` |
 
 ### Hộp thoại
 
