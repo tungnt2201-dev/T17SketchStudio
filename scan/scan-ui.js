@@ -69,11 +69,19 @@ async function storeKey(en){try{if(window.T17VisionEngine)return await window.T1
 async function restoreSaved(en){const pg=en.scan;try{const k=await storeKey(en);pg.key=k;const saved=ls('job.'+k,null);if(saved&&saved.job&&saved.job.version===1&&!pg.touched){pg.job=Object.assign(Scan.defaultJob(saved.job.mode),saved.job);pg.ocr=saved.ocr||null;pg.last=JSON.stringify(pg.job);pg.restored=true;if(U.entry===en){buildPanel();render();msg('Đã khôi phục cấu hình scan đã lưu cho ảnh này')}}}catch(e){}pg.loaded=true}
 let saveT=null;function save(en){clearTimeout(saveT);saveT=setTimeout(async()=>{const pg=en.scan;if(!pg)return;const k=pg.key||await storeKey(en);pg.key=k;lss('job.'+k,{job:pg.job,ocr:pg.ocr,at:Date.now()});
  const idx=ls('index',[]).filter(x=>x!==k);idx.push(k);while(idx.length>150){const old=idx.shift();try{localStorage.removeItem(LS+'job.'+old)}catch(e){}}lss('index',idx)},400)}
-function commit(en){en=en||U.entry;if(!en)return;const pg=page(en),s=JSON.stringify(pg.job);if(s===pg.last)return;pg.history.push(pg.last);if(pg.history.length>80)pg.history.shift();pg.future=[];pg.last=s;pg.touched=true;save(en);updateUndo()}
-function undo(){const en=U.entry;if(!en)return;const pg=page(en);if(!pg.history.length)return;pg.future.push(pg.last);pg.last=pg.history.pop();pg.job=JSON.parse(pg.last);save(en);buildPanel();render();msg('Đã hoàn tác')}
-function redo(){const en=U.entry;if(!en)return;const pg=page(en);if(!pg.future.length)return;pg.history.push(pg.last);pg.last=pg.future.pop();pg.job=JSON.parse(pg.last);save(en);buildPanel();render();msg('Đã làm lại')}
-function updateUndo(){const pg=U.entry&&U.entry.scan;panel.querySelectorAll('[data-ss=undo]').forEach(b=>b.disabled=!pg||!pg.history.length);panel.querySelectorAll('[data-ss=redo]').forEach(b=>b.disabled=!pg||!pg.future.length);
- stage.querySelectorAll('[data-ss=undo]').forEach(b=>b.disabled=!pg||!pg.history.length);stage.querySelectorAll('[data-ss=redo]').forEach(b=>b.disabled=!pg||!pg.future.length)}
+// Undo / redo per page with T17History (history.js): many steps, memory-bounded, listed in the History popover.
+const JOBKEYS={mode:'Chế độ scan',params:'Thông số',quad:'Góc giấy',crop:'Cắt khung',rotate:'Xoay trang',edits:'Vùng chỉnh tay',autoCrop:'Tự cắt mép',deskew:'Chỉnh nghiêng',aspect:'Tỉ lệ trang',angle:'Góc nghiêng tinh chỉnh'};
+function hist(pg){if(!pg.hist&&window.T17History)pg.hist=window.T17History.create({limit:200,capture:()=>pg.last,
+  apply:str=>{pg.job=JSON.parse(str);pg.last=str;const en=U.entry;if(en&&en.scan===pg){save(en);buildPanel();render()}},onChange:()=>{updateUndo();if(H&&H.onHistory)H.onHistory()}});return pg.hist}
+function labelFor(a,b){try{const x=JSON.parse(a),y=JSON.parse(b),ch=Object.keys(JOBKEYS).filter(k=>JSON.stringify(x[k])!==JSON.stringify(y[k]));
+  const k=ch.includes('params')&&!ch.includes('mode')?Object.keys(Object.assign({},x.params,y.params)).filter(q=>x.params[q]!==y.params[q]):[];
+  if(k.length===1)return 'Chỉnh '+(PARAMS[k[0]]?PARAMS[k[0]][0]:{colour:'Màu',pattern:'Xóa nền kẻ',blueprintColour:'Màu nền blueprint'}[k[0]]||k[0]);
+  return ch.length?ch.map(k=>JOBKEYS[k]).join(', '):'Chỉnh Smart Scan'}catch(e){return 'Chỉnh Smart Scan'}}
+function commit(en){en=en||U.entry;if(!en)return;const pg=page(en),s=JSON.stringify(pg.job);if(s===pg.last)return;const h=hist(pg),before=pg.last;
+ pg.last=s;const label=labelFor(before,s);if(h)h.commit(label,{before,merge:label});pg.touched=true;save(en);updateUndo()}
+function undo(){const en=U.entry;if(!en)return;const h=hist(page(en));const l=h&&h.undo();if(l)msg('Đã hoàn tác: '+l)}
+function redo(){const en=U.entry;if(!en)return;const h=hist(page(en));const l=h&&h.redo();if(l)msg('Đã làm lại: '+l)}
+function updateUndo(){const pg=U.entry&&U.entry.scan,h=pg&&hist(pg),u=!h||!h.canUndo,r=!h||!h.canRedo;for(const root of [panel,stage]){if(!root)continue;root.querySelectorAll('[data-ss=undo]').forEach(b=>b.disabled=u);root.querySelectorAll('[data-ss=redo]').forEach(b=>b.disabled=r)}}
 const geomSig=j=>JSON.stringify([j.quad,j.rotate,j.skew,j.angle,j.crop,j.aspect,j.deskew]);
 function userPresets(){return ls('presets',[])}
 function presetOf(job,name){return {name,mode:job.mode,params:Object.assign({},job.params),autoCrop:job.autoCrop,deskew:job.deskew,aspect:job.aspect}}
@@ -180,7 +188,12 @@ let rT=null;function scheduleRender(){clearTimeout(rT);rT=setTimeout(render,140)
 function exportJob(pg){return Object.assign({},pg.job,{autoCrop:pg.job.autoCrop&&!pg.detected})}
 function absorb(pg,meta){if(!pg.job.quad&&pg.job.autoCrop&&!pg.detected&&meta.detected){pg.detected=meta.detected;if(meta.quad){pg.job.quad=meta.quad;pg.job.quadSource='auto'}pg.last=JSON.stringify(pg.job)}
  if(pg.job.deskew&&pg.job.skew==null&&meta.skew!=null){pg.job.skew=meta.skew;pg.last=JSON.stringify(pg.job)}}
-async function render(){const en=U.entry;if(!U.active)return;stage.querySelector('[data-ss-empty]').hidden=!!en;if(!en){clearStage();return}
+// Latest wins: one page render at a time; changes made meanwhile are rendered once it finishes
+// (moving a slider fast does not queue a render per step in the worker).
+let running=null,again=false;
+function render(){if(running){again=true;return running}
+ running=(async()=>{do{again=false;await renderOnce()}while(again&&U.active)})().finally(()=>{running=null});return running}
+async function renderOnce(){const en=U.entry;if(!U.active)return;stage.querySelector('[data-ss-empty]').hidden=!!en;if(!en){clearStage();return}
  const tok=++U.token,pg=page(en);refreshTools();
  if(U.view==='page'||U.view==='original'){const c=photoCanvas(en,1800);mount(c);if(U.view==='page'&&!pg.job.quad&&!pg.detected){try{const r=await Eng.run('detect',en.id+'@'+srcLimit(en),pixels(en,srcLimit(en)));if(tok!==U.token)return;pg.detected=r.detected;drawOverlay()}catch(e){}}
   H.setInfo(en.img.naturalWidth+' × '+en.img.naturalHeight+' px · ảnh gốc');return}
@@ -390,8 +403,9 @@ function onKeyUp(e){if(e.key===' '){U.space=false;refreshTools()}}
 /* ---------------- public ---------------- */
 function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=stageHTML();hint=stage.querySelector('.ss-hint');panel.classList.add('ss-panel');panel.innerHTML=panelHTML();bindStage();bindPanel();buildPanel();registerKeys(window.T17Keys);
  return {setActive(on){U.active=!!on;if(on){U.zoom='fit';buildPanel();render()}else{setHint('');hideLoupe()}},
-  setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel()}render()},
-  forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,
+  setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel();updateUndo();if(H.onHistory)H.onHistory()}render()},
+  forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,undo,redo,
+  get history(){return U.entry?hist(page(U.entry)):null},
   state:U,job:()=>U.entry&&U.entry.scan&&U.entry.scan.job,render,runOcr,setView,setTool,act,engine:Eng,applyCrop,
   setCrop(r){U.pendingCrop=r;applyCrop()},addEdit(e){const pg=page(U.entry);pg.job.edits.push(e);commit();return render()},setMode(m){const pg=page(U.entry);pg.job.mode=m;pg.job.params=Object.assign({},Scan.MODE[m].params);commit();buildPanel();return render()}}}
 window.T17ScanUI={init};

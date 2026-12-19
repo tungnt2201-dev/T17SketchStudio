@@ -83,10 +83,11 @@ async function postProcess(en,r,ctx){
  return Object.assign({},r,{data:out.data,ms:r.ms+(calm?calm.ms:0),semantic:out.info});
 }
 
-// Sketch Focus: same protection rules on the Focus render (synchronous; calm variant = gentler Focus settings).
-function focusPost(en,img,ctx){
+// Sketch Focus: same protection rules on the Focus render (calm variant = gentler Focus settings).
+// ctx.renderWith may return a Promise (the Focus render runs in a worker), so this is async.
+async function focusPost(en,img,ctx){
  const sc=en.scene,needCalm=Apply.active(sc,null,'face').length>0,a=U.protect.faceCalm,s=ctx.settings||{};
- const calm=needCalm?ctx.renderWith({strength:(s.strength||.7)*(1-.45*a),detail:Math.min(1,(s.detail||.5)+(1-(s.detail||.5))*.35*a),texture:(s.texture||0)*(1-.6*a),splatter:0,contrast:(s.contrast||.5)*(1-.2*a)}):null;
+ const calm=needCalm?await ctx.renderWith({strength:(s.strength||.7)*(1-.45*a),detail:Math.min(1,(s.detail||.5)+(1-(s.detail||.5))*.35*a),texture:(s.texture||0)*(1-.6*a),splatter:0,contrast:(s.contrast||.5)*(1-.2*a)}):null;
  const o=ctx.original;if(!o||o.width!==img.width||o.height!==img.height)return img;
  const out=Apply.composite({styled:img.data,calm:calm&&calm.data,original:o.data,w:img.width,h:img.height,scene:sc,settings:U.protect});
  return {width:img.width,height:img.height,data:out.data};

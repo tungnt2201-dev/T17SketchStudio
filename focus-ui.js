@@ -8,7 +8,7 @@
 (function(){
 'use strict';
 const Mask=window.T17FocusMask,FR=window.T17FocusRender,FL=window.T17FocusLayers;
-const EXPORT_MAX=3000,HISTORY=60;
+const EXPORT_MAX=3000,HISTORY=200,H=window.T17History;
 
 // ---------- icons (inline SVG, 24px grid, stroke = currentColor) ----------
 const P={
@@ -114,6 +114,24 @@ function toolbarHTML(){
   '</div><div class="fx-context" id="fxContext"></div>';
 }
 
+// Client for focus-worker.js. render() resolves {image,ms}; sources are sent once per key.
+function createEngine(){
+ let w;try{w=new Worker('focus-worker.js')}catch(e){return null}
+ let job=0,dead=false;const waits=new Map();
+ w.onerror=ev=>{if(ev&&ev.preventDefault)ev.preventDefault();dead=true;for(const [,f] of waits)f({type:'error',error:'worker'});waits.clear()};
+ w.onmessage=ev=>{const m=ev.data,f=waits.get(m.job);if(f){waits.delete(m.job);f(m)}};
+ const call=msg=>new Promise(r=>{if(dead){r({type:'error',error:'worker'});return}const id=++job;waits.set(id,r);msg.job=id;w.postMessage(msg)});
+ const plain=o=>JSON.parse(JSON.stringify(o));
+ async function render(key,buf,doc,settings,over,crop){
+  const msg={type:'render',key,doc:plain(doc),settings:plain(settings),over:over?plain(over):null,crop:!!crop};
+  let m=await call(Object.assign({},msg));
+  if(m.type==='need'){const data=buf.data.slice(0);w.postMessage({type:'source',key,width:buf.width,height:buf.height,buffer:data.buffer},[data.buffer]);m=await call(Object.assign({},msg))}
+  if(m.type==='done')return {image:{width:m.width,height:m.height,data:new Uint8ClampedArray(m.buffer)},ms:m.ms};
+  throw new Error(m.error||'render');
+ }
+ return {render,close(){dead=true;w.terminate()}};
+}
+
 function init(host){
  let entry=null,preview=null,s=FR.settings(),tool='rect',selected=-1,drag=null,poly=null,hover=null,showOriginal=false,peek=false,token=0,lastMs=0,liveQueued=false,active=false,previewMax=900,presetPick='classic';
  // doc.layers is bottom -> top; `mask` always aliases the active layer's mask (the drawing tools edit it).
@@ -123,7 +141,9 @@ function init(host){
  function syncMask(){cur=Math.max(0,Math.min(doc.layers.length-1,cur));mask=L().mask}
  function setMask(m){L().mask=m;mask=m}
  const studioMode=typeof host.studioRender==='function'?'async':undefined;
- const renderer=FL.createCompositor({studio:studioMode}),undoStack=[],redoStack=[];
+ const renderer=FL.createCompositor({studio:studioMode});
+ // Off-thread renderer (focus-worker.js). Falls back to this thread when workers are unavailable.
+ let engine=host.worker===false?null:createEngine();
 
  // ----- DOM -----
  const panel=host.panel;panel.classList.add('fx-panel');panel.innerHTML=panelHTML();
@@ -148,7 +168,8 @@ function init(host){
   q('#focusStyle').value=L().filter;q('#focusTrans').value=L().transition.type;q('#focusLumaMode').value=L().transition.lumaMode;q('#focusBg').value=doc.background.filter;
   syncFilterUI();syncTransUI();syncOuter();markPreset();renderLayers()}
  function syncOuter(){const off=!!s.keepOriginal||FL.isStudio(doc.background.filter);panel.querySelectorAll('[data-outer]').forEach(f=>{f.classList.toggle('off',off);f.querySelector('input').disabled=off});const ko=panel.querySelector('[data-focus="keepOriginal"]');if(ko)ko.disabled=FL.isStudio(doc.background.filter)}
- inputs.forEach(e=>e.addEventListener('input',()=>{readInput(e);syncOuter();if(e.dataset.focus==='lopacity')renderLayers();schedule()}));
+ const labelOf=e=>{const l=e.id&&panel.querySelector('label[for="'+e.id+'"]');return (l?l.textContent:e.closest('label')?e.closest('label').textContent:cid(e)).trim()};
+ inputs.forEach(e=>e.addEventListener('input',()=>{commit('Chỉnh '+labelOf(e)+(LK.has(cid(e))||/^(feather|tr_|lopacity)/.test(cid(e))?' · '+L().name:''),{merge:'in:'+cid(e)+':'+L().id});readInput(e);syncOuter();if(e.dataset.focus==='lopacity')renderLayers();schedule()}));
  // ----- filter of the active layer -----
  function syncFilterUI(){
   const f=L().filter,studio=FL.isStudio(f),F=window.T17Filters,box=q('#focusStudioParams');
@@ -161,17 +182,17 @@ function init(host){
    if(p.type==='int')return '<div class="fx-field"><div class="fx-row"><label>'+p.label+'</label><output>'+cfg[k]+'</output></div><input type="range" min="'+p.min+'" max="'+p.max+'" step="1" value="'+cfg[k]+'" data-sp="'+k+'" data-int></div>';
    return '<div class="fx-field"><div class="fx-row"><label>'+p.label+'</label><output>'+Math.round(cfg[k]*100)+'%</output></div><input type="range" min="0" max="100" value="'+Math.round(cfg[k]*100)+'" data-sp="'+k+'"></div>'}).join('')+
    '<button type="button" class="fx-btn wide ghost" id="focusStudioReset">'+icon('reseed')+'<span>Về thông số mặc định của bộ lọc</span></button>';
-  box.querySelectorAll('[data-sp]').forEach(e=>e.addEventListener('input',()=>{const k=e.dataset.sp,o=e.parentNode.querySelector('output');
+  box.querySelectorAll('[data-sp]').forEach(e=>e.addEventListener('input',()=>{const k=e.dataset.sp,o=e.parentNode.querySelector('output');commit('Chỉnh '+(P[k]&&P[k].label||k)+' · '+L().name,{merge:'sp:'+k+':'+L().id});
    L().params[k]=e.tagName==='SELECT'?e.value:e.dataset.int!=null?+e.value:+e.value/100;if(o)o.textContent=e.dataset.int!=null?e.value:e.value+'%';schedule()}));
-  box.querySelector('#focusStudioReset').onclick=()=>{L().params={};syncFilterUI();schedule()};
+  box.querySelector('#focusStudioReset').onclick=()=>{commit('Thông số mặc định · '+L().name);L().params={};syncFilterUI();schedule()};
  }
- function setFilter(f){const l=L();if(l.filter===f)return;l.filter=f;if(!FL.isStudio(f))l.settings.style=f.slice(6);l.params={};syncFilterUI();renderLayers();schedule()}
+ function setFilter(f){const l=L();if(l.filter===f)return;commit('Đổi bộ lọc: '+FL.filterLabel(f)+' · '+l.name);l.filter=f;if(!FL.isStudio(f))l.settings.style=f.slice(6);l.params={};syncFilterUI();renderLayers();schedule()}
  q('#focusStyle').addEventListener('change',e=>setFilter(e.target.value));
  function syncTransUI(){const t=L().transition.type;panel.querySelectorAll('[data-trshow]').forEach(d=>d.hidden=d.dataset.trshow!==t);
   const lab=panel.querySelector('label[for="fx_feather"]');if(lab)lab.textContent={feather:'Feather mép',linear:'Độ dài gradient',radial:'Độ rộng vùng mờ dần',luminosity:'Feather mép',bleed:'Độ rộng vệt loang'}[t]||'Độ rộng chuyển tiếp'}
- q('#focusTrans').addEventListener('change',e=>{L().transition.type=e.target.value;syncTransUI();renderLayers();schedule()});
- q('#focusLumaMode').addEventListener('change',e=>{L().transition.lumaMode=e.target.value;schedule()});
- q('#focusBg').addEventListener('change',e=>{doc.background={filter:e.target.value,params:{}};syncOuter();schedule()});
+ q('#focusTrans').addEventListener('change',e=>{commit('Kiểu chuyển · '+L().name);L().transition.type=e.target.value;syncTransUI();renderLayers();schedule()});
+ q('#focusLumaMode').addEventListener('change',e=>{commit('Vùng độ sáng · '+L().name);L().transition.lumaMode=e.target.value;schedule()});
+ q('#focusBg').addEventListener('change',e=>{commit('Bộ lọc nền');doc.background={filter:e.target.value,params:{}};syncOuter();schedule()});
 
  // ----- layers list -----
  function renderLayers(){
@@ -181,41 +202,43 @@ function init(host){
   rows.push('<div class="fx-layer base"><i></i><span class="fx-lname"><b>Nền (vùng ngoài)</b><small>'+(doc.background.filter==='soft'?'Làm mờ / nhạt':FL.filterLabel(doc.background.filter))+'</small></span></div>');
   box.innerHTML=rows.join('');
   box.querySelectorAll('[data-layer]').forEach(r=>r.onclick=e=>{if(e.target.closest('[data-eye]'))return;selectLayer(+r.dataset.layer)});
-  box.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{const l=doc.layers[+b.dataset.eye];l.visible=!l.visible;renderLayers();drawOverlay();schedule()});
+  box.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{const l=doc.layers[+b.dataset.eye];commit((l.visible?'Ẩn ':'Hiện ')+l.name);l.visible=!l.visible;renderLayers();drawOverlay();schedule()});
   q('#focusLayerDel').disabled=doc.layers.length<2;q('#focusLayerUp').disabled=cur>=doc.layers.length-1;q('#focusLayerDown').disabled=cur<=0;
  }
  function selectLayer(i){if(i===cur||!doc.layers[i])return;cur=i;syncMask();selected=-1;poly=null;writeInputs();refresh()}
- function addLayer(opts){commit();const base=L(),l=FL.createLayer(Object.assign({name:'Vùng '+(++layerSeq),filter:base.filter,settings:base.settings,params:base.params,transition:{type:base.transition.type,amount:base.transition.amount}},opts||{}));
+ function addLayer(opts){commit('Thêm vùng');const base=L(),l=FL.createLayer(Object.assign({name:'Vùng '+(++layerSeq),filter:base.filter,settings:base.settings,params:base.params,transition:{type:base.transition.type,amount:base.transition.amount}},opts||{}));
   doc.layers.splice(cur+1,0,l);cur++;syncMask();selected=-1;poly=null;if(tool==='edit')setTool('rect');writeInputs();refresh();schedule();host.setStatus(l.name+' · vẽ hình cho vùng mới, chọn bộ lọc và kiểu chuyển riêng');return l}
- function dupLayer(){commit();const l=FL.cloneLayer(L(),{name:L().name+' (bản sao)'});doc.layers.splice(cur+1,0,l);cur++;syncMask();selected=-1;writeInputs();refresh();schedule()}
- function delLayer(){if(doc.layers.length<2)return;commit();doc.layers.splice(cur,1);cur=Math.min(cur,doc.layers.length-1);syncMask();selected=-1;poly=null;writeInputs();refresh();schedule()}
- function moveLayer(d){const j=cur+d;if(j<0||j>=doc.layers.length)return;commit();const t=doc.layers[cur];doc.layers[cur]=doc.layers[j];doc.layers[j]=t;cur=j;syncMask();renderLayers();refresh();schedule()}
+ function dupLayer(){commit('Nhân bản '+L().name);const l=FL.cloneLayer(L(),{name:L().name+' (bản sao)'});doc.layers.splice(cur+1,0,l);cur++;syncMask();selected=-1;writeInputs();refresh();schedule()}
+ function delLayer(){if(doc.layers.length<2)return;commit('Xóa '+L().name);doc.layers.splice(cur,1);cur=Math.min(cur,doc.layers.length-1);syncMask();selected=-1;poly=null;writeInputs();refresh();schedule()}
+ function moveLayer(d){const j=cur+d;if(j<0||j>=doc.layers.length)return;commit(d>0?'Đưa '+L().name+' lên':'Đưa '+L().name+' xuống');const t=doc.layers[cur];doc.layers[cur]=doc.layers[j];doc.layers[j]=t;cur=j;syncMask();renderLayers();refresh();schedule()}
  q('#focusLayerAdd').onclick=()=>addLayer();q('#focusLayerDup').onclick=dupLayer;q('#focusLayerDel').onclick=delLayer;q('#focusLayerUp').onclick=()=>moveLayer(1);q('#focusLayerDown').onclick=()=>moveLayer(-1);
  function markPreset(){panel.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('on',b.dataset.preset===presetPick))}
  panel.querySelectorAll('[data-preset]').forEach(b=>{b.onclick=()=>{presetPick=b.dataset.preset;markPreset()};b.ondblclick=()=>{presetPick=b.dataset.preset;applyPreset()}});
  // A preset sets the active layer's Sketch Focus style and the shared paper / outer settings.
- function applyPreset(){const v=FR.PRESETS[presetPick].values,l=L();
+ function applyPreset(){const v=FR.PRESETS[presetPick].values,l=L();commit('Preset '+FR.PRESETS[presetPick].label.split(' · ')[0]+' · '+l.name);
   for(const k in v){if(LK.has(k))l.settings[k]=v[k];else if(k==='feather')l.transition.amount=v[k];else s[k]=v[k]}
   l.filter='focus:'+l.settings.style;l.params={};writeInputs();schedule();host.setStatus('Đã áp dụng preset '+FR.PRESETS[presetPick].label+' cho '+l.name)}
  q('#focusApplyPreset').onclick=applyPreset;
- q('#focusReseed').onclick=()=>{s.seed=1+Math.floor(Math.random()*1e6);schedule()};
+ q('#focusReseed').onclick=()=>{commit('Đổi vị trí splatter');s.seed=1+Math.floor(Math.random()*1e6);schedule()};
  const qbtns=[...panel.querySelectorAll('#focusQuality [data-q]')];
  qbtns.forEach(b=>b.onclick=()=>{previewMax=+b.dataset.q;qbtns.forEach(x=>x.classList.toggle('on',x===b));if(entry){const e=entry;entry=null;setImage(e)}});
 
- // ----- mask history -----
- // History holds the shapes and the layer stack. Filter settings of layers that still exist are kept as they are now.
- const snap=()=>JSON.stringify({layers:doc.layers,cur,selected});
- function commit(){undoStack.push(snap());if(undoStack.length>HISTORY)undoStack.shift();redoStack.length=0}
- function restore(from,to){if(!from.length)return;to.push(snap());const st=JSON.parse(from.pop()),now=new Map(doc.layers.map(l=>[l.id,l]));
-  doc.layers=st.layers.map(l=>{const n=now.get(l.id);return n?Object.assign(n,{mask:l.mask}):l});cur=st.cur;syncMask();selected=Math.min(st.selected,mask.shapes.length-1);poly=null;drag=null;writeInputs();refresh();schedule()}
- const undo=()=>{if(poly){undoPoint();return}restore(undoStack,redoStack)},redo=()=>restore(redoStack,undoStack);
+ // ----- history (multi-step undo / redo, memory-bounded) -----
+ // A step stores the whole editor state: shapes, layers with their filters and settings, background and paper.
+ const snap=()=>JSON.stringify({layers:doc.layers,cur,selected,background:doc.background,s,layerSeq});
+ function apply(str){const st=JSON.parse(str);doc.layers=st.layers;doc.background=st.background;s=FR.settings(st.s);layerSeq=st.layerSeq||layerSeq;cur=st.cur;syncMask();
+  selected=Math.min(st.selected,mask.shapes.length-1);poly=null;drag=null;writeInputs();refresh();schedule()}
+ const hist=H.create({capture:snap,apply,limit:HISTORY,onChange:h=>{if(host.onHistory)host.onHistory(h)}});
+ const commit=(label,cfg)=>hist.commit(label,cfg);
+ function undo(){if(poly){undoPoint();return}const l=hist.undo();if(l)host.setStatus('Đã hoàn tác: '+l+' · còn '+hist.list().past.length+' bước')}
+ function redo(){const l=hist.redo();if(l)host.setStatus('Đã làm lại: '+l)}
 
  // ----- actions -----
- function newMask(){if(!Mask.isEmpty(mask)||mask.inverted)commit();setMask(Mask.createMask());selected=-1;poly=null;if(tool==='edit')tool='rect';setTool(tool);schedule();host.setStatus('Mask mới: chọn công cụ và khoanh vùng trên ảnh')}
- function clearMask(){if(Mask.isEmpty(mask)&&!mask.inverted&&!poly)return;commit();setMask(Mask.createMask());selected=-1;poly=null;refresh();schedule();host.setStatus('Đã xóa mask')}
- function invert(){commit();mask.inverted=!mask.inverted;refresh();schedule()}
+ function newMask(){if(!Mask.isEmpty(mask)||mask.inverted)commit('Mask mới · '+L().name);setMask(Mask.createMask());selected=-1;poly=null;if(tool==='edit')tool='rect';setTool(tool);schedule();host.setStatus('Mask mới: chọn công cụ và khoanh vùng trên ảnh')}
+ function clearMask(){if(Mask.isEmpty(mask)&&!mask.inverted&&!poly)return;commit('Xóa mask · '+L().name);setMask(Mask.createMask());selected=-1;poly=null;refresh();schedule();host.setStatus('Đã xóa mask')}
+ function invert(){commit('Đảo vùng chọn · '+L().name);mask.inverted=!mask.inverted;refresh();schedule()}
  function deselect(){selected=-1;refresh()}
- function deleteSelected(){if(selected<0)return;commit();mask.shapes.splice(selected,1);selected=-1;refresh();schedule()}
+ function deleteSelected(){if(selected<0)return;commit('Xóa hình · '+L().name);mask.shapes.splice(selected,1);selected=-1;refresh();schedule()}
  function undoPoint(){if(!poly)return;poly.pop();if(!poly.length)poly=null;refresh()}
  function cancelDraw(){poly=null;hover=null;if(drag&&(drag.mode==='create'||drag.mode==='lasso'))drag=null;refresh();schedule()}
  function toggleOverlay(){q('#focusOverlay').checked=!overlayOn();refresh()}
@@ -243,7 +266,7 @@ function init(host){
   root.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool));
   q('#focusEdit').classList.toggle('on',tool==='edit');
   q('#focusInvert').classList.toggle('on',mask.inverted);q('#fxInvert').classList.toggle('on',mask.inverted);q('#fxOverlay').classList.toggle('on',overlayOn());
-  q('#fxUndo').disabled=!undoStack.length&&!poly;q('#fxRedo').disabled=!redoStack.length;
+  q('#fxUndo').disabled=!hist.canUndo&&!poly;q('#fxRedo').disabled=!hist.canRedo;q('#fxUndo').title='Hoàn tác'+(hist.undoLabel?': '+hist.undoLabel:'')+' (Ctrl+Z)';q('#fxRedo').title='Làm lại'+(hist.redoLabel?': '+hist.redoLabel:'')+' (Ctrl+Shift+Z)';
   const n=mask.shapes.length;q('#focusMaskInfo').textContent=L().name+' · '+(n?n+' hình'+(mask.inverted?' · đã đảo':''):'chưa có hình nào');
   renderLayers();context();drawOverlay();
  }
@@ -260,38 +283,49 @@ function init(host){
 
  // ----- rendering -----
  // Optional host hook (Semantic Vision): region-aware protection on the finished image. renderWith(over)
- // renders the same picture with other settings (e.g. a calmer variant for faces).
+ // renders the same picture with other settings (e.g. a calmer variant for faces); it may return a Promise.
  // The settings Semantic Vision sees: shared settings + the active layer's style settings.
  const merged=()=>Object.assign({},s,L().settings,{feather:L().transition.amount,filter:L().filter});
- function post(img,src,r){if(!host.postProcess||!entry)return img;const m=merged();
-  try{return host.postProcess(entry,img,{original:src,settings:m,renderWith:over=>r.render(src,doc,s,{calm:over&&over.strength!=null?Math.max(0,1-over.strength/Math.max(.05,+m.strength||.75)):0,texture:over&&over.texture,splatter:over&&over.splatter}).image})||img}catch(e){host.setStatus('Semantic: '+e.message);return img}}
- // Studio filters are rendered in the background worker (host.studioRender), then cached by the compositor.
- const srcKey=(b,tag)=>'focus'+(tag||'')+':'+(entry&&(entry.key||entry.name))+'@'+b.width+'x'+b.height;
+ const calmOver=(over,m)=>({calm:over&&over.strength!=null?Math.max(0,1-over.strength/Math.max(.05,+m.strength||.75)):0,texture:over&&over.texture,splatter:over&&over.splatter});
+ async function post(img,src,renderWith){if(!host.postProcess||!entry)return img;const m=merged();
+  try{return (await host.postProcess(entry,img,{original:src,settings:m,renderWith:over=>renderWith(calmOver(over,m))}))||img}catch(e){host.setStatus('Semantic: '+e.message);return img}}
+ // Fallback path (no worker): Studio filters come from the host's render worker, then are cached by the compositor.
+ const srcKey=(b,tag)=>'focus'+(tag||'')+':'+(entry&&(entry.id||entry.key||entry.name))+'@'+b.width+'x'+b.height;
  async function fetchStudio(r,buf,tag){
   const jobs=r.missing(buf,doc);if(!jobs.length)return 0;
-  for(const j of jobs){host.setStatus('Đang dựng bộ lọc Studio: '+FL.filterLabel('studio:'+j.id)+' (luồng nền)...');
+  for(const j of jobs){host.setStatus('Đang dựng bộ lọc Studio: '+FL.filterLabel('studio:'+j.id)+'...');
    const res=await host.studioRender(srcKey(buf,tag),()=>({width:buf.width,height:buf.height,data:new Uint8ClampedArray(buf.data)}),j.id,j.cfg);r.putStudio(buf,j.key,res)}
   return jobs.length;
  }
- let fetching=null;
- function schedule(){if(!preview)return;const t=++token;host.setStatus('Đang dựng Sketch Focus...');setTimeout(()=>{if(t===token)renderNow()},16)}
+ // One finished picture for buf with doc d / settings st: in the worker when there is one.
+ async function produce(eng,comp,buf,d,st,tag,crop){
+  if(eng){const key=srcKey(buf,tag),r=await eng.render(key,buf,d,st,null,crop);
+   return {ms:r.ms,image:await post(r.image,buf,over=>eng.render(key,buf,d,st,over,crop).then(x=>x.image))}}
+  if(studioMode)await fetchStudio(comp,buf,tag);
+  const t0=performance.now(),img=comp.render(buf,d,st).image;
+  return {ms:Math.round(performance.now()-t0),image:await post(img,buf,over=>comp.render(buf,d,st,over).image)};
+ }
+ // Latest wins: at most one render in flight; changes made meanwhile are drawn right after it.
+ let inflight=false,again=false;
+ function schedule(){if(!preview)return;const t=++token;setTimeout(()=>{if(t===token)renderNow()},16)}
+ function liveDoc(){return {layers:doc.layers.map((l,i)=>i===cur?Object.assign({},l,{mask:Object.assign(Mask.cloneMask(mask),{shapes:mask.shapes.concat(drag.preview?[drag.preview]:[])})}):l),background:doc.background}}
  function renderNow(){
   if(!preview)return;
-  if(!(showOriginal||peek)&&studioMode&&renderer.missing(preview,doc).length){
-   const t=token,p=preview;if(!fetching)fetching=fetchStudio(renderer,p).catch(e=>host.setStatus('Bộ lọc Studio lỗi: '+e.message)).finally(()=>{fetching=null;if(preview===p)renderNow()});
-   return;
-  }
-  const t0=performance.now();
-  if(showOriginal||peek)toCanvas(preview,view);else toCanvas(post(renderer.render(preview,doc,s).image,preview,renderer),view);
-  drawOverlay();
-  const ms=Math.round(performance.now()-t0),vis=doc.layers.filter(l=>l.visible&&l.mask.shapes.length).length;lastMs=ms;
-  host.setStatus(entry.name+' · xem trước '+preview.width+' × '+preview.height+' · '+(showOriginal||peek?'Ảnh gốc':L().name+': '+FL.filterLabel(L().filter)+(doc.layers.length>1?' · '+vis+'/'+doc.layers.length+' vùng':''))+' · '+ms+' ms · Offline');
+  if(showOriginal||peek){toCanvas(preview,view);drawOverlay();host.setStatus(entry.name+' · Ảnh gốc');return}
+  if(inflight){again=true;return}
+  inflight=true;again=false;const p=preview,e=entry,d=drag&&drag.preview?liveDoc():doc,t0=performance.now();
+  if(!drag)host.setStatus('Đang dựng Sketch Focus'+(engine?' (luồng nền)':'')+'...');
+  produce(engine,renderer,p,d,s,'',false).then(r=>{
+   if(preview!==p||entry!==e||showOriginal||peek)return;
+   toCanvas(r.image,view);drawOverlay();lastMs=r.ms;
+   if(again||drag)return;
+   const vis=doc.layers.filter(l=>l.visible&&l.mask.shapes.length).length;
+   host.setStatus(e.name+' · xem trước '+p.width+' × '+p.height+' · '+L().name+': '+FL.filterLabel(L().filter)+(doc.layers.length>1?' · '+vis+'/'+doc.layers.length+' vùng':'')+' · '+Math.round(performance.now()-t0)+' ms'+(engine?' · luồng nền':'')+' · Offline');
+  }).catch(err=>{if(err.message==='worker'&&engine){engine=null;again=true}else host.setStatus('Sketch Focus lỗi: '+err.message)}).finally(()=>{inflight=false;if(again)renderNow()});
  }
  function live(){
   if(liveQueued||showOriginal||!preview)return;liveQueued=true;
-  requestAnimationFrame(()=>{liveQueued=false;if(!drag)return;const t0=performance.now();
-   const d={layers:doc.layers.map((l,i)=>i===cur?Object.assign({},l,{mask:Object.assign(Mask.cloneMask(mask),{shapes:mask.shapes.concat(drag.preview?[drag.preview]:[])})}):l),background:doc.background};
-   toCanvas(renderer.render(preview,d,s).image,view);drawOverlay();lastMs=performance.now()-t0});
+  requestAnimationFrame(()=>{liveQueued=false;if(drag)renderNow()});
  }
 
  // ----- overlay -----
@@ -330,19 +364,19 @@ function init(host){
  function near(a,b){const [tx,ty]=tol();return Math.abs(a[0]-b[0])<=tx&&Math.abs(a[1]-b[1])<=ty}
  over.addEventListener('pointerdown',e=>{
   if(!preview||e.button!==0)return;over.setPointerCapture(e.pointerId);over.focus({preventScroll:true});const [x,y]=pos(e);
-  if(tool==='edit'){const [tx,ty]=tol(),hit=Mask.hitTest(mask,x,y,tx,ty,selected);selected=hit?hit.shape:-1;if(hit){commit();drag={mode:hit.handle>=0?'handle':'move',handle:hit.handle,x,y,moved:false}}else drag=null;refresh();return}
+  if(tool==='edit'){const [tx,ty]=tol(),hit=Mask.hitTest(mask,x,y,tx,ty,selected);selected=hit?hit.shape:-1;if(hit){drag={mode:hit.handle>=0?'handle':'move',handle:hit.handle,x,y,moved:false}}else drag=null;refresh();return}
   if(tool==='polygon'){if(!poly)poly=[];if(poly.length>=3&&near([x,y],poly[0]))closePolygon();else{poly.push([x,y]);refresh()}return}
   if(tool==='lasso'){drag={mode:'lasso',points:[[x,y]],preview:null};return}
   drag={mode:'create',x0:x,y0:y,preview:null};
  });
  function closePolygon(){
-  if(poly){const pts=Mask.simplify(poly,.002);if(pts.length>=3){commit();mask.shapes.push(Mask.polygon(pts));selected=mask.shapes.length-1}}
+  if(poly){const pts=Mask.simplify(poly,.002);if(pts.length>=3){commit('Vẽ đa giác · '+L().name);mask.shapes.push(Mask.polygon(pts));selected=mask.shapes.length-1}}
   poly=null;hover=null;refresh();schedule();
  }
  over.addEventListener('dblclick',e=>{if(tool==='polygon'&&poly){e.preventDefault();if(poly.length>=3)closePolygon()}});
  over.addEventListener('pointermove',e=>{
   if(poly&&!drag){hover=pos(e);drawOverlay();return}
-  if(!drag)return;const [x,y]=pos(e);drag.moved=true;
+  if(!drag)return;const [x,y]=pos(e);if(!drag.moved&&(drag.mode==='move'||drag.mode==='handle'))commit((drag.mode==='move'?'Di chuyển hình':'Đổi kích thước hình')+' · '+L().name);drag.moved=true;
   if(drag.mode==='create'){drag.preview=tool==='ellipse'?(e.shiftKey?circle(drag.x0,drag.y0,x,y):Mask.ellipseFromBox(drag.x0,drag.y0,x,y)):(e.shiftKey?square(drag.x0,drag.y0,x,y):Mask.rect(drag.x0,drag.y0,x,y))}
   else if(drag.mode==='move'){Mask.translate(mask.shapes[selected],x-drag.x,y-drag.y);drag.x=x;drag.y=y}
   else if(drag.mode==='handle'){drag.handle=Mask.moveHandle(mask.shapes[selected],drag.handle,x,y)}
@@ -352,8 +386,7 @@ function init(host){
  function finish(){
   if(!drag)return;
   if(drag.mode==='lasso')drag.preview=drag.points.length>=3?Mask.lasso(drag.points):null;
-  if((drag.mode==='create'||drag.mode==='lasso')&&drag.preview&&Mask.isUsable(drag.preview,.004)){commit();mask.shapes.push(drag.preview);selected=mask.shapes.length-1}
-  if((drag.mode==='move'||drag.mode==='handle')&&!drag.moved)undoStack.pop(); // only a click, not an edit
+  if((drag.mode==='create'||drag.mode==='lasso')&&drag.preview&&Mask.isUsable(drag.preview,.004)){commit('Vẽ '+({rect:'chữ nhật',ellipse:'elip',lasso:'lasso'}[drag.preview.type]||'hình')+' · '+L().name);mask.shapes.push(drag.preview);selected=mask.shapes.length-1}
   drag=null;refresh();schedule();
  }
  over.addEventListener('pointerup',finish);over.addEventListener('pointercancel',finish);
@@ -366,8 +399,8 @@ function init(host){
   const T=(id,label,key)=>({id:'focus.tool.'+id,label:'Công cụ: '+label,group:G,scope:'focus',keys:[key],enabled:has,run:()=>setTool(id)});
   K.registerAll([
    T('edit','Chọn / sửa vùng','V'),T('rect','Khung chữ nhật','M'),T('ellipse','Elip','E'),T('polygon','Đa giác','P'),T('lasso','Lasso tự do','L'),
-   {id:'focus.undo',label:'Hoàn tác vùng chọn',group:G,scope:'focus',keys:['Ctrl+Z'],repeat:true,enabled:has,run:undo},
-   {id:'focus.redo',label:'Làm lại vùng chọn',group:G,scope:'focus',keys:['Ctrl+Shift+Z','Ctrl+Y'],repeat:true,enabled:has,run:redo},
+   {id:'focus.undo',label:'Hoàn tác (Sketch Focus)',group:G,scope:'focus',keys:['Ctrl+Z'],repeat:true,enabled:has,run:undo},
+   {id:'focus.redo',label:'Làm lại (Sketch Focus)',group:G,scope:'focus',keys:['Ctrl+Shift+Z','Ctrl+Y'],repeat:true,enabled:has,run:redo},
    {id:'focus.invert',label:'Đảo vùng chọn',group:G,scope:'focus',keys:['Ctrl+Shift+I'],enabled:has,run:invert},
    {id:'focus.deselect',label:'Bỏ chọn hình',group:G,scope:'focus',keys:['Ctrl+D'],enabled:has,run:deselect},
    {id:'focus.clear',label:'Xóa toàn bộ mask',group:G,scope:'focus',keys:['Shift+Delete'],enabled:has,run:clearMask},
@@ -378,7 +411,7 @@ function init(host){
    {id:'focus.peek',label:'Giữ để xem ảnh gốc',group:G,scope:'focus',keys:['\\'],fixed:true,enabled:has,run:()=>{if(!peek){peek=true;renderNow()}}},
    {id:'focus.overlay',label:'Ẩn / hiện viền vùng chọn',group:G,scope:'focus',keys:['O','Ctrl+H'],enabled:has,run:toggleOverlay},
    {id:'focus.original',label:'Bật / tắt xem ảnh gốc',group:G,scope:'focus',keys:['Shift+O'],act:'focusOriginal',enabled:has,run:()=>{const b=document.getElementById('bFocusOrig');showOriginal=!showOriginal;schedule();if(b)b.classList.toggle('active',showOriginal)}},
-   {id:'focus.reseed',label:'Đổi vị trí splatter',group:G,scope:'focus',keys:['R'],enabled:has,run:()=>{s.seed=1+Math.floor(Math.random()*1e6);schedule()}},
+   {id:'focus.reseed',label:'Đổi vị trí splatter',group:G,scope:'focus',keys:['R'],enabled:has,run:()=>{commit('Đổi vị trí splatter');s.seed=1+Math.floor(Math.random()*1e6);schedule()}},
    // region layers (Photoshop: Ctrl+Shift+N new layer, Ctrl+J duplicate, Ctrl+[ ] move, Alt+[ ] select)
    {id:'focus.layer.new',label:'Vùng (layer) mới',group:G,scope:'focus',keys:['Ctrl+Shift+N'],enabled:has,run:()=>addLayer()},
    {id:'focus.layer.dup',label:'Nhân bản vùng đang chọn',group:G,scope:'focus',keys:['Ctrl+J'],enabled:has,run:dupLayer},
@@ -399,47 +432,54 @@ function init(host){
    return [c('rect'),c('ellipse'),c('polygon'),c('lasso'),c('edit'),'-',
     {cmd:'focus.delete',label:'Xóa hình đang chọn',disabled:selected<0},{cmd:'focus.deselect',disabled:selected<0},{cmd:'focus.invert',checked:mask.inverted},{cmd:'focus.clear',disabled:Mask.isEmpty(mask)&&!mask.inverted},{cmd:'focus.new'},'-',
     {cmd:'focus.layer.new'},{cmd:'focus.layer.dup'},{cmd:'focus.layer.up'},{cmd:'focus.layer.down'},{cmd:'focus.layer.del'},'-',
-    {cmd:'focus.undo',disabled:!undoStack.length},{cmd:'focus.redo',disabled:!redoStack.length},'-',
+    {cmd:'focus.undo',disabled:!hist.canUndo&&!poly},{cmd:'focus.redo',disabled:!hist.canRedo},'-',
     {cmd:'focus.overlay',checked:overlayOn()},{cmd:'focus.original',checked:showOriginal},{cmd:'focus.reseed'},'-',{cmd:'file.export'},{label:'Mở ảnh này trong Studio',key:K.label('app.studio'),run:()=>K.run('app.studio')}];
   });
  }
  document.addEventListener('keyup',e=>{if(e.key==='\\'&&peek){peek=false;renderNow()}});
 
  // ----- export (re-rendered at full resolution, capped for memory) -----
- function exportImage(format){
+ // Runs in its own short-lived worker, so the preview stays usable and the memory is given back afterwards.
+ let exporting=false;
+ async function exportImage(format){
   if(!entry){host.setStatus('Hãy mở ảnh trước');return}
-  host.setStatus('Đang dựng ảnh độ phân giải đầy đủ...');
-  setTimeout(async()=>{
-   try{
-    const t0=performance.now(),full=toBuffer(entry.img,EXPORT_MAX),rr=FL.createCompositor({crop:true,studio:studioMode});
-    if(studioMode&&!showOriginal)await fetchStudio(rr,full,'-export');
-    const res=showOriginal?{image:full}:{image:post(rr.render(full,doc,s).image,full,rr)},c=toCanvas(res.image);
-    const name=doc.layers.length>1?'layers':FL.isStudio(L().filter)?FL.studioId(L().filter):L().settings.style;
-    const a=document.createElement('a');a.href=c.toDataURL('image/'+format,format==='jpeg'?.93:.92);a.download=FR.fileName(entry.name,showOriginal?'original':name,format);
-    document.body.append(a);a.click();a.remove();host.setStatus('Đã xuất '+a.download+' · '+full.width+' × '+full.height+' · '+Math.round(performance.now()-t0)+' ms');
-   }catch(e){host.setStatus('Xuất ảnh lỗi: '+e.message)}
-  },20);
+  if(exporting){host.setStatus('Đang xuất ảnh, vui lòng chờ...');return}
+  exporting=true;const e=entry,d=JSON.parse(JSON.stringify(doc)),st=Object.assign({},s),orig=showOriginal;
+  host.setStatus('Đang dựng ảnh độ phân giải đầy đủ'+(engine?' (luồng nền, vẫn có thể thao tác)':'')+'...');if(host.busy)host.busy(true,'Đang xuất Sketch Focus…');
+  await new Promise(r=>setTimeout(r,20));
+  let eng=null;
+  try{
+   const t0=performance.now(),full=toBuffer(e.img,EXPORT_MAX);let image=full;
+   if(!orig){eng=engine?createEngine():null;const comp=FL.createCompositor({crop:true,studio:studioMode});
+    image=(await produce(eng,comp,full,d,st,'-export',true).catch(err=>{if(err.message!=='worker')throw err;eng.close();eng=null;return produce(null,comp,full,d,st,'-export',true)})).image}
+   const c=toCanvas(image),name=d.layers.length>1?'layers':FL.isStudio(L().filter)?FL.studioId(L().filter):L().settings.style;
+   const blob=await new Promise(r=>c.toBlob(r,'image/'+format,format==='jpeg'?.93:.92));
+   const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=FR.fileName(e.name,orig?'original':name,format);
+   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+   host.setStatus('Đã xuất '+a.download+' · '+full.width+' × '+full.height+' · '+Math.round(performance.now()-t0)+' ms');
+  }catch(err){host.setStatus('Xuất ảnh lỗi: '+err.message)}
+  finally{if(eng)eng.close();exporting=false;if(host.busy)host.busy(false)}
  }
 
  setTool('rect');writeInputs();
  return {
-  setImage,exportImage,
+  setImage,exportImage,undo,redo,history:hist,get busy(){return exporting},
   setActive(on){active=!!on;if(!active){poly=null;drag=null}refresh()},
   toggleOriginal(){showOriginal=!showOriginal;schedule();return showOriginal},
   get showOriginal(){return showOriginal},
-  getState(){return {mask:Mask.cloneMask(mask),settings:merged(),layers:JSON.parse(JSON.stringify(doc.layers)),activeLayer:cur,background:Object.assign({},doc.background),tool,selected,polygonPoints:poly?poly.length:0,undo:undoStack.length,redo:redoStack.length}},
+  getState(){return {mask:Mask.cloneMask(mask),settings:merged(),layers:JSON.parse(JSON.stringify(doc.layers)),activeLayer:cur,background:Object.assign({},doc.background),tool,selected,polygonPoints:poly?poly.length:0,undo:hist.list().past.length,redo:hist.list().future.length}},
   // Shared settings + the active layer's style settings (as getState().settings returns them).
-  setSettings(next){next=next||{};s=FR.settings(next);const l=L();for(const k of FL.LAYER_KEYS)if(next[k]!==undefined)l.settings[k]=next[k];if(next.feather!=null)l.transition.amount=next.feather;
+  setSettings(next){next=next||{};commit('Đổi thiết lập');s=FR.settings(next);const l=L();for(const k of FL.LAYER_KEYS)if(next[k]!==undefined)l.settings[k]=next[k];if(next.feather!=null)l.transition.amount=next.feather;
    if(next.filter)l.filter=next.filter;else if(next.style&&!FL.isStudio(l.filter))l.filter='focus:'+next.style;writeInputs();schedule()},
   // Region layers: opts {name, filter:'focus:<style>'|'studio:<style>', params, settings, transition:{type,amount,angle,luma,lumaMode,spread}, opacity}
   addLayer(opts){return addLayer(opts).id},
-  updateLayer(patch,index){const l=doc.layers[index==null?cur:index];if(!l)return false;for(const k of ['name','filter','opacity','visible'])if(patch[k]!==undefined)l[k]=patch[k];
+  updateLayer(patch,index){const l=doc.layers[index==null?cur:index];if(!l)return false;commit('Sửa '+l.name);for(const k of ['name','filter','opacity','visible'])if(patch[k]!==undefined)l[k]=patch[k];
    if(patch.settings)Object.assign(l.settings,patch.settings);if(patch.params)Object.assign(l.params,patch.params);if(patch.transition)Object.assign(l.transition,patch.transition);if(!FL.isStudio(l.filter))l.settings.style=l.filter.slice(6);writeInputs();schedule();return true},
   selectLayer,moveLayer,deleteLayer:delLayer,duplicateLayer:dupLayer,
-  setBackground(filter,params){doc.background={filter:filter||'soft',params:params||{}};writeInputs();schedule()},
+  setBackground(filter,params){commit('Bộ lọc nền');doc.background={filter:filter||'soft',params:params||{}};writeInputs();schedule()},
   // Semantic Vision: add recognised regions as normal, editable selection shapes (one undo step).
   // opts.newLayer puts them on a new layer (own filter), otherwise on the active layer.
-  addShapes(shapes,opts){const ok=(shapes||[]).filter(x=>x&&Mask.isUsable(x,.002));if(!ok.length)return 0;if(opts&&opts.newLayer)addLayer({name:typeof opts.newLayer==='string'?opts.newLayer:undefined});commit();if(opts&&opts.replace)mask.shapes=[];for(const x of ok)mask.shapes.push(JSON.parse(JSON.stringify(x)));selected=mask.shapes.length-1;refresh();schedule();return ok.length}
+  addShapes(shapes,opts){const ok=(shapes||[]).filter(x=>x&&Mask.isUsable(x,.002));if(!ok.length)return 0;if(opts&&opts.newLayer)addLayer({name:typeof opts.newLayer==='string'?opts.newLayer:undefined});commit('Thêm vùng nhận diện');if(opts&&opts.replace)mask.shapes=[];for(const x of ok)mask.shapes.push(JSON.parse(JSON.stringify(x)));selected=mask.shapes.length-1;refresh();schedule();return ok.length}
  };
 }
 
