@@ -1,4 +1,4 @@
-# T17 Sketch Studio v0.9
+# T17 Sketch Studio v0.10
 
 **Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan · Windows portable · JavaScript + Canvas**
 
@@ -235,7 +235,7 @@ T17FocusRender.registerEngine({name: 'opencv-js', gaussian: myGaussian, sobel: m
 
 The current version ships no OpenCV and needs no backend. If OpenCV.js is added later, bundle it locally, add it to `build.files`, and keep its Apache-2.0 license notice.
 
-## Saving your work: project files (new in v0.9)
+## Saving your work: project files (new in v0.10)
 
 - **File → Lưu kết quả (Ctrl+S)** saves the work itself as a project `.t17proj`; **Lưu dự án thành… (Ctrl+Shift+S)** saves a copy under a new name; **Mở dự án… (Ctrl+Shift+O)** and **Dự án gần đây…** reopen it. You can also drop a `.t17proj` on the window. Exporting a picture is separate: **Xuất ảnh (Ctrl+E)**, **Xuất tất cả ảnh (Ctrl+Shift+E)**.
 - A `.t17proj` is a plain ZIP: `project.json` (Studio style + settings, Sketch Focus layers/masks/filters/transitions, Semantic Vision regions and protection settings, Smart Scan job + OCR text, and the undo history of every editor) plus `images/` with the original photos byte for byte. The originals on disk are never changed, and the project still opens if they were moved.
