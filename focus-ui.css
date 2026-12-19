@@ -51,3 +51,15 @@
 .fx-wrap{position:relative;display:inline-block;line-height:0;max-width:100%}
 .fx-view{display:block;max-width:100%;max-height:70vh;box-shadow:0 10px 35px #0008;background:#fff}
 .fx-overlay{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+
+/* v0.7 region layers: list (top layer first) + its toolbar */
+.fx-layers{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
+.fx-layer{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 8px;border:1px solid #30394b;border-radius:8px;background:#1f2838;cursor:pointer;min-height:40px}
+.fx-layer:hover{border-color:#56647e}.fx-layer.on{border-color:#8bb7ff;background:#233656;box-shadow:0 0 0 1px #8bb7ff inset}
+.fx-layer.hid .fx-lname{opacity:.45}.fx-layer.base{cursor:default;background:#192130;border-style:dashed}
+.fx-layer>i{width:12px;height:28px;border-radius:4px;flex:none;background:repeating-linear-gradient(45deg,#3a465d 0 3px,#2a3344 3px 6px)}
+.fx-lname{display:flex;flex-direction:column;flex:1;min-width:0}.fx-lname b{font-size:12.5px;font-weight:600}
+.fx-lname small{font-size:11px;color:#a9bad3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fx-eye{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:#c9d5e8;cursor:pointer;flex:none}
+.fx-eye:hover{background:#2f3c55}
+.fx-layerbar{display:flex;gap:4px;margin-top:6px}.fx-layerbar .fx-btn:first-child{flex:1;justify-content:flex-start}.fx-layerbar .fx-btn{padding:6px 8px}

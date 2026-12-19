@@ -1,6 +1,6 @@
 {
   "name": "t17-sketch-studio",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Offline portable photo-to-sketch studio: classical stylisation + optional on-device Semantic Vision (face / OCR / segmentation) + Image Harvester",
   "main": "electron/main.cjs",
   "license": "MIT",
@@ -34,6 +34,7 @@
       "assets/**/*",
       "focus-mask.js",
       "focus-render.js",
+      "focus-layers.js",
       "focus-ui.js",
       "focus-ui.css",
       "harvester-ui.js",
