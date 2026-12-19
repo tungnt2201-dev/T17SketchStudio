@@ -14,6 +14,9 @@ app.whenReady().then(()=>{
   win.loadFile(path.join(__dirname,'..','index.html'));
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',e=>e.preventDefault());
+  // Ctrl+Shift+L "Khôi phục giao diện": the page resets its own scroll; here we also undo an accidental
+  // window zoom (Ctrl+wheel / Ctrl+-), which can make the toolbar too big to fit.
+  win.webContents.on('before-input-event',(e,i)=>{if(i.type==='keyDown'&&(i.control||i.meta)&&i.shift&&String(i.key).toLowerCase()==='l')win.webContents.setZoomFactor(1)});
   win.on('closed',()=>{win=null});
   app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)app.quit()});
 });

@@ -262,9 +262,18 @@ async function exportAll(){
 }
 
 /* ---------------- dialogs ---------------- */
+/* Keep the whole window pinned: nothing may scroll the page itself, or the menu bar and toolbar slide out of view (v0.3 bug). */
+function restoreLayout(){
+  const se=document.scrollingElement||document.documentElement;
+  for(const el of [se,document.documentElement,document.body,$('app')]){if(el&&(el.scrollTop||el.scrollLeft)){el.scrollTop=0;el.scrollLeft=0}}
+  if(window.scrollX||window.scrollY)window.scrollTo(0,0);
+  document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
+}
+window.addEventListener('scroll',restoreLayout,{passive:true});$('app').addEventListener('scroll',restoreLayout,{passive:true});
+window.addEventListener('resize',restoreLayout);
 function modal(html){$('modalBody').innerHTML=html;$('modal').classList.add('on')}
 function help(){modal('<h2>Phím tắt</h2><table>'+[
-  ['Mở ảnh','Ctrl+O'],['Đóng ảnh đang xem','Ctrl+W'],['Xuất ảnh','Ctrl+S'],['Hoàn tác / Làm lại','Ctrl+Z / Ctrl+Y'],['Kết quả · Trước/sau · Gốc · Thư viện','V · C · O · G'],
+  ['Mở ảnh','Ctrl+O'],['Khôi phục giao diện nếu mất thanh công cụ','Ctrl+Shift+L'],['Đóng ảnh đang xem','Ctrl+W'],['Xuất ảnh','Ctrl+S'],['Hoàn tác / Làm lại','Ctrl+Z / Ctrl+Y'],['Kết quả · Trước/sau · Gốc · Thư viện','V · C · O · G'],
   ['Vừa khung · 100%','0 · 1'],['Phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Kéo ảnh','H, hoặc giữ Space rồi kéo'],['Ảnh trước / sau','← / →'],['Biến thể nét mới','R'],['Đóng hộp thoại','Esc'],['Chế độ Studio · Sketch Focus','F1 · F2']
 ].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b.split(' ').join('</kbd> <kbd>').replace(/<kbd>(\/|·|hoặc|rồi|cuộn|chuột|giữ|kéo|Space)<\/kbd>/g,'$1')+'</kbd></td></tr>').join('')+'</table><h2 style="margin-top:16px">Trong Sketch Focus</h2><table>'+[['Khung chữ nhật · Elip','M · E'],['Đa giác · Vẽ tự do (lasso)','P · L'],['Chọn / sửa vùng đã vẽ','V'],['Khép đa giác','Enter, hoặc nhấp đúp'],['Hủy nét đang vẽ / bỏ chọn','Esc'],['Bỏ toàn bộ vùng chọn','Ctrl+D'],['Đảo vùng chọn','Ctrl+Shift+I'],['Xóa vùng đang chọn','Delete'],['Hoàn tác / làm lại vùng','Ctrl+Z / Ctrl+Y'],['Giữ để xem ảnh gốc','\\'],['Ẩn/hiện viền vùng chọn','O']].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b+'</kbd></td></tr>').join('')+'</table>')}
 function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline và không tải ảnh lên mạng. Bộ lọc là thuật toán cổ điển; Semantic Vision (tùy chọn, gỡ được) dùng model nhận diện khuôn mặt / chữ chạy cục bộ để bảo vệ các vùng đó khi dựng.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
@@ -272,7 +281,7 @@ function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ ch
 /* ---------------- actions, menus, keyboard ---------------- */
 const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,undo,redo,reset:resetPreset,reseed,
   fit:()=>{S.zoom='fit';layout()},actual:()=>zoomTo(1),zoomIn:()=>zoomStep(1),zoomOut:()=>zoomStep(-1),
-  focusOriginal,prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,closeModal:()=>$('modal').classList.remove('on')};
+  focusOriginal,restoreLayout:()=>{restoreLayout();ACT.closeModal();msg('Đã khôi phục giao diện')},prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,closeModal:()=>$('modal').classList.remove('on')};
 document.addEventListener('click',e=>{
   const m=e.target.closest('.menu');document.querySelectorAll('.menu.open').forEach(x=>{if(x!==m)x.classList.remove('open')});
   if(m&&e.target.closest('.menu>button')){m.classList.toggle('open');return}
@@ -287,6 +296,7 @@ $('quality').onchange=()=>{S.zoom='fit';render();};
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea')&&!(e.ctrlKey||e.metaKey))return;
   const k=e.key,ctrl=e.ctrlKey||e.metaKey;
+  if(ctrl&&e.shiftKey&&k.toLowerCase()==='l'){e.preventDefault();ACT.restoreLayout();return}
   if(ctrl&&k.toLowerCase()==='o'){e.preventDefault();ACT.open()}
   else if(ctrl&&k.toLowerCase()==='w'){e.preventDefault();closeImage()}
   else if(ctrl&&k.toLowerCase()==='s'){e.preventDefault();exportOne()}
