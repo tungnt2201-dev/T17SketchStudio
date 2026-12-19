@@ -1,6 +1,6 @@
 # T17 Sketch Studio v0.3
 
-**Offline photo stylisation tool · 17 styles in 4 medium groups · Windows portable · JavaScript + Canvas**
+**Offline photo stylisation tool · 18 styles in 4 medium groups · Windows portable · JavaScript + Canvas**
 
 T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
@@ -48,6 +48,7 @@ at full resolution. All sizes are expressed relative to the image, so preview an
 ### Wash / Painterly
 | Style | Character | Good for |
 |---|---|---|
+| Loose Ink & Watercolor | fine nervous pen lines that overshoot, drips, wet ink blooms, muted washes with a few saturated accents, coloured splatter, lots of white paper | old buildings, temples, streets, travel sketches |
 | Ink Wash | grey wash layers with bled edges and pooled rims + selective brush contours | landscapes, portraits, old buildings |
 | Monochrome Ink Wash | minimal, high-key, soft wash (modern sumi-e feel), very few lines | landscapes, trees, flowers, simple subjects |
 | Watercolor | flattened transparent colour, bleeding, edge darkening, granulation | landscapes, flowers, food, travel |
@@ -60,14 +61,33 @@ These are graphic effects, not hand-drawing simulations: **Posterize**, **Halfto
 
 ## Using the app
 
-- Open one or more photos (JPG/PNG/WebP) or drop them on the window.
-- Pick a style: each style starts from its own preset; only the sliders that the style uses are shown.
-  **Khôi phục preset** resets them, **Biến thể nét** re-randomises stroke placement.
-- **Thư viện phong cách** renders all styles side by side (with presets); click one to select it.
-- Preview quality: fast (800px) / balanced (1200px) / detailed (1600px).
-- Export renders again at full resolution (up to 4000px on the long side, or 2400/1600px) as PNG/JPG/WebP.
-- `index.html` can also be opened directly in Chrome/Edge without installing; from `file://` the browser
-  blocks the worker, so the app falls back to the main thread (slower, but works).
+The window follows the layout of a photo editor:
+
+- **Menu bar** (Tệp / Chỉnh sửa / Xem / Trợ giúp) with the keyboard shortcut next to each command.
+- **Options bar**: undo/redo, view mode (Kết quả / Trước–sau / Gốc / Thư viện), zoom, preview quality,
+  export size and format, and the **Xuất ảnh** button.
+- **Tool rail** on the left: open, close image, hand (pan), zoom in/out, fit, before/after, gallery,
+  new stroke variant, reset preset, help.
+- **Filmstrip** at the bottom: every open photo, each with a close (×) button, plus a "+" tile to add more.
+- **Side panel**: *Phong cách* shows each style as a thumbnail of the current photo, grouped by medium;
+  *Điều chỉnh* shows what the style is good for and only the sliders it uses. Double-click a slider to reset
+  it; **Preset** resets all of them, **Biến thể nét** re-randomises stroke placement.
+- **Before/after**: a draggable split line over the image. **Gallery** renders all styles side by side.
+- Zoom with the mouse wheel or the buttons; pan with the hand tool, Space+drag or the middle mouse button.
+- Export renders again at full resolution (up to 4000px on the long side, or 2400/1600px) as PNG/JPG/WebP;
+  batch export processes every open photo.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+O / Ctrl+W / Ctrl+S | open / close image / export |
+| Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) | undo / redo a style or slider change |
+| V / C / O / G | result / before–after / original / gallery |
+| 0 / 1 / + / − | fit / 100% / zoom in / zoom out |
+| ← / → | previous / next photo |
+| H / R / ? / Esc | hand tool / new stroke variant / help / close dialog |
+
+`index.html` can also be opened directly in Chrome/Edge without installing; from `file://` the browser
+blocks the worker, so the app falls back to the main thread (slower, but works).
 
 Measured on a 4-core cloud VM (Chromium, so a desktop PC is usually faster): the first 1200px preview of a
 photo takes 1–3.5 s depending on the style; slider changes reuse the cached analysis (e.g. 0.2 s for
@@ -122,6 +142,8 @@ Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in th
 - Watercolor is a lightweight procedural approximation (no fluid simulation); colour edges can look soft
   rather than having crisp wet-on-dry borders. Very dark photos keep dark washes in colour styles.
 - Large exports (7 MP+) take several seconds; output is raster only (no SVG/vector tracing).
+- Loose Ink & Watercolor imitates the look of a loose urban sketch, but its drips, blooms and splatter are
+  placed by rules and noise, not by composition; on busy photos it can look noisier than an artist would draw.
 - Batch export triggers several downloads, which the browser may ask permission for.
 - The implementation is original; techniques follow published ideas (guided filter: He et al. 2010;
   DoG/XDoG line drawing: Winnemöller et al.; watercolor pigment density: Bousseau et al. 2006;

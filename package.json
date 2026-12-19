@@ -21,9 +21,11 @@
     "asar": true,
     "files": [
       "index.html",
+      "app.js",
       "filters-v2.js",
       "filters-worker.js",
       "filters/**/*",
+      "assets/**/*",
       "electron/**/*",
       "package.json"
     ],
@@ -39,7 +41,8 @@
           ]
         }
       ],
-      "artifactName": "T17SketchStudio-${version}-portable-${arch}.${ext}"
+      "artifactName": "T17SketchStudio-${version}-portable-${arch}.${ext}",
+      "icon": "assets/icon.ico"
     },
     "portable": {
       "artifactName": "T17SketchStudio-${version}-portable-${arch}.${ext}"

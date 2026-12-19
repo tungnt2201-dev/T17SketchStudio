@@ -1,175 +1,206 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self'; worker-src 'self'; img-src 'self' data: blob:"><title>T17 Sketch Studio</title>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self'; worker-src 'self'; img-src 'self' data: blob:">
+<title>T17 Sketch Studio</title><link rel="icon" href="assets/icon.png">
 <style>
-:root{font-family:system-ui,"Segoe UI",sans-serif;color:#e8edf7;background:#10141d}*{box-sizing:border-box}body{margin:0}
-header{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;background:#171d2a;border-bottom:1px solid #30394b}h1{font-size:20px;margin:0}header small{color:#91a5bf}
-button,select,input{font:inherit}button{border:1px solid #48546b;color:#edf2fb;background:#283448;border-radius:9px;padding:8px 12px;cursor:pointer}button:hover{background:#374661}button.primary{background:#3975f6;border-color:#3975f6}button:disabled{opacity:.45;cursor:not-allowed}
-main{display:grid;grid-template-columns:320px 1fr;gap:14px;padding:14px;min-height:calc(100vh - 70px)}
-aside{background:#1a2230;border:1px solid #30394b;border-radius:13px;padding:14px 16px;overflow:auto;max-height:calc(100vh - 98px)}
-.group h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8ea4c4;margin:14px 0 6px}.group:first-child h3{margin-top:2px}
-.styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.styles button{font-size:13px;padding:7px 8px;text-align:left}.styles button.active{background:#365e9f;border-color:#8bb7ff}
-.best{font-size:12px;color:#a9bdd8;background:#202b3c;border-radius:8px;padding:8px 10px;margin:12px 0 4px;line-height:1.5}
-label{display:flex;justify-content:space-between;font-size:13px;color:#c5d2e5;margin:11px 0 4px}label span{color:#9db4db;font-size:12px}
-input[type=range],select{width:100%}input[type=range]{accent-color:#7da8ff}select{background:#252f42;border:1px solid #536078;padding:7px;border-radius:7px;color:#fff}
-.rowb{display:flex;gap:6px;margin-top:12px}.rowb button{flex:1;font-size:13px}
-section.viewer{background:#1a2230;border:1px solid #30394b;border-radius:13px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
-.toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:11px;border-bottom:1px solid #30394b}.toolbar .spacer{flex:1}.toolbar select{width:auto}
-.stage{flex:1;min-height:480px;display:flex;align-items:center;justify-content:center;padding:16px;background:#111824;position:relative}
-.stage canvas,.stage img{max-width:100%;max-height:74vh;object-fit:contain;box-shadow:0 10px 35px #0008;background:#fff}
-.empty{text-align:center;color:#a3b3c7;border:2px dashed #41526a;border-radius:12px;padding:65px 30px;cursor:pointer}.empty strong{display:block;font-size:22px;color:#f1f5ff;margin-bottom:12px}
-.hint{font-size:12px;color:#93a4bd;line-height:1.6;margin-top:14px}
-.gallery{width:100%;align-self:flex-start}.gallery h3{font-size:12px;color:#8ea4c4;text-transform:uppercase;letter-spacing:.08em;margin:14px 0 8px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.grid figure{margin:0;background:#202d3d;border-radius:8px;overflow:hidden;cursor:pointer;border:1px solid transparent}.grid figure:hover{border-color:#8bb7ff}
-.grid figcaption{padding:6px;text-align:center;font-size:13px}.grid canvas{width:100%;height:auto;display:block;box-shadow:none;max-height:none}
-.status{padding:9px 14px;border-top:1px solid #30394b;font-size:12px;color:#9fb3d1}.busy{position:absolute;top:24px;right:24px;background:#000a;padding:6px 10px;border-radius:7px;font-size:12px;display:none}
+:root{--bg:#0e1117;--panel:#161b24;--panel2:#1c2330;--line:#2a3343;--line2:#364156;--text:#e6ebf3;--muted:#8d9bb2;--dim:#66748c;--accent:#4c8dff;--accent2:#2f6fe0;
+  font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:13px;color:var(--text);background:var(--bg)}
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#app{display:grid;height:100vh;grid-template-rows:38px 44px 1fr 92px 26px;grid-template-columns:52px 1fr 318px;grid-template-areas:"menu menu menu" "opts opts opts" "rail view side" "rail film side" "status status status"}
+#menubar{grid-area:menu;display:flex;align-items:center;gap:2px;padding:0 10px;background:#0b0e13;border-bottom:1px solid var(--line);user-select:none}
+.brand{display:flex;align-items:center;gap:8px;margin-right:14px;font-weight:600;letter-spacing:.2px}.brand img{width:20px;height:20px;border-radius:5px}.brand small{color:var(--muted);font-weight:400}
+.menu{position:relative}.menu>button{background:none;border:0;padding:6px 10px;border-radius:6px;color:#cfd7e4;cursor:pointer}.menu>button:hover,.menu.open>button{background:var(--panel2)}
+.menu .dd{display:none;position:absolute;top:32px;left:0;min-width:260px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:6px;box-shadow:0 18px 40px #000a;z-index:50}
+.menu.open .dd{display:block}.dd button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:7px 10px;border-radius:6px;text-align:left;cursor:pointer}.dd button:hover{background:var(--panel2)}.dd button:disabled{opacity:.4;cursor:default;background:none}
+.dd kbd{margin-left:auto;color:var(--dim);font-family:inherit;font-size:12px}.dd hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.menubar-right{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--line2);border-radius:20px}.pill i{width:7px;height:7px;border-radius:50%;background:#3ccf7a;display:inline-block}
+#optbar{grid-area:opts;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+.ib{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;padding:0 8px;background:transparent;border:1px solid transparent;border-radius:7px;color:#cdd6e4;cursor:pointer;white-space:nowrap}
+.ib:hover{background:var(--panel2);border-color:var(--line2)}.ib.active{background:#22324d;border-color:#3d5f97;color:#fff}.ib:disabled{opacity:.35;cursor:default;background:none;border-color:transparent}
+.sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}
+.seg{display:inline-flex;background:#0f141c;border:1px solid var(--line);border-radius:8px;padding:2px}.seg .ib{height:26px;border-radius:6px}
+.sel{height:30px;background:#0f141c;border:1px solid var(--line);border-radius:7px;padding:0 8px;color:#dbe2ee;min-width:0}
+.zoomv{min-width:52px;text-align:center;color:#cdd6e4;font-variant-numeric:tabular-nums}
+.btn-primary{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 14px;border:0;border-radius:7px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer;white-space:nowrap}.btn-primary:hover{background:var(--accent2)}.btn-primary:disabled{opacity:.5;cursor:default}
+.spacer{flex:1}
+#rail{grid-area:rail;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;background:var(--panel);border-right:1px solid var(--line)}
+#rail .ib{width:36px;height:36px;padding:0}#rail .sep{width:24px;height:1px;margin:6px 0}
+[data-tip]{position:relative}[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:44px;top:50%;transform:translateY(-50%);white-space:nowrap;background:#000;color:#fff;padding:5px 8px;border-radius:6px;font-size:12px;z-index:60;pointer-events:none}
+#optbar [data-tip]:hover::after{left:50%;top:36px;transform:translateX(-50%)}
+#view{grid-area:view;position:relative;overflow:hidden;background:#0a0d12;background-image:radial-gradient(#ffffff08 1px,transparent 1px);background-size:18px 18px}
+#view.hand{cursor:grab}#view.hand.drag{cursor:grabbing}
+.wrap{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 12px 40px #000c;line-height:0}
+.wrap canvas{display:block}.wrap .before{position:absolute;left:0;top:0}
+.split{position:absolute;top:0;bottom:0;width:0;border-left:2px solid #fff;cursor:ew-resize;z-index:5}.split::before{content:"";position:absolute;left:-15px;top:50%;width:28px;height:28px;margin-top:-14px;border-radius:50%;background:#fff;box-shadow:0 2px 10px #0008}
+.split::after{content:"⟷";position:absolute;left:-10px;top:50%;margin-top:-10px;color:#222;font-size:16px;line-height:20px}
+.tag{position:absolute;top:12px;padding:3px 9px;border-radius:6px;background:#000a;color:#fff;font-size:12px;z-index:4;pointer-events:none}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+[hidden]{display:none!important}
+.drop{width:min(520px,80%);padding:46px 30px;text-align:center;border:1.5px dashed var(--line2);border-radius:16px;background:#121823cc;cursor:pointer}
+.drop:hover,#view.dragover .drop{border-color:var(--accent);background:#14203599}
+.drop svg.i{width:46px;height:46px;stroke-width:1.3;color:var(--accent)}.drop h2{margin:14px 0 6px;font-size:19px;font-weight:600}.drop p{margin:0;color:var(--muted);line-height:1.6}
+.drop .btn-primary{margin-top:18px}
+.busy{position:absolute;right:14px;top:12px;display:none;align-items:center;gap:8px;background:#000b;padding:6px 11px;border-radius:7px;font-size:12px;z-index:6}
+.busy.on{display:flex}.spin{width:14px;height:14px;border:2px solid #ffffff44;border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.gallery{position:absolute;inset:0;overflow:auto;padding:18px 22px}.gallery h3{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:18px 0 10px}.gallery h3:first-child{margin-top:0}
+.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}.card:hover{border-color:var(--accent)}.card.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.card canvas,.card .ph{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#0b0f15}.card div{padding:7px 10px;font-size:12.5px}
+#film{grid-area:film;display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border-top:1px solid var(--line);overflow-x:auto}
+.thumb{position:relative;flex:none;width:96px;height:72px;border-radius:8px;border:1.5px solid var(--line);background:#0b0f15 center/cover no-repeat;cursor:pointer;padding:0}
+.thumb.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.thumb span{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:10.5px;background:#000a;border-radius:0 0 6px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.thumb .x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:#000b;color:#fff;display:none;align-items:center;justify-content:center;cursor:pointer;padding:0}.thumb:hover .x,.thumb.active .x{display:flex}.thumb .x svg.i{width:12px;height:12px;stroke-width:2.4}
+.addthumb{flex:none;width:72px;height:72px;border-radius:8px;border:1.5px dashed var(--line2);background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center}.addthumb:hover{color:#fff;border-color:var(--accent)}
+.filmhint{color:var(--dim);font-size:12px;margin-left:6px}
+#side{grid-area:side;display:flex;flex-direction:column;min-height:0;background:var(--panel);border-left:1px solid var(--line)}
+.tabs{display:flex;border-bottom:1px solid var(--line);flex:none}.tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;height:40px;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer}.tabs button.active{color:#fff;border-bottom-color:var(--accent)}
+.pane{flex:1;overflow:auto;padding:12px 14px 18px;min-height:0}.pane[hidden]{display:none}
+.grp{margin-bottom:10px}.grp>button{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;padding:6px 2px;color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.grp>button svg.i{width:14px;height:14px;transition:transform .15s}.grp.closed>button svg.i{transform:rotate(-90deg)}.grp.closed .sgrid{display:none}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.st{background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:block}.st:hover{border-color:var(--line2)}.st.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.st .pv{display:block;width:100%;aspect-ratio:4/3;background:#0b0f15;object-fit:cover}.st .nm{display:block;padding:5px 8px 6px;font-size:12px;line-height:1.25}
+.st .pv.ph{display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.best{background:#121a27;border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:#b8c6db;line-height:1.5;font-size:12.5px}
+.best b{color:#fff;font-weight:600;display:block;margin-bottom:2px}
+.prm{margin:11px 0}.prm .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;color:#c9d3e2}.prm .top output{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;min-width:30px;text-align:right}
+input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0}
+.prm select{width:100%;height:32px;background:#0f141c;border:1px solid var(--line);border-radius:7px;padding:0 8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;background:var(--panel2);border:1px solid var(--line2);border-radius:7px;cursor:pointer;color:#dbe3ef}.btn:hover{background:#243045}
+.note{margin-top:16px;color:var(--dim);font-size:12px;line-height:1.6}
+#status{grid-area:status;display:flex;align-items:center;gap:16px;padding:0 12px;background:#0b0e13;border-top:1px solid var(--line);color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden}
+#status .msg{flex:1;overflow:hidden;text-overflow:ellipsis;color:#b7c3d6}
+.modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:100}.modal.on{display:flex}
+.modal .box{width:min(560px,92vw);max-height:84vh;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:20px 22px;box-shadow:0 30px 80px #000c}
+.modal h2{margin:0 0 12px;font-size:17px}.modal table{width:100%;border-collapse:collapse}.modal td{padding:6px 4px;border-bottom:1px solid var(--line)}.modal td:last-child{text-align:right;color:var(--muted)}
+.modal kbd{background:#0f141c;border:1px solid var(--line2);border-radius:5px;padding:1px 6px;font-family:inherit;font-size:12px}.modal p{color:#b8c6db;line-height:1.6}
+.modal .close{float:right}
 #files{display:none}
-@media(max-width:860px){main{grid-template-columns:1fr}aside{max-height:none}.stage{min-height:260px}}
+@media(max-width:1100px){#app{grid-template-columns:52px 1fr 270px}.seg .ib span{display:none}#quality,#exportSize{max-width:120px}}
 </style></head><body>
-<header><div><h1>T17 Sketch Studio <small style="font-size:12px;color:#8ab4ff">v0.3</small></h1><small>Ảnh → tranh vẽ · Thuật toán cổ điển · 100% offline · Không AI</small></div><button id="choose">+ Mở ảnh</button></header>
+<!-- Icon set: original 24px stroke icons -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5"/></symbol>
+ <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 9"/></symbol>
+ <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+ <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
+ <symbol id="i-batch" viewBox="0 0 24 24"><rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/><path d="M13.5 10.5v6M11 14l2.5 2.5L16 14"/></symbol>
+ <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+ <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+ <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v6m0-3a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.5a6 6 0 0 1-4.8-2.4L3.6 15a1.5 1.5 0 0 1 2.3-1.9L8 15"/></symbol>
+ <symbol id="i-zoomin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></symbol>
+ <symbol id="i-zoomout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></symbol>
+ <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
+ <symbol id="i-actual" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 10v5M7 10.5 8 10M15.5 10v5M14.5 10.5l1-.5M12 11v.1M12 14v.1"/></symbol>
+ <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 2v20"/><path d="M7 12h2M15 12h2"/></symbol>
+ <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+ <symbol id="i-brush" viewBox="0 0 24 24"><path d="M14.5 4.5 19.5 9.5 11 18l-5-5z"/><path d="M6 13c-2 0-3 1.5-3 3.5S2 20 2 20s3 .5 5-1.5S8 15 6 13"/><path d="m16.5 2.5 5 5"/></symbol>
+ <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></symbol>
+ <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+ <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+ <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></symbol>
+ <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+ <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+ <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+ <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+ <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.1"/></symbol>
+ <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+</svg>
+<div id="app">
+ <nav id="menubar" aria-label="Menu">
+  <div class="brand"><img src="assets/icon.png" alt="">T17 Sketch Studio <small>v0.3</small></div>
+  <div class="menu"><button>Tệp</button><div class="dd">
+    <button data-act="open"><svg class="i"><use href="#i-open"/></svg>Mở ảnh…<kbd>Ctrl+O</kbd></button>
+    <button data-act="close" data-need="image"><svg class="i"><use href="#i-close"/></svg>Đóng ảnh<kbd>Ctrl+W</kbd></button>
+    <button data-act="closeAll" data-need="image"><svg class="i"><use href="#i-trash"/></svg>Đóng tất cả ảnh</button><hr>
+    <button data-act="export" data-need="image"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh…<kbd>Ctrl+S</kbd></button>
+    <button data-act="batch" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Xuất tất cả ảnh</button></div></div>
+  <div class="menu"><button>Chỉnh sửa</button><div class="dd">
+    <button data-act="undo"><svg class="i"><use href="#i-undo"/></svg>Hoàn tác<kbd>Ctrl+Z</kbd></button>
+    <button data-act="redo"><svg class="i"><use href="#i-redo"/></svg>Làm lại<kbd>Ctrl+Y</kbd></button><hr>
+    <button data-act="reset"><svg class="i"><use href="#i-reset"/></svg>Khôi phục preset của phong cách</button>
+    <button data-act="reseed"><svg class="i"><use href="#i-dice"/></svg>Biến thể nét mới<kbd>R</kbd></button></div></div>
+  <div class="menu"><button>Xem</button><div class="dd">
+    <button data-act="mode:result"><svg class="i"><use href="#i-brush"/></svg>Kết quả<kbd>V</kbd></button>
+    <button data-act="mode:split"><svg class="i"><use href="#i-split"/></svg>So sánh trước / sau<kbd>C</kbd></button>
+    <button data-act="mode:original"><svg class="i"><use href="#i-eye"/></svg>Ảnh gốc<kbd>O</kbd></button>
+    <button data-act="mode:gallery"><svg class="i"><use href="#i-grid"/></svg>Thư viện phong cách<kbd>G</kbd></button><hr>
+    <button data-act="fit"><svg class="i"><use href="#i-fit"/></svg>Vừa khung<kbd>0</kbd></button>
+    <button data-act="actual"><svg class="i"><use href="#i-actual"/></svg>Kích thước thật (100%)<kbd>1</kbd></button>
+    <button data-act="zoomIn"><svg class="i"><use href="#i-zoomin"/></svg>Phóng to<kbd>+</kbd></button>
+    <button data-act="zoomOut"><svg class="i"><use href="#i-zoomout"/></svg>Thu nhỏ<kbd>−</kbd></button><hr>
+    <button data-act="prev"><svg class="i"><use href="#i-left"/></svg>Ảnh trước<kbd>←</kbd></button>
+    <button data-act="next"><svg class="i"><use href="#i-right"/></svg>Ảnh sau<kbd>→</kbd></button></div></div>
+  <div class="menu"><button>Trợ giúp</button><div class="dd">
+    <button data-act="help"><svg class="i"><use href="#i-help"/></svg>Phím tắt<kbd>?</kbd></button>
+    <button data-act="about"><svg class="i"><use href="#i-image"/></svg>Giới thiệu</button></div></div>
+  <div class="menubar-right"><span class="pill"><i></i>Offline · Không AI</span><span id="engineInfo"></span></div>
+ </nav>
+ <div id="optbar">
+  <button class="ib" data-act="open" data-tip="Mở ảnh (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg></button>
+  <div class="sep"></div>
+  <button class="ib" id="bUndo" data-act="undo" data-tip="Hoàn tác (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button>
+  <button class="ib" id="bRedo" data-act="redo" data-tip="Làm lại (Ctrl+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
+  <div class="sep"></div>
+  <div class="seg" role="group" aria-label="Chế độ xem">
+   <button class="ib" data-mode="result" data-act="mode:result" data-tip="Kết quả (V)"><svg class="i"><use href="#i-brush"/></svg><span>Kết quả</span></button>
+   <button class="ib" data-mode="split" data-act="mode:split" data-tip="Trước / sau (C)"><svg class="i"><use href="#i-split"/></svg><span>Trước / sau</span></button>
+   <button class="ib" data-mode="original" data-act="mode:original" data-tip="Ảnh gốc (O)"><svg class="i"><use href="#i-eye"/></svg><span>Gốc</span></button>
+   <button class="ib" data-mode="gallery" data-act="mode:gallery" data-tip="Thư viện phong cách (G)"><svg class="i"><use href="#i-grid"/></svg><span>Thư viện</span></button>
+  </div>
+  <div class="sep"></div>
+  <button class="ib" data-act="zoomOut" data-tip="Thu nhỏ (−)"><svg class="i"><use href="#i-zoomout"/></svg></button>
+  <span class="zoomv" id="zoomv">–</span>
+  <button class="ib" data-act="zoomIn" data-tip="Phóng to (+)"><svg class="i"><use href="#i-zoomin"/></svg></button>
+  <button class="ib" data-act="fit" data-tip="Vừa khung (0)"><svg class="i"><use href="#i-fit"/></svg></button>
+  <button class="ib" data-act="actual" data-tip="100% (1)"><svg class="i"><use href="#i-actual"/></svg></button>
+  <div class="spacer"></div>
+  <select class="sel" id="quality" title="Độ phân giải xem trước"><option value="800">Xem trước · nhanh</option><option value="1200" selected>Xem trước · cân bằng</option><option value="1600">Xem trước · chi tiết</option></select>
+  <select class="sel" id="exportSize" title="Độ phân giải khi xuất"><option value="0">Xuất · gốc (≤ 4000px)</option><option value="2400">Xuất · 2400px</option><option value="1600">Xuất · 1600px</option></select>
+  <select class="sel" id="format" title="Định dạng"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
+  <button class="btn-primary" data-act="export" data-need="image" id="bExport"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh</button>
+ </div>
+ <aside id="rail" aria-label="Công cụ">
+  <button class="ib" data-act="open" data-tip="Mở ảnh (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg></button>
+  <button class="ib" data-act="close" data-need="image" data-tip="Đóng ảnh (Ctrl+W)"><svg class="i"><use href="#i-close"/></svg></button>
+  <div class="sep"></div>
+  <button class="ib" id="tHand" data-act="tool:hand" data-tip="Kéo để di chuyển ảnh (H, hoặc giữ Space)"><svg class="i"><use href="#i-hand"/></svg></button>
+  <button class="ib" data-act="zoomIn" data-tip="Phóng to (+, hoặc cuộn chuột)"><svg class="i"><use href="#i-zoomin"/></svg></button>
+  <button class="ib" data-act="zoomOut" data-tip="Thu nhỏ (−)"><svg class="i"><use href="#i-zoomout"/></svg></button>
+  <button class="ib" data-act="fit" data-tip="Vừa khung (0)"><svg class="i"><use href="#i-fit"/></svg></button>
+  <div class="sep"></div>
+  <button class="ib" data-act="mode:split" data-tip="So sánh trước / sau (C)"><svg class="i"><use href="#i-split"/></svg></button>
+  <button class="ib" data-act="mode:gallery" data-tip="Thư viện phong cách (G)"><svg class="i"><use href="#i-grid"/></svg></button>
+  <div class="sep"></div>
+  <button class="ib" data-act="reseed" data-tip="Biến thể nét mới (R)"><svg class="i"><use href="#i-dice"/></svg></button>
+  <button class="ib" data-act="reset" data-tip="Khôi phục preset"><svg class="i"><use href="#i-reset"/></svg></button>
+  <div class="spacer"></div>
+  <button class="ib" data-act="help" data-tip="Phím tắt (?)"><svg class="i"><use href="#i-help"/></svg></button>
+ </aside>
+ <main id="view" aria-label="Vùng xem ảnh">
+  <div class="empty" id="empty"><div class="drop" id="drop"><svg class="i"><use href="#i-image"/></svg><h2>Thả ảnh vào đây để bắt đầu</h2><p>JPG, PNG hoặc WebP · có thể chọn nhiều ảnh<br>Mọi xử lý diễn ra trên máy của bạn, không tải lên mạng</p><button class="btn-primary" data-act="open"><svg class="i"><use href="#i-open"/></svg>Mở ảnh</button></div></div>
+  <div class="busy" id="busy"><div class="spin"></div><span id="busyText">Đang dựng…</span></div>
+ </main>
+ <section id="film" aria-label="Ảnh đang mở"><button class="addthumb" data-act="open" title="Mở thêm ảnh"><svg class="i"><use href="#i-plus"/></svg></button><span class="filmhint" id="filmhint">Chưa có ảnh nào</span></section>
+ <aside id="side">
+  <div class="tabs"><button class="active" data-tab="styles"><svg class="i"><use href="#i-brush"/></svg>Phong cách</button><button data-tab="adjust"><svg class="i"><use href="#i-sliders"/></svg>Điều chỉnh</button></div>
+  <div class="pane" id="paneStyles"></div>
+  <div class="pane" id="paneAdjust" hidden>
+   <div class="best" id="bestFor"></div>
+   <div id="controls"></div>
+   <div class="row2"><button class="btn" data-act="reset"><svg class="i"><use href="#i-reset"/></svg>Preset</button><button class="btn" data-act="reseed"><svg class="i"><use href="#i-dice"/></svg>Biến thể nét</button></div>
+   <p class="note">Nhấp đúp vào một thanh trượt để đưa nó về giá trị preset. Đây là bộ lọc mô phỏng chất liệu bằng thuật toán xử lý ảnh cổ điển, không phải AI, nên kết quả phụ thuộc nhiều vào ảnh gốc.</p>
+  </div>
+ </aside>
+ <footer id="status"><span class="msg" id="msg">Sẵn sàng</span><span id="stSize"></span><span id="stTime"></span><span id="stZoom"></span></footer>
+</div>
+<div class="modal" id="modal"><div class="box"><button class="ib close" data-act="closeModal"><svg class="i"><use href="#i-close"/></svg></button><div id="modalBody"></div></div></div>
 <input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple>
-<main><aside>
-<div id="styleGroups"></div>
-<div class="best" id="bestFor"></div>
-<div id="controls"></div>
-<div class="rowb"><button id="resetPreset" title="Trả mọi thanh về preset của phong cách này">Khôi phục preset</button><button id="reseed" title="Đổi ngẫu nhiên vị trí nét, giữ nguyên tham số">Biến thể nét</button></div>
-<p class="hint">Ảnh và toàn bộ quá trình xử lý nằm trên máy. Không tải lên mạng, không dùng mô hình AI. Đây là bộ lọc mô phỏng chất liệu bằng thuật toán xử lý ảnh, kết quả phụ thuộc nhiều vào ảnh gốc.</p>
-</aside><section class="viewer"><div class="toolbar"><select id="current" aria-label="Chọn ảnh" style="max-width:200px"></select><button id="original">Ảnh gốc</button><button id="compare">Thư viện phong cách</button>
-<select id="quality" title="Độ phân giải xem trước"><option value="800">Xem trước: nhanh</option><option value="1200" selected>Xem trước: cân bằng</option><option value="1600">Xem trước: chi tiết</option></select>
-<div class="spacer"></div>
-<select id="exportSize" title="Độ phân giải khi xuất"><option value="0">Xuất: kích thước gốc (tối đa 4000px)</option><option value="2400">Xuất: 2400px</option><option value="1600">Xuất: 1600px</option></select>
-<select id="format"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select><button id="export" class="primary">Xuất ảnh</button><button id="batch">Xuất tất cả</button></div>
-<div class="stage" id="stage"><div class="empty" id="drop"><strong>Thả ảnh vào đây</strong>Hoặc nhấn “Mở ảnh” · Có thể chọn nhiều ảnh</div><div class="busy" id="busy">Đang dựng…</div></div><div class="status" id="status">Sẵn sàng · Không Internet · Không AI</div></section></main>
 <script src="filters/core.js"></script><script src="filters/tone-engine.js"></script><script src="filters/edge-engine.js"></script><script src="filters/stroke-engine.js"></script>
 <script src="filters/texture-engine.js"></script><script src="filters/composite-engine.js"></script><script src="filters/scene.js"></script>
 <script src="filters/medium-graphite.js"></script><script src="filters/medium-ink.js"></script><script src="filters/medium-wash.js"></script><script src="filters/medium-loose.js"></script><script src="filters/medium-creative.js"></script>
 <script src="filters-v2.js"></script>
-<script>
-'use strict';
-const $=id=>document.getElementById(id),F=window.T17Filters;
-const MAX_EXPORT=4000,THUMB=420;
-let images=[],active=0,mode='normal',style='pencil',settings={},renderToken=0,latest=null;
-
-/* ---------- render engine: Web Worker when available, main thread otherwise ---------- */
-const Engine=(()=>{
-  let worker=null,ready=null,job=0;const waits=new Map(),sent=new Set(),local=new Map();
-  function startWorker(){
-    return new Promise(res=>{
-      try{worker=new Worker('filters-worker.js')}catch(e){worker=null;res(false);return}
-      const t=setTimeout(()=>{fail();res(false)},4000);
-      worker.onerror=ev=>{if(ev&&ev.preventDefault)ev.preventDefault();clearTimeout(t);fail();res(false)};
-      worker.onmessage=ev=>{const m=ev.data;if(m.type==='pong'){clearTimeout(t);res(true);return}const w=waits.get(m.job);if(w){waits.delete(m.job);w(m)}};
-      worker.postMessage({type:'ping',job:0});
-    });
-  }
-  function fail(){if(worker)worker.terminate();worker=null;for(const [,w] of waits)w({type:'lost'});waits.clear()}
-  ready=startWorker();
-  function call(msg,transfer){return new Promise(r=>{const id=++job;waits.set(id,r);msg.job=id;worker.postMessage(msg,transfer||[])})}
-  async function render(key,getPixels,id,cfg){
-    if(await ready&&worker){
-      let m=await call({type:'render',key,style:id,cfg});
-      if(m.type==='need'){const px=getPixels();m=await call({type:'render',key,style:id,cfg,width:px.width,height:px.height,buffer:px.data.buffer.slice(0)})}
-      if(m.type==='done')return {width:m.width,height:m.height,data:new Uint8ClampedArray(m.buffer),ms:m.ms,where:'worker'};
-      if(m.type==='error')throw new Error(m.error);
-      // worker lost: fall through to main thread
-    }
-    let e=local.get(key);if(!e){e={img:getPixels(),cache:F.createCache()};local.set(key,e);while(local.size>3)local.delete(local.keys().next().value)}
-    const t=performance.now(),r=F.renderImageData(e.img,id,cfg,{cache:e.cache});r.ms=Math.round(performance.now()-t);r.where='main';return r;
-  }
-  function forget(prefix){for(const k of [...local.keys()])if(k.startsWith(prefix))local.delete(k);if(worker)worker.postMessage({type:'drop',key:prefix})}
-  return {render,forget,usesWorker:async()=>!!(await ready&&worker)};
-})();
-
-/* ---------- styles & controls ---------- */
-function cfgFor(id){if(!settings[id])settings[id]=F.defaults(id);return settings[id]}
-function buildStyles(){
-  const root=$('styleGroups');root.replaceChildren();
-  for(const g of F.groups){const box=document.createElement('div');box.className='group';const h=document.createElement('h3');h.textContent=g.label;const grid=document.createElement('div');grid.className='styles';
-    for(const id of g.styles){const b=document.createElement('button');b.textContent=F.info(id).label;b.dataset.style=id;b.onclick=()=>selectStyle(id);grid.append(b)}
-    box.append(h,grid);root.append(box)}
-}
-function selectStyle(id){style=id;mode='normal';refresh();render()}
-function refresh(){
-  document.querySelectorAll('[data-style]').forEach(b=>b.classList.toggle('active',b.dataset.style===style));
-  const inf=F.info(style),cfg=cfgFor(style);$('bestFor').textContent='Hợp với: '+inf.bestFor;
-  const box=$('controls');box.replaceChildren();
-  for(const key of inf.params){const p=F.params[key];if(!p)continue;
-    const lab=document.createElement('label'),txt=document.createElement('b'),val=document.createElement('span');txt.textContent=p.label;txt.style.fontWeight='400';lab.append(txt,val);let input;
-    if(p.type==='select'){input=document.createElement('select');for(const [v,t] of p.options){const o=document.createElement('option');o.value=v;o.textContent=t;input.append(o)}input.value=cfg[key];val.textContent=''}
-    else{input=document.createElement('input');input.type='range';input.min=0;input.max=100;input.value=Math.round(cfg[key]*100);val.textContent=input.value}
-    input.id='p_'+key;lab.htmlFor=input.id;
-    input.addEventListener('input',()=>{cfg[key]=p.type==='select'?input.value:+input.value/100;if(p.type!=='select')val.textContent=input.value;scheduleRender()});
-    box.append(lab,input)}
-}
-$('resetPreset').onclick=()=>{settings[style]=F.defaults(style);refresh();render()};
-$('reseed').onclick=()=>{const c=cfgFor(style);c.seed=1+Math.floor(Math.random()*98);render()};
-
-/* ---------- images ---------- */
-$('choose').onclick=()=>$('files').click();
-$('files').onchange=e=>addFiles(e.target.files);
-$('stage').ondragover=e=>e.preventDefault();
-$('stage').ondrop=e=>{e.preventDefault();addFiles(e.dataTransfer.files)};
-$('drop').onclick=()=>$('files').click();
-$('current').onchange=e=>{active=+e.target.value;mode='normal';render()};
-$('original').onclick=()=>{mode=mode==='original'?'normal':'original';render()};
-$('compare').onclick=()=>{mode=mode==='compare'?'normal':'compare';render()};
-$('quality').onchange=()=>render();
-function setStatus(s){$('status').textContent=s}
-let imageSeq=0;
-function loadImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(url);resolve({name:file.name,img:im,id:'i'+(++imageSeq)})};im.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Không đọc được: '+file.name))};im.src=url})}
-async function addFiles(list){const files=[...list].filter(f=>/^image\/(jpeg|png|webp)$/.test(f.type));if(!files.length){setStatus('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP');return}
-  let count=0;for(const file of files){try{images.push(await loadImage(file));count++}catch(e){setStatus(e.message)}}
-  active=images.length-count;const sel=$('current');sel.replaceChildren();images.forEach((x,i)=>{const o=document.createElement('option');o.value=i;o.textContent=x.name;sel.append(o)});sel.value=active;mode='normal';render();setStatus('Đã nhập '+count+' ảnh. Tất cả xử lý trên máy.')}
-function scaled(img,limit){const s=limit?Math.min(1,limit/Math.max(img.naturalWidth,img.naturalHeight)):1;return [Math.max(1,Math.round(img.naturalWidth*s)),Math.max(1,Math.round(img.naturalHeight*s))]}
-function sourceCanvas(img,limit){const [w,h]=scaled(img,limit),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,0,0,w,h);return c}
-function pixelsOf(img,limit){return ()=>{const c=sourceCanvas(img,limit),d=c.getContext('2d').getImageData(0,0,c.width,c.height);return {width:c.width,height:c.height,data:d.data}}}
-function toCanvas(r){const c=document.createElement('canvas');c.width=r.width;c.height=r.height;const x=c.getContext('2d'),d=x.createImageData(r.width,r.height);d.data.set(r.data);x.putImageData(d,0,0);return c}
-async function renderAt(entry,id,cfg,limit){return Engine.render(entry.id+'@'+limit,pixelsOf(entry.img,limit),id,cfg)}
-
-/* ---------- rendering (latest request wins) ---------- */
-let pending=null;
-function scheduleRender(){clearTimeout(pending);pending=setTimeout(render,110)}
-async function render(){
-  const token=++renderToken;if(!images.length)return;const entry=images[active],limit=+$('quality').value;
-  $('busy').style.display='block';setStatus('Đang dựng…');
-  try{
-    if(mode==='original'){const c=sourceCanvas(entry.img,limit);latest=null;$('stage').replaceChildren(c,$('busy'));setStatus(entry.name+' · Ảnh gốc')}
-    else if(mode==='compare'){
-      const wrap=document.createElement('div');wrap.className='gallery';$('stage').replaceChildren(wrap,$('busy'));latest=null;
-      const ink=cfgFor(style).ink,paper=cfgFor(style).paper;
-      for(const g of F.groups){const h=document.createElement('h3');h.textContent=g.label;const grid=document.createElement('div');grid.className='grid';wrap.append(h,grid);
-        for(const id of g.styles){if(token!==renderToken)return;const r=await renderAt(entry,id,cfgFor(id),THUMB);if(token!==renderToken)return;
-          const fig=document.createElement('figure'),cap=document.createElement('figcaption');cap.textContent=F.info(id).label;fig.append(toCanvas(r),cap);fig.onclick=()=>selectStyle(id);grid.append(fig)}}
-      setStatus(entry.name+' · '+F.styles.length+' phong cách (preset của từng kiểu) · bấm vào ảnh để chọn');
-    }else{
-      const r=await renderAt(entry,style,cfgFor(style),limit);if(token!==renderToken)return;
-      const c=toCanvas(r);latest=c;$('stage').replaceChildren(c,$('busy'));
-      setStatus(entry.name+' · xem trước '+r.width+' × '+r.height+' · '+F.info(style).label+' · '+r.ms+' ms'+(r.where==='worker'?' (luồng nền)':'')+' · Offline');
-    }
-  }catch(e){setStatus('Lỗi khi dựng: '+e.message)}
-  finally{if(token===renderToken)$('busy').style.display='none'}
-}
-
-/* ---------- export at high resolution ---------- */
-function exportLimit(){const v=+$('exportSize').value;return v||MAX_EXPORT}
-function download(canvas,name,fmt){return new Promise(res=>canvas.toBlob(b=>{const a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download=name+'.'+(fmt==='jpeg'?'jpg':fmt);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);res()},'image/'+fmt,fmt==='jpeg'?.93:.95))}
-const base=n=>n.replace(/\.[^.]+$/,'');
-$('export').onclick=async()=>{
-  if(!images.length){setStatus('Hãy mở ảnh trước');return}
-  const entry=images[active],fmt=$('format').value;
-  if(mode==='original'){await download(sourceCanvas(entry.img,0),base(entry.name)+'_original',fmt);return}
-  if(mode==='compare'){setStatus('Chọn một phong cách để xuất ảnh');return}
-  $('export').disabled=true;const [w,h]=scaled(entry.img,exportLimit());setStatus('Đang dựng bản xuất '+w+' × '+h+'…');
-  try{const r=await renderAt(entry,style,cfgFor(style),exportLimit());await download(toCanvas(r),base(entry.name)+'_'+style,fmt);setStatus('Đã xuất '+r.width+' × '+r.height+' ('+r.ms+' ms)');Engine.forget(entry.id+'@'+exportLimit())}
-  catch(e){setStatus('Lỗi khi xuất: '+e.message)}finally{$('export').disabled=false}
-};
-$('batch').onclick=async()=>{
-  if(!images.length){setStatus('Hãy mở ảnh trước');return}
-  const fmt=$('format').value;$('batch').disabled=true;
-  try{for(let i=0;i<images.length;i++){setStatus('Đang xuất '+(i+1)+'/'+images.length+'…');const r=await renderAt(images[i],style,cfgFor(style),exportLimit());await download(toCanvas(r),base(images[i].name)+'_'+style,fmt);Engine.forget(images[i].id+'@'+exportLimit())}
-    setStatus('Đã yêu cầu lưu '+images.length+' ảnh; trình duyệt có thể hỏi quyền tải nhiều file.')}
-  catch(e){setStatus('Lỗi khi xuất: '+e.message)}finally{$('batch').disabled=false}
-};
-buildStyles();refresh();
-Engine.usesWorker().then(w=>{if(!images.length)setStatus('Sẵn sàng · Không Internet · Không AI'+(w?' · xử lý ở luồng nền':' · xử lý trên luồng chính'))});
-</script></body></html>
+<script src="app.js"></script>
+</body></html>

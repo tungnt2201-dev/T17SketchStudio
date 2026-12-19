@@ -1,0 +1,286 @@
+/* T17 Sketch Studio — application UI (Studio). Runs offline; all processing stays on this device. */
+'use strict';
+(function(){
+const $=id=>document.getElementById(id),F=window.T17Filters;
+const MAX_EXPORT=4000,THUMB=170,GALLERY=420;
+const S={images:[],active:-1,style:'loose',settings:{},mode:'result',tool:null,zoom:'fit',scale:1,panX:0,panY:0,split:.5,
+  result:null,original:null,history:[],future:[],token:0,thumbToken:0};
+
+/* ---------------- render engine: Web Worker when available, main thread otherwise ---------------- */
+const Engine=(()=>{
+  let worker=null,job=0;const waits=new Map(),local=new Map();
+  const ready=new Promise(res=>{
+    try{worker=new Worker('filters-worker.js')}catch(e){worker=null;res(false);return}
+    const t=setTimeout(()=>{fail();res(false)},4000);
+    worker.onerror=ev=>{if(ev&&ev.preventDefault)ev.preventDefault();clearTimeout(t);fail();res(false)};
+    worker.onmessage=ev=>{const m=ev.data;if(m.type==='pong'){clearTimeout(t);res(true);return}const w=waits.get(m.job);if(w){waits.delete(m.job);w(m)}};
+    worker.postMessage({type:'ping',job:0});
+  });
+  function fail(){if(worker)worker.terminate();worker=null;for(const [,w] of waits)w({type:'lost'});waits.clear()}
+  function call(msg){return new Promise(r=>{const id=++job;waits.set(id,r);msg.job=id;worker.postMessage(msg)})}
+  async function render(key,getPixels,id,cfg){
+    if(await ready&&worker){
+      let m=await call({type:'render',key,style:id,cfg});
+      if(m.type==='need'){const px=getPixels();m=await call({type:'render',key,style:id,cfg,width:px.width,height:px.height,buffer:px.data.buffer.slice(0)})}
+      if(m.type==='done')return {width:m.width,height:m.height,data:new Uint8ClampedArray(m.buffer),ms:m.ms,where:'worker'};
+      if(m.type==='error')throw new Error(m.error);
+    }
+    let e=local.get(key);if(!e){e={img:getPixels(),cache:F.createCache()};local.set(key,e);while(local.size>3)local.delete(local.keys().next().value)}
+    const t=performance.now(),r=F.renderImageData(e.img,id,cfg,{cache:e.cache});r.ms=Math.round(performance.now()-t);r.where='main';return r;
+  }
+  function forget(key){local.delete(key);if(worker)worker.postMessage({type:'drop',key})}
+  return {render,forget,ready};
+})();
+
+/* ---------------- helpers ---------------- */
+const icon=n=>'<svg class="i"><use href="#i-'+n+'"/></svg>';
+const entry=()=>S.images[S.active];
+function msg(t){$('msg').textContent=t}
+function busy(on,t){$('busy').classList.toggle('on',!!on);if(t)$('busyText').textContent=t}
+function cfgFor(id){if(!S.settings[id])S.settings[id]=F.defaults(id);return S.settings[id]}
+function scaled(img,limit){const s=limit?Math.min(1,limit/Math.max(img.naturalWidth,img.naturalHeight)):1;return [Math.max(1,Math.round(img.naturalWidth*s)),Math.max(1,Math.round(img.naturalHeight*s))]}
+function sourceCanvas(img,limit){const [w,h]=scaled(img,limit),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,0,0,w,h);return c}
+function pixelsOf(img,limit){return ()=>{const c=sourceCanvas(img,limit),d=c.getContext('2d').getImageData(0,0,c.width,c.height);return {width:c.width,height:c.height,data:d.data}}}
+function toCanvas(r){const c=document.createElement('canvas');c.width=r.width;c.height=r.height;const x=c.getContext('2d'),d=x.createImageData(r.width,r.height);d.data.set(r.data);x.putImageData(d,0,0);return c}
+function renderAt(en,id,cfg,limit){return Engine.render(en.id+'@'+limit,pixelsOf(en.img,limit),id,cfg)}
+const previewLimit=()=>+$('quality').value;
+const exportLimit=()=>+$('exportSize').value||MAX_EXPORT;
+const base=n=>n.replace(/\.[^.]+$/,'');
+
+/* ---------------- history (undo / redo of style + settings) ---------------- */
+function snapshot(){return JSON.stringify({style:S.style,cfg:cfgFor(S.style)})}
+let lastSnap=null;
+function commit(){const s=snapshot();if(s===lastSnap)return;if(lastSnap)S.history.push(lastSnap);if(S.history.length>100)S.history.shift();S.future=[];lastSnap=s;updateUndo()}
+function restore(s){const o=JSON.parse(s);S.style=o.style;S.settings[o.style]=o.cfg;lastSnap=s;refreshStyles();buildControls();render()}
+function undo(){if(!S.history.length)return;S.future.push(lastSnap);restore(S.history.pop());updateUndo();msg('Đã hoàn tác')}
+function redo(){if(!S.future.length)return;S.history.push(lastSnap);restore(S.future.pop());updateUndo();msg('Đã làm lại')}
+function updateUndo(){$('bUndo').disabled=!S.history.length;$('bRedo').disabled=!S.future.length;
+  document.querySelectorAll('.dd [data-act=undo]').forEach(b=>b.disabled=!S.history.length);document.querySelectorAll('.dd [data-act=redo]').forEach(b=>b.disabled=!S.future.length)}
+
+/* ---------------- style browser & controls ---------------- */
+const closedGroups=new Set();
+function buildStyles(){
+  const pane=$('paneStyles');pane.replaceChildren();
+  for(const g of F.groups){
+    const box=document.createElement('div');box.className='grp'+(closedGroups.has(g.id)?' closed':'');
+    const hd=document.createElement('button');hd.innerHTML=icon('chev')+'<span></span>';hd.querySelector('span').textContent=g.label+' · '+g.styles.length;
+    hd.onclick=()=>{box.classList.toggle('closed');closedGroups[box.classList.contains('closed')?'add':'delete'](g.id)};
+    const grid=document.createElement('div');grid.className='sgrid';
+    for(const id of g.styles){const b=document.createElement('button');b.className='st';b.dataset.style=id;b.title=F.info(id).bestFor;
+      const pv=document.createElement('span');pv.className='pv ph';pv.innerHTML=icon('brush');const nm=document.createElement('span');nm.className='nm';nm.textContent=F.info(id).label;
+      b.append(pv,nm);b.onclick=()=>selectStyle(id);grid.append(b)}
+    box.append(hd,grid);pane.append(box);
+  }
+  refreshStyles();
+}
+function refreshStyles(){document.querySelectorAll('[data-style]').forEach(b=>b.classList.toggle('active',b.dataset.style===S.style));
+  document.querySelectorAll('.card').forEach(c=>c.classList.toggle('active',c.dataset.id===S.style))}
+function selectStyle(id){if(id===S.style&&S.mode!=='gallery')return;S.style=id;commit();refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
+function buildControls(){
+  const inf=F.info(S.style),cfg=cfgFor(S.style),preset=F.defaults(S.style);
+  $('bestFor').innerHTML='<b></b><span></span>';$('bestFor').querySelector('b').textContent=inf.label;$('bestFor').querySelector('span').textContent='Hợp với: '+inf.bestFor;
+  const box=$('controls');box.replaceChildren();
+  for(const key of inf.params){const p=F.params[key];if(!p)continue;
+    const wrap=document.createElement('div');wrap.className='prm';const top=document.createElement('div');top.className='top';const lab=document.createElement('label');lab.textContent=p.label;const out=document.createElement('output');top.append(lab,out);
+    let input;
+    if(p.type==='select'){input=document.createElement('select');for(const [v,t] of p.options){const o=document.createElement('option');o.value=v;o.textContent=t;input.append(o)}input.value=cfg[key];out.textContent=''}
+    else{input=document.createElement('input');input.type='range';input.min=0;input.max=100;input.value=Math.round(cfg[key]*100);out.textContent=input.value;
+      input.ondblclick=()=>{cfg[key]=preset[key];input.value=Math.round(preset[key]*100);out.textContent=input.value;commit();scheduleRender()}}
+    input.id='p_'+key;lab.htmlFor=input.id;
+    input.addEventListener('input',()=>{cfg[key]=p.type==='select'?input.value:+input.value/100;if(p.type!=='select')out.textContent=input.value;scheduleRender()});
+    input.addEventListener('change',commit);
+    wrap.append(top,input);box.append(wrap)}
+}
+function resetPreset(){S.settings[S.style]=F.defaults(S.style);commit();buildControls();render();msg('Đã khôi phục preset của '+F.info(S.style).label)}
+function reseed(){const c=cfgFor(S.style);c.seed=1+Math.floor(Math.random()*98);commit();render();msg('Biến thể nét mới')}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));$('paneStyles').hidden=b.dataset.tab!=='styles';$('paneAdjust').hidden=b.dataset.tab!=='adjust'});
+
+/* style preview thumbnails rendered from the current photo */
+async function renderStyleThumbs(){
+  const tok=++S.thumbToken,en=entry();
+  document.querySelectorAll('.st .pv').forEach(pv=>{const n=document.createElement('span');n.className='pv ph';n.innerHTML=icon('brush');pv.replaceWith(n)});
+  if(!en)return;
+  for(const id of F.styles.map(s=>s[0])){
+    if(tok!==S.thumbToken||entry()!==en)return;
+    try{const r=await renderAt(en,id,cfgFor(id),THUMB);if(tok!==S.thumbToken)return;
+      const c=toCanvas(r);c.className='pv';const old=document.querySelector('.st[data-style="'+id+'"] .pv');if(old)old.replaceWith(c)}catch(e){}
+  }
+}
+
+/* ---------------- images & filmstrip ---------------- */
+let seq=0;
+function loadImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{resolve({name:file.name,img:im,id:'i'+(++seq),url})};im.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Không đọc được: '+file.name))};im.src=url})}
+async function addFiles(list){
+  const files=[...list].filter(f=>/^image\/(jpeg|png|webp)$/.test(f.type));if(!files.length){msg('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP');return}
+  let n=0,first=-1;for(const f of files){try{S.images.push(await loadImage(f));if(first<0)first=S.images.length-1;n++}catch(e){msg(e.message)}}
+  if(first>=0){S.active=first;S.zoom='fit';buildFilm();if(S.mode==='original'||S.mode==='gallery')S.mode='result';updateModeButtons();render();renderStyleThumbs()}
+  msg('Đã mở '+n+' ảnh · xử lý hoàn toàn trên máy');updateNeed();
+}
+function buildFilm(){
+  const film=$('film');film.querySelectorAll('.thumb').forEach(t=>t.remove());
+  S.images.forEach((im,i)=>{const t=document.createElement('button');t.className='thumb'+(i===S.active?' active':'');t.style.backgroundImage='url("'+im.url+'")';t.title=im.name+' ('+im.img.naturalWidth+'×'+im.img.naturalHeight+')';
+    const s=document.createElement('span');s.textContent=im.name;const x=document.createElement('button');x.className='x';x.title='Đóng ảnh';x.innerHTML=icon('close');
+    x.onclick=e=>{e.stopPropagation();closeImage(i)};t.onclick=()=>activate(i);t.append(s,x);film.insertBefore(t,film.querySelector('.addthumb'))});
+  $('filmhint').textContent=S.images.length?S.images.length+' ảnh':'Chưa có ảnh nào';
+}
+function activate(i){if(i<0||i>=S.images.length||i===S.active)return;S.active=i;S.zoom='fit';buildFilm();render();renderStyleThumbs()}
+function closeImage(i){
+  if(i==null)i=S.active;const im=S.images[i];if(!im)return;
+  for(const k of [previewLimit(),THUMB,GALLERY,exportLimit()])Engine.forget(im.id+'@'+k);URL.revokeObjectURL(im.url);
+  S.images.splice(i,1);if(S.active>=S.images.length)S.active=S.images.length-1;else if(i<S.active)S.active--;
+  buildFilm();updateNeed();msg('Đã đóng '+im.name);
+  if(!S.images.length){S.result=S.original=null;showEmpty();renderStyleThumbs();return}
+  S.zoom='fit';render();renderStyleThumbs();
+}
+function closeAll(){while(S.images.length)closeImage(0)}
+function updateNeed(){const has=S.images.length>0;document.querySelectorAll('[data-need=image]').forEach(b=>b.disabled=!has)}
+
+/* ---------------- viewport: zoom, pan, before/after ---------------- */
+const view=$('view');
+function showEmpty(){view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());$('empty').hidden=false;$('stSize').textContent='';$('stTime').textContent='';$('zoomv').textContent='–';$('stZoom').textContent=''}
+let wrap=null,splitEl=null;
+function mountCanvas(main,before){
+  view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());$('empty').hidden=true;
+  wrap=document.createElement('div');wrap.className='wrap';wrap.append(main);
+  if(before){before.className='before';wrap.append(before);splitEl=document.createElement('div');splitEl.className='split';view.append(splitEl);
+    const l=document.createElement('div');l.className='tag';l.textContent='Ảnh gốc';l.style.left='12px';const r=document.createElement('div');r.className='tag';r.textContent=F.info(S.style).label;r.style.right='12px';view.append(l,r);bindSplit()}
+  else splitEl=null;
+  view.append(wrap);layout();
+}
+function fitScale(){const c=wrap&&wrap.firstChild;if(!c)return 1;const vw=view.clientWidth-40,vh=view.clientHeight-40;return Math.min(vw/c.width,vh/c.height,1)}
+function layout(){
+  if(!wrap)return;const c=wrap.firstChild;
+  if(S.zoom==='fit'){S.scale=fitScale();S.panX=(view.clientWidth-c.width*S.scale)/2;S.panY=(view.clientHeight-c.height*S.scale)/2}
+  wrap.style.transform='translate('+S.panX+'px,'+S.panY+'px) scale('+S.scale+')';
+  const pct=Math.round(S.scale*100)+'%';$('zoomv').textContent=pct;$('stZoom').textContent='Thu phóng '+pct;
+  if(splitEl){const x=S.panX+c.width*S.scale*S.split;splitEl.style.left=x+'px';const b=wrap.querySelector('.before');if(b)b.style.clipPath='inset(0 '+((1-S.split)*100)+'% 0 0)'}
+}
+function zoomTo(scale,cx,cy){
+  if(!wrap)return;const old=S.scale;scale=Math.max(.05,Math.min(16,scale));
+  if(cx==null){cx=view.clientWidth/2;cy=view.clientHeight/2}
+  S.panX=cx-(cx-S.panX)*scale/old;S.panY=cy-(cy-S.panY)*scale/old;S.scale=scale;S.zoom='manual';layout();
+}
+const STEPS=[.1,.17,.25,.33,.5,.67,.75,1,1.5,2,3,4,6,8];
+function zoomStep(dir){const s=S.scale;const next=dir>0?STEPS.find(v=>v>s*1.01)||s*1.5:[...STEPS].reverse().find(v=>v<s*.99)||s/1.5;zoomTo(next)}
+view.addEventListener('wheel',e=>{if(!wrap)return;e.preventDefault();const r=view.getBoundingClientRect();zoomTo(S.scale*Math.pow(1.0015,-e.deltaY),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+let drag=null,spaceDown=false;
+view.addEventListener('pointerdown',e=>{
+  if(!wrap||e.target.closest('.split')||e.target.closest('.gallery')||e.button!==0&&e.button!==1)return;
+  const panning=S.tool==='hand'||spaceDown||e.button===1||S.scale>fitScale()*1.01;
+  if(!panning)return;drag={x:e.clientX,y:e.clientY,px:S.panX,py:S.panY};view.classList.add('drag');view.setPointerCapture(e.pointerId);
+});
+view.addEventListener('pointermove',e=>{if(!drag)return;S.panX=drag.px+e.clientX-drag.x;S.panY=drag.py+e.clientY-drag.y;S.zoom='manual';layout()});
+view.addEventListener('pointerup',()=>{drag=null;view.classList.remove('drag')});
+function bindSplit(){splitEl.addEventListener('pointerdown',e=>{e.preventDefault();splitEl.setPointerCapture(e.pointerId);
+  const mv=ev=>{const c=wrap.firstChild,r=view.getBoundingClientRect();S.split=Math.max(0,Math.min(1,(ev.clientX-r.left-S.panX)/(c.width*S.scale)));layout()};
+  const up=()=>{splitEl.removeEventListener('pointermove',mv);splitEl.removeEventListener('pointerup',up)};splitEl.addEventListener('pointermove',mv);splitEl.addEventListener('pointerup',up)})}
+new ResizeObserver(()=>layout()).observe(view);
+function setTool(t){S.tool=S.tool===t?null:t;$('tHand').classList.toggle('active',S.tool==='hand');view.classList.toggle('hand',S.tool==='hand')}
+view.addEventListener('dragover',e=>{e.preventDefault();view.classList.add('dragover')});
+view.addEventListener('dragleave',()=>view.classList.remove('dragover'));
+view.addEventListener('drop',e=>{e.preventDefault();view.classList.remove('dragover');addFiles(e.dataTransfer.files)});
+$('drop').addEventListener('click',e=>{if(!e.target.closest('button'))$('files').click()});
+
+/* ---------------- modes & rendering ---------------- */
+function setMode(m){if(S.mode===m&&m!=='result')m='result';S.mode=m;updateModeButtons();render()}
+function updateModeButtons(){document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===S.mode))}
+let timer=null;function scheduleRender(){clearTimeout(timer);timer=setTimeout(render,110)}
+async function render(){
+  const tok=++S.token,en=entry();if(!en){showEmpty();return}
+  const limit=previewLimit(),keepView=S.zoom!=='fit'&&wrap&&wrap.firstChild&&wrap.dataset.key===en.id+'@'+limit;
+  if(S.mode==='gallery')return renderGallery(tok,en);
+  busy(true,'Đang dựng '+F.info(S.style).label+'…');
+  try{
+    const orig=sourceCanvas(en.img,limit);
+    if(S.mode==='original'){S.result=null;mountCanvas(orig);$('stTime').textContent=''}
+    else{
+      const r=await renderAt(en,S.style,cfgFor(S.style),limit);if(tok!==S.token)return;
+      const c=toCanvas(r);S.result=c;
+      if(S.mode==='split')mountCanvas(c,orig);else mountCanvas(c);
+      $('stTime').textContent=r.ms+' ms'+(r.where==='worker'?' · luồng nền':'');
+      msg(en.name+' · '+F.info(S.style).label);
+    }
+    wrap.dataset.key=en.id+'@'+limit;if(!keepView)S.zoom='fit';layout();
+    $('stSize').textContent=en.img.naturalWidth+' × '+en.img.naturalHeight+' px (xem trước '+orig.width+' × '+orig.height+')';
+  }catch(e){msg('Lỗi khi dựng: '+e.message)}
+  finally{if(tok===S.token)busy(false)}
+}
+async function renderGallery(tok,en){
+  view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());wrap=null;$('empty').hidden=true;
+  const g=document.createElement('div');g.className='gallery';view.append(g);busy(true,'Đang dựng thư viện…');
+  for(const grp of F.groups){const h=document.createElement('h3');h.textContent=grp.label;const grid=document.createElement('div');grid.className='ggrid';g.append(h,grid);
+    for(const id of grp.styles){const card=document.createElement('div');card.className='card'+(id===S.style?' active':'');card.dataset.id=id;const ph=document.createElement('div');ph.className='ph';const cap=document.createElement('div');cap.textContent=F.info(id).label;card.append(ph,cap);card.onclick=()=>selectStyle(id);grid.append(card)}}
+  for(const id of F.styles.map(s=>s[0])){
+    if(tok!==S.token)return;
+    try{const r=await renderAt(en,id,cfgFor(id),GALLERY);if(tok!==S.token)return;const c=toCanvas(r);const ph=g.querySelector('.card[data-id="'+id+'"] .ph');if(ph)ph.replaceWith(c)}catch(e){}
+  }
+  if(tok===S.token){busy(false);msg(en.name+' · '+F.styles.length+' phong cách · bấm vào một ô để chọn')}
+}
+
+/* ---------------- export ---------------- */
+function download(canvas,name,fmt){return new Promise(res=>canvas.toBlob(b=>{const a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download=name+'.'+(fmt==='jpeg'?'jpg':fmt);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);res()},'image/'+fmt,fmt==='jpeg'?.93:.95))}
+async function exportOne(){
+  const en=entry();if(!en){msg('Hãy mở ảnh trước');return}
+  const fmt=$('format').value;$('bExport').disabled=true;
+  try{
+    if(S.mode==='original'){await download(sourceCanvas(en.img,0),base(en.name)+'_original',fmt);return}
+    const [w,h]=scaled(en.img,exportLimit());busy(true,'Đang xuất '+w+' × '+h+'…');msg('Đang dựng bản xuất độ phân giải cao…');
+    const r=await renderAt(en,S.style,cfgFor(S.style),exportLimit());await download(toCanvas(r),base(en.name)+'_'+S.style,fmt);
+    Engine.forget(en.id+'@'+exportLimit());msg('Đã xuất '+r.width+' × '+r.height+' px ('+(r.ms/1000).toFixed(1)+' giây)');
+  }catch(e){msg('Lỗi khi xuất: '+e.message)}finally{busy(false);$('bExport').disabled=false;updateNeed()}
+}
+async function exportAll(){
+  if(!S.images.length)return;const fmt=$('format').value;
+  try{for(let i=0;i<S.images.length;i++){const en=S.images[i];busy(true,'Đang xuất '+(i+1)+'/'+S.images.length+'…');
+      const r=await renderAt(en,S.style,cfgFor(S.style),exportLimit());await download(toCanvas(r),base(en.name)+'_'+S.style,fmt);Engine.forget(en.id+'@'+exportLimit())}
+    msg('Đã xuất '+S.images.length+' ảnh. Trình duyệt có thể hỏi quyền tải nhiều tệp.')}
+  catch(e){msg('Lỗi khi xuất: '+e.message)}finally{busy(false)}
+}
+
+/* ---------------- dialogs ---------------- */
+function modal(html){$('modalBody').innerHTML=html;$('modal').classList.add('on')}
+function help(){modal('<h2>Phím tắt</h2><table>'+[
+  ['Mở ảnh','Ctrl+O'],['Đóng ảnh đang xem','Ctrl+W'],['Xuất ảnh','Ctrl+S'],['Hoàn tác / Làm lại','Ctrl+Z / Ctrl+Y'],['Kết quả · Trước/sau · Gốc · Thư viện','V · C · O · G'],
+  ['Vừa khung · 100%','0 · 1'],['Phóng to / thu nhỏ','+ / − hoặc cuộn chuột'],['Kéo ảnh','H, hoặc giữ Space rồi kéo'],['Ảnh trước / sau','← / →'],['Biến thể nét mới','R'],['Đóng hộp thoại','Esc']
+].map(([a,b])=>'<tr><td>'+a+'</td><td><kbd>'+b.split(' ').join('</kbd> <kbd>').replace(/<kbd>(\/|·|hoặc|rồi|cuộn|chuột|giữ|kéo|Space)<\/kbd>/g,'$1')+'</kbd></td></tr>').join('')+'</table>')}
+function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline, không dùng AI, không tải ảnh lên mạng.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
+
+/* ---------------- actions, menus, keyboard ---------------- */
+const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,undo,redo,reset:resetPreset,reseed,
+  fit:()=>{S.zoom='fit';layout()},actual:()=>zoomTo(1),zoomIn:()=>zoomStep(1),zoomOut:()=>zoomStep(-1),
+  prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,closeModal:()=>$('modal').classList.remove('on')};
+document.addEventListener('click',e=>{
+  const m=e.target.closest('.menu');document.querySelectorAll('.menu.open').forEach(x=>{if(x!==m)x.classList.remove('open')});
+  if(m&&e.target.closest('.menu>button')){m.classList.toggle('open');return}
+  const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+  if(m)m.classList.remove('open');
+  const a=b.dataset.act;if(a.startsWith('mode:'))setMode(a.slice(5));else if(a.startsWith('tool:'))setTool(a.slice(5));else if(ACT[a])ACT[a]();
+});
+document.querySelectorAll('.menu').forEach(m=>m.addEventListener('mouseenter',()=>{if(document.querySelector('.menu.open')&&!m.classList.contains('open')){document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));m.classList.add('open')}}));
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))ACT.closeModal()});
+$('files').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('quality').onchange=()=>{S.zoom='fit';render();};
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select,textarea')&&!(e.ctrlKey||e.metaKey))return;
+  const k=e.key,ctrl=e.ctrlKey||e.metaKey;
+  if(ctrl&&k.toLowerCase()==='o'){e.preventDefault();ACT.open()}
+  else if(ctrl&&k.toLowerCase()==='w'){e.preventDefault();closeImage()}
+  else if(ctrl&&k.toLowerCase()==='s'){e.preventDefault();exportOne()}
+  else if(ctrl&&(k.toLowerCase()==='y'||(e.shiftKey&&k.toLowerCase()==='z'))){e.preventDefault();redo()}
+  else if(ctrl&&k.toLowerCase()==='z'){e.preventDefault();undo()}
+  else if(ctrl)return;
+  else if(k==='Escape'){ACT.closeModal();document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'))}
+  else if(k===' '){if(!spaceDown){spaceDown=true;view.classList.add('hand')}e.preventDefault()}
+  else if(k==='+'||k==='='){zoomStep(1)}else if(k==='-'||k==='_'){zoomStep(-1)}
+  else if(k==='0'){ACT.fit()}else if(k==='1'){zoomTo(1)}
+  else if(k==='ArrowLeft'){ACT.prev()}else if(k==='ArrowRight'){ACT.next()}
+  else if(k==='v'||k==='V'){setMode('result')}else if(k==='c'||k==='C'){setMode('split')}else if(k==='o'||k==='O'){setMode('original')}else if(k==='g'||k==='G'){setMode('gallery')}
+  else if(k==='h'||k==='H'){setTool('hand')}else if(k==='r'||k==='R'){reseed()}else if(k==='?'){help()}
+});
+document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.classList.toggle('hand',S.tool==='hand')}});
+
+/* ---------------- start ---------------- */
+buildStyles();buildControls();lastSnap=snapshot();updateUndo();updateNeed();updateModeButtons();
+Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
+window.T17App={state:S,addFiles,render,closeImage,setMode}; // for automated UI tests
+})();
