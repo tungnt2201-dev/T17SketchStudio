@@ -26,14 +26,20 @@ function resample(g,w,h,x0,x1,W,H){const out=new Float32Array(W*H),sw=x1-x0,sx=s
 // Model input width for a source piece (VietOCR's own rule: keep aspect, round up to 10, clamp to [min_w,max_w]).
 function inputWidth(sw,h,v){const H=v.height||32;let W=Math.ceil(Math.round(H*sw/h)/10)*10;return clamp(W,v.min_w||32,v.max_w||512)}
 // Cut points for a line too wide for the model: blank (ink-free) columns closest to evenly spaced targets.
-function pieces(g,w,h,v){const H=v.height||32,maxSrc=Math.floor((v.max_w||512)*h/H*.96);if(w<=maxSrc)return [[0,w]];
+// Cuts a line into pieces the model can take (<= max_w after scaling), at blank columns. Blank margins at both
+// ends are dropped first, and a piece with almost no ink is skipped: on an empty strip the decoder invents
+// words ("Contraction", names) instead of reading nothing.
+function pieces(g,w,h,v){const H=v.height||32,maxSrc=Math.floor((v.max_w||512)*h/H*.96);
  const ink=new Float32Array(w);for(let x=0;x<w;x++){let s=0;for(let y=0;y<h;y++)s+=255-g[y*w+x];ink[x]=s}
- const blank=x=>ink[x]<h*6;const out=[];let a=0;
- while(w-a>maxSrc){const want=a+Math.min(maxSrc,Math.ceil((w-a)/Math.ceil((w-a)/maxSrc)));let best=-1,bd=1e9;
-  for(let x=a+Math.floor(maxSrc*.35);x<Math.min(w,a+maxSrc);x++){if(!blank(x))continue;const d=Math.abs(x-want)-(blank(x-1)&&blank(x+1)?h*.2:0);if(d<bd){bd=d;best=x}}
-  if(best<0){let mi=1e18;for(let x=a+Math.floor(maxSrc*.5);x<Math.min(w,a+maxSrc);x++)if(ink[x]<mi){mi=ink[x];best=x}} // no blank column: least ink
+ const blank=x=>ink[x]<h*6;let L=0,R=w;while(L<w&&blank(L))L++;while(R>L&&blank(R-1))R--;if(R<=L)return [];
+ const pad=Math.round(h*.25);L=Math.max(0,L-pad);R=Math.min(w,R+pad);if(R-L<=maxSrc)return [[L,R]];
+ const out=[];let a=L;
+ while(R-a>maxSrc){const want=a+Math.min(maxSrc,Math.ceil((R-a)/Math.ceil((R-a)/maxSrc)));let best=-1,bd=1e9;
+  for(let x=a+Math.floor(maxSrc*.35);x<Math.min(R,a+maxSrc);x++){if(!blank(x))continue;const d=Math.abs(x-want)-(blank(x-1)&&blank(x+1)?h*.2:0);if(d<bd){bd=d;best=x}}
+  if(best<0){let mi=1e18;for(let x=a+Math.floor(maxSrc*.5);x<Math.min(R,a+maxSrc);x++)if(ink[x]<mi){mi=ink[x];best=x}} // no blank column: least ink
   out.push([a,best]);a=best}
- out.push([a,w]);return out}
+ out.push([a,R]);
+ return out.filter(([a,b])=>{let n=0;for(let x=a;x<b;x++)if(!blank(x))n++;return n>=Math.max(2,h*.15)})}
 function tensorOf(g,w,h,x0,x1,v){const H=v.height||32,W=inputWidth(x1-x0,h,v),r=resample(g,w,h,x0,x1,W,H),n=W*H,t=new Float32Array(3*n);
  for(let i=0;i<n;i++){const p=r[i]/255;t[i]=p;t[n+i]=p;t[2*n+i]=p}return {data:t,width:W}}
 async function decode(sess,mem,v){const off=v.offset==null?4:v.offset,eos=v.eos==null?2:v.eos,max=v.max_steps||128,seq=[v.sos==null?1:v.sos],chars=[],probs=[];

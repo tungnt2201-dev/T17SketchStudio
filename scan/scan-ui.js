@@ -232,7 +232,7 @@ function panelHTML(){
   '<div class="ss-rev" data-rev hidden><div class="ss-zoom" data-zoom hidden><canvas></canvas><div class="ss-zi"></div></div>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="ocrNextLow" title="Tới dòng tin cậy thấp kế tiếp chưa xem (N)">Dòng cần xem kế tiếp</button><button type="button" class="ss-b" data-ss="ocrCompare" title="Chạy thêm bộ máy còn lại để so sánh từng dòng. Không tự gộp: bạn chọn bản đúng.">So sánh 2 bộ máy</button></div>'+
   chk('ocrOnlyLow','Chỉ hiện dòng cần xem lại','data-u')+'<div class="ss-ocr" data-ocr></div>'+
-  '<p class="ss-small">Enter: xác nhận dòng và sang dòng sau · ✓ xác nhận · ↺ bỏ phần tự sửa dấu. Màu: cam = tin cậy thấp, xanh lá = đã xác nhận / đã sửa. Chạy lại OCR vẫn giữ các dòng bạn đã sửa / xác nhận.</p>'+
+  '<p class="ss-small">Enter: xác nhận dòng và sang dòng sau · ↑ ↓ chuyển dòng · ✓ xác nhận · ↺ bỏ phần tự sửa dấu. Màu: cam = tin cậy thấp, xanh lá = đã xác nhận / đã sửa. Chạy lại OCR vẫn giữ các dòng bạn đã sửa / xác nhận.</p>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="confirmAll" title="Đánh dấu mọi dòng còn lại là đã xem">Xác nhận tất cả</button><button type="button" class="ss-b" data-ss="copyText">Sao chép chữ</button></div>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="saveTxt">Lưu .txt</button><button type="button" class="ss-b" data-ss="saveJson" title="Toàn bộ kết quả: vị trí, chữ, độ tin cậy, bộ máy / phiên bản model, trạng thái xác nhận">Lưu .json</button></div>'+
   chk('ocrOnlyReviewed','Khi xuất TXT / JSON / PDF: chỉ lấy dòng đã xác nhận hoặc đã sửa','data-u')+'</div>',closed.ocr)+
@@ -302,6 +302,9 @@ function focusOcr(i){const s=panel.querySelector('[data-sec=ocr]');s.classList.r
 function ocrField(){const a=document.activeElement;return a&&a.tagName==='TEXTAREA'&&a.closest&&a.closest('.ss-ocr')?a:null}
 function confirmAndNext(e){const t=ocrField();if(!t||e&&e.isComposing)return;const box2=panel.querySelector('[data-ocr]'),o=U.entry.scan.ocr,i=+t.dataset.i;Doc.confirm(o,i);ocrChanged(i);
  const rows=[...box2.querySelectorAll('.ss-ol')].map(r=>+r.dataset.i),k=rows.indexOf(i);if(k>=0&&k<rows.length-1)selectLine(rows[k+1],true)}
+// Up / Down in a one-line OCR field: previous / next line of the list (multi-line text keeps the caret keys).
+function stepLine(d){const t=ocrField();if(!t)return;const rows=[...panel.querySelectorAll('[data-ocr] .ss-ol')].map(r=>+r.dataset.i),k=rows.indexOf(+t.dataset.i)+d;if(k>=0&&k<rows.length)selectLine(rows[k],true)}
+const oneLine=()=>{const t=ocrField();return !!t&&!t.value.includes('\n')};
 function nextLow(){const o=U.entry&&U.entry.scan&&U.entry.scan.ocr;if(!o)return msg('Chưa có kết quả OCR');const n=o.lines.length;for(let d=1;d<=n;d++){const i=((U.ocrSel<0?-1:U.ocrSel)+d)%n;if(Doc.isLow(o,o.lines[i])){focusOcr(i);return}}msg('Không còn dòng tin cậy thấp chưa xem')}
 function bindOcrList(){const box2=panel.querySelector('[data-ocr]');
  box2.addEventListener('focusin',e=>{const t=e.target.closest('textarea');if(t)selectLine(+t.dataset.i)});
@@ -372,7 +375,7 @@ function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i)
 async function planOk(id){const v=window.T17VisionEngine;if(!v||!v.host)return false;try{const r=await v.host.plan(id);return !!(r&&r.ok)}catch(e){return false}}
 // Which engine to use: the user's choice, or by scan mode (handwriting / sketch -> VietOCR when installed).
 async function engineFor(pg,want){want=want||U.ocrEngine;const hand=await planOk('t17.handwriting-vi');
- if(want==='vietocr'){if(!hand)throw new Error('Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt (VietOCR)". Mở Cài đặt → AI Module Manager → Install (gói có sẵn trong thư mục model-packs)');return 'vietocr'}
+ if(want==='vietocr'){if(!hand)throw new Error('Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt (VietOCR)". Mở Cài đặt → AI Module Manager → Install (app tự tải ~40 MB, hoặc lấy từ thư mục model-packs cạnh app)');return 'vietocr'}
  if(want==='tesseract')return 'tesseract';
  return hand&&U.langs.includes('vie')&&['handwriting','sketch'].includes(pg.job.mode)?'vietocr':'tesseract'}
 async function runOcr(en,engine,onProgress){const v=V(),pg=page(en);const eid=engine||await engineFor(pg),E=Doc.ENGINES[eid];
@@ -386,8 +389,15 @@ function ocrRunning(on){const b=panel&&panel.querySelector('[data-ss=ocrCancel]'
 const progressMsg=label=>p=>{const t=label+' · dòng '+Math.min(p.total,p.done+1)+'/'+p.total;msg(t);if(H.busy)H.busy(true,t)};
 async function ocrNow(){const en=U.entry;if(!en||U.ocrBusy)return;let eid;try{eid=await engineFor(page(en))}catch(e){msg('OCR: '+e.message);return}const E=Doc.ENGINES[eid];
  busy(true,'OCR · '+E.label+'…');ocrRunning(true);msg('OCR đang chạy offline ('+E.label+(eid==='tesseract'?' · '+U.langs.join(' + '):'')+')…');
- try{const o=await readPage(en,eid,progressMsg('OCR · '+E.label));if(U.entry===en){updateInfo();renderOcrList(true);drawOverlay();panel.querySelector('[data-sec=ocr]').classList.remove('closed')}
-  msg('OCR xong ('+E.label+'): '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · '+o.review.low+' dòng cần xem lại'+(o.carried.kept?' · giữ '+o.carried.kept+' dòng bạn đã sửa/xác nhận':''))}
+ try{let o=await readPage(en,eid,progressMsg('OCR · '+E.label)),why='';
+  // "Tự động" on a page Tesseract is unsure of (usually handwriting scanned as a document): read it again with
+  // VietOCR when that pack is installed, else say how to get it. The Tesseract reading stays as the alternative.
+  if(U.ocrEngine==='auto'&&eid==='tesseract'&&Doc.handwritingLikely(o)){
+   if(await planOk('t17.handwriting-vi')){const t=o;why=' · Tesseract không chắc ('+Math.round(t.conf*100)+'%) nên đã đọc lại bằng VietOCR';busy(true,'OCR · '+Doc.ENGINES.vietocr.label+'…');
+    o=await readPage(en,'vietocr',progressMsg('OCR · '+Doc.ENGINES.vietocr.label));Doc.attachAlt(o,t);Doc.stats(o);save(en);eid='vietocr'}
+   else why=' · Trang có vẻ là chữ viết tay: cài "Handwriting OCR tiếng Việt" (Cài đặt → AI Module Manager → Install) để đọc tốt hơn nhiều'}
+  if(U.entry===en){updateInfo();renderOcrList(true);drawOverlay();panel.querySelector('[data-sec=ocr]').classList.remove('closed')}
+  msg('OCR xong ('+Doc.ENGINES[eid].label+'): '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · '+o.review.low+' dòng cần xem lại'+(o.carried.kept?' · giữ '+o.carried.kept+' dòng bạn đã sửa/xác nhận':'')+why)}
  catch(e){msg(e.cancelled?'Đã dừng OCR':'OCR: '+e.message)}finally{busy(false);ocrRunning(false)}}
 async function compareNow(){const en=U.entry,pg=en&&page(en),o=pg&&pg.ocr;if(!o||U.ocrBusy){msg('Hãy nhận dạng trước, rồi so sánh');return}
  const other=o.engine.id==='vietocr'?'tesseract':'vietocr';if(other==='vietocr'&&!await planOk('t17.handwriting-vi')){msg('So sánh cần module "Handwriting OCR tiếng Việt (VietOCR)" (AI Module Manager)');return}
@@ -438,6 +448,8 @@ function registerKeys(K){if(!K)return;const G='Smart Scan',has=()=>U.active&&!!U
  K.registerAll([
   T('move','Di chuyển / xem','V'),T('corners','Sửa 4 góc giấy (nắn phối cảnh)','K'),T('crop','Cắt khung','X'),T('brush','Cọ khôi phục nét','B'),T('eraser','Tẩy','E'),T('lasso','Lasso (bảo vệ / tẩy / khôi phục)','L'),T('protect','Vùng bảo vệ chữ nhật','P'),
   {id:'scan.ocrConfirm',label:'OCR: xác nhận dòng đang sửa và sang dòng sau',group:G,scope:sc,keys:['Enter'],input:true,shares:'scan.enter',enabled:()=>has()&&!!ocrField(),run:confirmAndNext},
+  {id:'scan.ocrPrevLine',label:'OCR: dòng trước',group:G,scope:sc,keys:['ArrowUp'],input:true,repeat:true,enabled:()=>has()&&oneLine(),run:()=>stepLine(-1)},
+  {id:'scan.ocrNextLine',label:'OCR: dòng sau',group:G,scope:sc,keys:['ArrowDown'],input:true,repeat:true,enabled:()=>has()&&oneLine(),run:()=>stepLine(1)},
   {id:'scan.ocrNextLow',label:'OCR: tới dòng tin cậy thấp kế tiếp',group:G,scope:sc,keys:['N'],enabled:()=>has()&&!!(U.entry.scan&&U.entry.scan.ocr),run:nextLow},
   {id:'scan.undo',label:'Hoàn tác (Smart Scan)',group:G,scope:sc,keys:['Ctrl+Z'],repeat:true,enabled:has,run:undo},
   {id:'scan.redo',label:'Làm lại (Smart Scan)',group:G,scope:sc,keys:['Ctrl+Y','Ctrl+Shift+Z'],repeat:true,enabled:has,run:redo},

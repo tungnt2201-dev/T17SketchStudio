@@ -29,7 +29,7 @@ exactly as before. See [docs/SEMANTIC_VISION.md](docs/SEMANTIC_VISION.md) (Vietn
 | Person Segmentation | Optional | MediaPipe Selfie Multiclass 256 (hair, face skin, body skin, clothes, accessories; pixel masks) | Apache-2.0 |
 | Magic Select (key W) | Optional | MediaPipe Interactive Segmenter MagicTouch v2 (stroke to select any object) | Apache-2.0 |
 | Animal Vision | Optional | EfficientDet-Lite0 + DeepLab-v3 (pixel masks for bird, cat, cow, dog, horse, sheep) | Apache-2.0 |
-| Handwriting OCR tiếng Việt | Optional (offline `.t17model` in `model-packs/`) | VietOCR `vgg_transformer` (pbcquoc/vietocr) converted to ONNX, int8 weights, 40 MB; onnxruntime-web 1.22 WASM runtime (MIT, 10.7 MB pack) | Apache-2.0 |
+| Handwriting OCR tiếng Việt | Optional (Install downloads it from this repo's `model-packs` branch, or offline `.t17model` in `model-packs/`) | VietOCR `vgg_transformer` (pbcquoc/vietocr) converted to ONNX, int8 weights, 40 MB; onnxruntime-web 1.22 WASM runtime (MIT, 10.7 MB pack) | Apache-2.0 |
 | Vietnamese OCR word list | Optional | tesseract langdata_lstm `vie.wordlist` (7 300 words) for the diacritic clean-up | Apache-2.0 |
 | Feet · Animal Face · Scene | Planned (shown, not installable) | — | — |
 

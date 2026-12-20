@@ -95,7 +95,8 @@ async function main(){
   const saved=await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('t17.scan.job.')).length);check('17. Cấu hình mỗi ảnh được lưu (xử lý không phá hủy)',saved>=5,saved+' ảnh có cấu hình đã lưu');
   const net=await page.evaluate(async()=>{const r=await T17VisionHost.netStats();return r.value});check('18. Không có request mạng nào từ cửa sổ app',net.blocked===0,'blocked='+net.blocked+' other='+net.other);
   check('19. Không có lỗi JavaScript',errors.length===0,errors.slice(0,3).join(' | '));
-  await app.close();
+  // the window asks to save unsaved work before closing (project files): end the test without that dialog
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(w => w.destroy())).catch(() => {}); await app.close();
   const fail=results.filter(r=>!r.ok).length;console.log('\n'+(results.length-fail)+'/'+results.length+' passed');
   if(REPORT){const md=['# T17 Smart Scan — kết quả kiểm thử E2E','','Chạy trong Electron thật (worker, giao diện, chuột/bàn phím, OCR Tesseract thật, xuất PDF), ngày '+new Date().toISOString().slice(0,10)+'.','','| # | Kiểm tra | Kết quả | Chi tiết |','|---|---|---|---|',...results.map((r,i)=>'| '+(i+1)+' | '+r.name.replace(/\|/g,'/')+' | '+(r.ok?'PASS':'FAIL')+' | '+String(r.detail).replace(/\|/g,'/')+' |'),''];fs.writeFileSync(REPORT,md.join('\n'))}
   process.exit(fail?1:0);

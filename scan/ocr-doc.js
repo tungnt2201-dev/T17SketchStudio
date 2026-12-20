@@ -23,6 +23,8 @@ function fromDetections(dets,info){const e=ENGINES[info.engine]||ENGINES.tessera
 function stats(doc){const L=doc.lines;doc.words=L.reduce((a,l)=>a+(l.words&&l.words.length?l.words.length:l.text.split(/\s+/).filter(Boolean).length),0);
  doc.conf=L.length?L.reduce((a,l)=>a+l.conf,0)/L.length:0;doc.edited=L.some(l=>l.status==='edited');
  doc.review={low:L.filter(l=>isLow(doc,l)).length,confirmed:L.filter(l=>l.status==='confirmed').length,edited:L.filter(l=>l.status==='edited').length,total:L.length};return doc}
+// A Tesseract reading that looks like handwriting it cannot read: low mean confidence, or most lines low.
+function handwritingLikely(doc){const L=doc.lines||[];if(L.length<2)return false;const low=L.filter(l=>l.conf<.6).length;return doc.conf<.7||low>=L.length*.4}
 function isLow(doc,l){return l.status==='auto'&&(l.conf<(doc.lowBelow||.6)||(l.words||[]).some(w=>w.conf<(doc.lowBelow||.6)*.75))}
 function area(b){return Math.max(0,b.w)*Math.max(0,b.h)}
 function iou(a,b){const x0=Math.max(a.x,b.x),y0=Math.max(a.y,b.y),x1=Math.min(a.x+a.w,b.x+b.w),y1=Math.min(a.y+a.h,b.y+b.h);const i=Math.max(0,x1-x0)*Math.max(0,y1-y0);return i?i/(area(a)+area(b)-i):0}
@@ -51,5 +53,5 @@ const reviewed=l=>l.status==='edited'||l.status==='confirmed';
 function linesFor(doc,opt){return (doc&&doc.lines||[]).filter(l=>!(opt&&opt.onlyReviewed)||reviewed(l))}
 function toText(doc,opt){return linesFor(doc,opt).map(l=>l.text).join('\n')}
 function toJSON(doc,meta){const d=JSON.parse(JSON.stringify(doc));d.exportedAt=new Date().toISOString();if(meta)d.source=meta;return JSON.stringify(d,null,1)}
-return {SCHEMA,ENGINES,fromDetections,stats,isLow,iou,carryOver,attachAlt,edit,confirm,revert,useAlt,linesFor,toText,toJSON,reviewed};
+return {SCHEMA,ENGINES,fromDetections,stats,isLow,handwritingLikely,iou,carryOver,attachAlt,edit,confirm,revert,useAlt,linesFor,toText,toJSON,reviewed};
 });
