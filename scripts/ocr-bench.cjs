@@ -38,18 +38,41 @@ const HAND = path.resolve(arg('--hand', path.join(root, '.cache/vietocr-onnx')))
 // --external NAME=results.json (from another recogniser on the dumped line images, e.g. the VietOCR PoC)
 for (const e of process.argv.filter((a, i) => process.argv[i - 1] === '--external')) { const [n, f] = e.split('='); CONFIGS[n] = { external: JSON.parse(fs.readFileSync(f, 'utf8')) }; }
 const want = arg('--configs', Object.keys(CONFIGS).join(',')).split(',');
-const only = arg('--only', '');
+const only = arg('--only', ''); const UNORDERED = process.argv.includes('--unordered');
+const SUMS = ['chars', 'cerE', 'words', 'werE', 'baseE', 'gtLines', 'found', 'extra', 'boxGt', 'boxDet', 'boxHit', 'boxIou'];
 const limit = +arg('--limit', 0);
 // --scan document|handwriting|sketch: run the page through Smart Scan first (same core as the app; no paper crop
 // because samples are already cropped), at the size the app uses for OCR: min(2400, 1.2 × the photo).
 const SCAN = arg('--scan', null); const Scan = SCAN ? require('../scan/scan-core.js') : null; const scanCache = {};
-function scanned(im, f) { if (scanCache[f]) return scanCache[f]; const job = Object.assign(Scan.defaultJob(SCAN), { autoCrop: false });
+function scanned(im, f) { if (scanCache[f]) return scanCache[f]; const job = Object.assign(Scan.defaultJob(SCAN), { autoCrop: process.argv.includes('--crop') });
   const r = Scan.processPage(im, job, { limit: Math.min(2400, Math.round(Math.max(im.width, im.height) * 1.2)) }); return (scanCache[f] = r.image); }
 
 function lev(a, b) { const n = a.length, m = b.length; if (!n) return m; if (!m) return n; let p = new Uint32Array(m + 1), c = new Uint32Array(m + 1); for (let j = 0; j <= m; j++) p[j] = j;
   for (let i = 1; i <= n; i++) { c[0] = i; for (let j = 1; j <= m; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); [p, c] = [c, p]; } return p[m]; }
 const norm = s => Vi.nfc(s).replace(/[–—−]/g, '-').replace(/\s+/g, ' ').trim();
 const strip = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+// --unordered: page-level scoring for photos with drawings, where reading order is not defined (labels on a sketch):
+// every true line is matched to its best recognised line (greedy, lowest error first); unmatched true lines count
+// as fully missed; recognised lines that match nothing are reported as extra text.
+function scoreUnordered(hypLines, gtText) {
+  const G = gtText.split('\n').map(norm).filter(Boolean), H = hypLines.map(norm).filter(Boolean), pairs = [];
+  G.forEach((g, i) => H.forEach((h, j) => pairs.push([lev([...h], [...g]) / [...g].length, i, j])));
+  pairs.sort((a, b) => a[0] - b[0]); const gi = new Set(), hj = new Set(), m = {};
+  for (const [c, i, j] of pairs) { if (c >= 1 || gi.has(i) || hj.has(j)) continue; gi.add(i); hj.add(j); m[i] = j; }
+  let cerE = 0, chars = 0, werE = 0, words = 0, baseE = 0, found = 0;
+  G.forEach((g, i) => { const h = m[i] != null ? H[m[i]] : ''; const gw = g.split(' '), hw = h ? h.split(' ') : []; chars += [...g].length; words += gw.length;
+    const e = lev([...h], [...g]); cerE += e; werE += lev(hw, gw); baseE += lev([...strip(h)], [...strip(g)]); if (e / [...g].length < .5) found++; });
+  const extra = H.filter((_, j) => !hj.has(j)).reduce((a, h) => a + [...h].length, 0);
+  return { chars, cerE, words, werE, baseE, gtLines: G.length, found, extra };
+}
+// Line boxes (synthetic pages carry *.boxes.json): a true line is detected when a recognised line box overlaps it
+// with IoU >= 0.5. Reports recall, precision and the mean IoU of the matched pairs.
+function scoreBoxes(dets, boxes) {
+  const iou = (a, b) => { const x0 = Math.max(a[0], b[0]), y0 = Math.max(a[1], b[1]), x1 = Math.min(a[2], b[2]), y1 = Math.min(a[3], b[3]); const i = Math.max(0, x1 - x0) * Math.max(0, y1 - y0); return i ? i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i) : 0; };
+  const D = dets.filter(d => d.bbox).map(d => [d.bbox.x, d.bbox.y, d.bbox.x + d.bbox.w, d.bbox.y + d.bbox.h]), used = new Set(); let hit = 0, sum = 0;
+  for (const g of boxes) { let best = -1, v = 0; D.forEach((d, k) => { if (used.has(k)) return; const u = iou(g, d); if (u > v) { v = u; best = k; } }); if (v >= .5) { used.add(best); hit++; sum += v; } }
+  return { boxGt: boxes.length, boxDet: D.length, boxHit: hit, boxIou: sum };
+}
 function score(hyp, gt) { const H = norm(hyp), G = norm(gt); const hc = [...H], gc = [...G]; const hw = H.split(' ').filter(Boolean), gw = G.split(' ').filter(Boolean);
   return { chars: gc.length, cerE: lev(hc, gc), words: gw.length, werE: lev(hw, gw), baseE: lev([...strip(H)], [...strip(G)]) }; }
 
@@ -80,28 +103,31 @@ async function runLegacy(w, im) { // exact copy of the v0.8.0 worker logic (scal
     const w = cfg.external || cfg.hand ? null : await worker(cfg.model); const t0 = Date.now(); const rows = [];
     for (const f of samples) {
       let im = cfg.external ? null : PNG.decode(fs.readFileSync(path.join(SAMPLES, f))); if (SCAN && im) im = scanned(im, f); const gt = fs.readFileSync(path.join(SAMPLES, f.replace(/\.png$/, '.gt.txt')), 'utf8');
-      let lines;
+      let lines, dets = null;
       if (cfg.external) { lines = cfg.external.lines[f] || []; if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
       else if (cfg.legacy) { lines = await runLegacy(w, im); if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
-      else { const r = await Pipe.recognizePage(im, cfg.hand ? Viet.engine(handS.sess, handS.vocab) : engineOf(w), { layout: cfg.layout, correct: cfg.correct, languages: ['vie', 'eng'], target: +arg('--target', 0) || cfg.target, mask: process.argv.includes('--nomask') ? false : cfg.mask, scale: cfg.scale, dropGraphics: cfg.dropGraphics }); lines = r.detections.map(d => d.text); }
+      else { const r = await Pipe.recognizePage(im, cfg.hand ? Viet.engine(handS.sess, handS.vocab) : engineOf(w), { layout: cfg.layout, correct: cfg.correct, languages: ['vie', 'eng'], target: +arg('--target', 0) || cfg.target, mask: process.argv.includes('--nomask') ? false : cfg.mask, scale: cfg.scale, dropGraphics: cfg.dropGraphics, minLineConf: cfg.hand ? +arg('--min-line', .4) : 0 }); lines = r.detections.map(d => d.text); dets = r.detections; }
       const kind = f.split('_')[0], variant = f.split('_')[2] || '';
-      rows.push(Object.assign({ f, kind, variant }, score(lines.join('\n'), gt)));
+      const bx = path.join(SAMPLES, f.replace(/\.png$/, '.boxes.json'));
+      if (process.env.T17_BENCH_DUMP) fs.writeFileSync(path.join(process.env.T17_BENCH_DUMP, path.basename(f) + '.' + name + '.txt'), (dets ? dets.map(d => (d.confidence * 100 | 0) + '\t' + d.words.map(w => w.conf * 100 | 0).join(',') + '\t' + JSON.stringify(d.bbox) + '\t' + (d.rot || 0) + '\t' + d.text) : lines).join('\n'));
+      rows.push(Object.assign({ f, kind, variant }, UNORDERED ? scoreUnordered(lines, gt) : score(lines.join('\n'), gt), dets && fs.existsSync(bx) ? scoreBoxes(dets, JSON.parse(fs.readFileSync(bx, 'utf8'))) : {}));
       (examples[f] = examples[f] || {})[name] = lines.join(' / ');
     }
     results[name] = { rows, sec: cfg.external ? cfg.external.sec : (Date.now() - t0) / 1000 };
-    const agg = groupBy(rows); console.log(name.padEnd(20), Object.entries(agg).map(([k, a]) => k + ' CER ' + pct(a.cerE / a.chars) + ' WER ' + pct(a.werE / a.words)).join(' | '), '| ' + results[name].sec.toFixed(0) + ' s');
+    const agg = groupBy(rows); console.log(name.padEnd(20), Object.entries(agg).map(([k, a]) => k + ' CER ' + pct(a.cerE / a.chars) + ' WER ' + pct(a.werE / a.words) + extraOf(a)).join(' | '), '| ' + results[name].sec.toFixed(0) + ' s');
   }
   for (const w of Object.values(workers)) await w.terminate();
   const rep = arg('--report', null); if (rep) fs.writeFileSync(rep, report(results, examples, samples.length));
   const js = arg('--json', null); if (js) fs.writeFileSync(js, JSON.stringify({ results, examples }, null, 1));
 })().catch(e => { console.error(e); process.exit(1); });
-function groupBy(rows) { const g = {}; for (const r of rows) for (const k of [r.kind, r.kind + '/' + r.variant, 'all']) { const a = g[k] || (g[k] = { chars: 0, cerE: 0, words: 0, werE: 0, baseE: 0, n: 0 }); a.chars += r.chars; a.cerE += r.cerE; a.words += r.words; a.werE += r.werE; a.baseE += r.baseE; a.n++; } return g; }
+function groupBy(rows) { const g = {}; for (const r of rows) for (const k of [r.kind, r.kind + '/' + r.variant, 'all']) { const a = g[k] || (g[k] = { n: 0 }); for (const s of SUMS) a[s] = (a[s] || 0) + (r[s] || 0); a.n++; } return g; }
+function extraOf(a) { return (a.gtLines ? ' lines ' + a.found + '/' + a.gtLines + ' extra ' + a.extra : '') + (a.boxGt ? ' box R ' + pct(a.boxHit / a.boxGt) + ' P ' + pct(a.boxHit / Math.max(1, a.boxDet)) + ' IoU ' + (a.boxIou / Math.max(1, a.boxHit)).toFixed(2) : ''); }
 function pct(v) { return (100 * v).toFixed(1) + '%'; }
 function report(results, examples, n) {
   const names = Object.keys(results), groups = [...new Set(names.flatMap(k => Object.keys(groupBy(results[k].rows))))].sort();
   let s = '# Vietnamese OCR benchmark\n\nGenerated by `node scripts/ocr-bench.cjs` on ' + n + ' pages. CER / WER = character / word error rate (edit distance ÷ length of the true text, lower is better). "Letters" = CER after removing all tone and hat marks (shows how much of the error is diacritics).\n\n';
   s += '| Group | ' + names.map(k => '`' + k + '`').join(' | ') + ' |\n|---|' + names.map(() => '---').join('|') + '|\n';
-  for (const g of groups) { s += '| ' + g + ' (' + (groupBy(results[names[0]].rows)[g] || {}).n + ') | ' + names.map(k => { const a = groupBy(results[k].rows)[g]; return a ? 'CER ' + pct(a.cerE / a.chars) + ' · WER ' + pct(a.werE / a.words) + ' · letters ' + pct(a.baseE / a.chars) : '—'; }).join(' | ') + ' |\n'; }
+  for (const g of groups) { s += '| ' + g + ' (' + (groupBy(results[names[0]].rows)[g] || {}).n + ') | ' + names.map(k => { const a = groupBy(results[k].rows)[g]; return a ? 'CER ' + pct(a.cerE / a.chars) + ' · WER ' + pct(a.werE / a.words) + ' · letters ' + pct(a.baseE / a.chars) + extraOf(a).replace(/ (lines|box)/g, ' · $1') : '—'; }).join(' | ') + ' |\n'; }
   s += '| time | ' + names.map(k => results[k].sec.toFixed(0) + ' s').join(' | ') + ' |\n';
   return s;
 }

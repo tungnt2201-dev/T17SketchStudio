@@ -30,7 +30,7 @@ async function download(url) {
 }
 async function fileBytes(f) {
   const s = f.source;
-  if (s.local) { const p = path.join(root, s.local); return fs.existsSync(p) ? fs.readFileSync(p) : null; } // built here (scripts/vietocr)
+  if (s.local) { const p = path.join(root, s.local); if (fs.existsSync(p)) return fs.readFileSync(p); if (!s.url) return null; } // built here (scripts/vietocr), else the hosted copy
   if (s.member) {
     const local = NODE_MODULES[s.url] && path.join(root, NODE_MODULES[s.url], s.member.replace(/^package\//, ''));
     if (local && fs.existsSync(local)) { const b = fs.readFileSync(local); if (P.sha256(b) === f.sha256) return b; }
@@ -44,7 +44,7 @@ async function fileBytes(f) {
   for (const c of mods) {
     const license = fs.readFileSync(path.join(root, 'electron/vision/licenses', c.licenseFile || 'Apache-2.0.txt'), 'utf8');
     const files = [];
-    if (c.files.some(f => f.source.local && !fs.existsSync(path.join(root, f.source.local)))) { // e.g. CI without the converted model
+    if (c.files.some(f => f.source.local && !f.source.url && !fs.existsSync(path.join(root, f.source.local)))) { // e.g. CI without the converted model
       if (process.argv.includes('--strict')) throw new Error('missing local model files for ' + c.id + ' (see scripts/vietocr/README.md)');
       console.log('skip', c.id, '(local model files not built: see scripts/vietocr/README.md)'); skipped.push(c.id); continue;
     }

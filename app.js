@@ -77,7 +77,7 @@ const base=n=>n.replace(/\.[^.]+$/,'');
 /* ---------------- history (multi-step undo / redo of style + settings, see history.js) ---------------- */
 function snapshot(){return JSON.stringify({style:S.style,cfg:cfgFor(S.style)})}
 function restore(str){const o=JSON.parse(str);S.style=o.style;S.settings[o.style]=o.cfg;refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
-const History=window.T17History.create({capture:snapshot,apply:restore,limit:200,onChange:()=>updateUndo()});
+const History=window.T17History.create({capture:snapshot,apply:restore,limit:200,onChange:()=>{updateUndo();markDirty()}});
 // commit(label) is called just BEFORE a change; slider drags merge into one step.
 function commit(label,cfg){History.commit(label,cfg)}
 function curHist(){return S.app==='focus'?Focus.history:S.app==='scan'?ScanUI.history:History}
@@ -145,10 +145,11 @@ async function renderStyleThumbs(){
 let seq=0;
 function loadImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{resolve({name:file.name,img:im,id:'i'+(++seq),url,file})};im.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Không đọc được: '+file.name))};im.src=url})}
 async function addFiles(list){
+  const proj=[...list].find(f=>/\.t17proj$/i.test(f.name||''));if(proj){openProjectFile(proj);return}
   const files=[...list].filter(f=>/^image\/(jpeg|png|webp)$/.test(f.type));if(!files.length){msg('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP');return}
   let n=0,first=-1;for(const f of files){try{S.images.push(await loadImage(f));if(first<0)first=S.images.length-1;n++}catch(e){msg(e.message)}}
   if(first>=0){S.active=first;S.zoom='fit';buildFilm();if(S.mode==='original'||S.mode==='gallery')S.mode='result';updateModeButtons();render();renderStyleThumbs()}
-  msg('Đã mở '+n+' ảnh · xử lý hoàn toàn trên máy');updateNeed();
+  msg('Đã mở '+n+' ảnh · xử lý hoàn toàn trên máy');updateNeed();if(n)markDirty();
 }
 function buildFilm(){
   const film=$('film');film.querySelectorAll('.thumb').forEach(t=>t.remove());
@@ -162,8 +163,8 @@ function closeImage(i){
   if(i==null)i=S.active;const im=S.images[i];if(!im)return;
   for(const k of [previewLimit(),THUMB,GALLERY,exportLimit()])Engine.forget(im.id+'@'+k);ScanUI.forget(im);URL.revokeObjectURL(im.url);
   S.images.splice(i,1);if(S.active>=S.images.length)S.active=S.images.length-1;else if(i<S.active)S.active--;
-  buildFilm();updateNeed();msg('Đã đóng '+im.name);
-  if(!S.images.length){S.result=S.original=null;showEmpty();renderStyleThumbs();return}
+  buildFilm();updateNeed();msg('Đã đóng '+im.name);markDirty();
+  if(!S.images.length){S.result=S.original=null;showEmpty();renderStyleThumbs();if(!Proj.loading)newProject();return}
   S.zoom='fit';render();renderStyleThumbs();
 }
 function closeAll(){while(S.images.length)closeImage(0)}
@@ -273,11 +274,11 @@ K.scope('focus',{label:'Sketch Focus',active:()=>S.app==='focus'});
 K.scope('scan',{label:'Smart Scan',active:()=>S.app==='scan'});
 K.scope('dialog',{label:'Hộp thoại',exclusive:true,active:modalOn});
 /* ---------------- Sketch Focus mode (select regions to draw, soften the rest) ---------------- */
-const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg,studioRender:(key,px,id,cfg)=>Engine.render(key,px,id,cfg,{lane:'view'}),busy,onHistory:()=>updateUndo(),
+const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg,studioRender:(key,px,id,cfg)=>Engine.render(key,px,id,cfg,{lane:'view'}),busy,onHistory:()=>{updateUndo();markDirty()},
   postProcess:(en,img,ctx)=>window.T17SemanticUI&&window.T17SemanticUI.needs(en)?window.T17SemanticUI.focusPost(en,img,ctx):img});
 let Harvest={setActive(){}}; // Image Harvester (F3), created at start-up below
 /* ---------------- Smart Scan mode (document / handwriting / sketch photo -> clean scan) ---------------- */
-const ScanUI=window.T17ScanUI.init({stage:$('scanStage'),panel:$('scanPanel'),setStatus:msg,busy,onHistory:()=>updateUndo(),images:()=>S.images,
+const ScanUI=window.T17ScanUI.init({stage:$('scanStage'),panel:$('scanPanel'),setStatus:msg,busy,onHistory:()=>{updateUndo();markDirty()},images:()=>S.images,
   setInfo:t=>{$('stSize').textContent=t},setZoom:s=>{const p=Math.round(s*100)+'%';$('stZoom').textContent='Thu phóng '+p}});
 const APPS={studio:'Studio · chọn phong cách cho cả ảnh',focus:'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi',harvest:'',scan:'Smart Scan · tự tìm mép giấy, nắn phẳng, khử bóng, làm rõ chữ · chọn chế độ ở bảng bên phải'};
 function setApp(m){
@@ -325,8 +326,85 @@ function modal(html){$('modalBody').innerHTML=html;$('modal').classList.add('on'
 function help(){window.T17Keys.showSheet()}
 function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline và không tải ảnh lên mạng. Bộ lọc là thuật toán cổ điển; Semantic Vision (tùy chọn, gỡ được) dùng model nhận diện khuôn mặt / chữ chạy cục bộ để bảo vệ các vùng đó khi dựng.</p><p><b>Smart Scan</b> (F4, lõi '+(window.T17Scan?window.T17Scan.VERSION:'')+'): biến ảnh chụp tài liệu, vở viết tay, sổ tay, bản vẽ thành bản scan: tự tìm mép giấy, nắn phối cảnh, khử bóng và nếp gấp, làm rõ nét, xóa nền ô ly / kẻ ngang / chấm, OCR offline và PDF tìm kiếm được. Thuật toán xử lý ảnh cổ điển viết bằng JavaScript, chạy trên máy.</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
 
+/* ---------------- project files (.t17proj): save the work itself, export stays separate ----------------
+   Ctrl+S saves (asks for a name the first time), Ctrl+Shift+S saves under a new name, Ctrl+Shift+O opens.
+   A project holds the original photos (unchanged), Studio style + settings, Sketch Focus layers and masks,
+   Semantic Vision regions, Smart Scan settings and OCR text, and every editor's undo history (project.js). */
+const PH=window.T17ProjectHost||null,PJ=window.T17Project;
+const Proj={path:null,name:'Chưa đặt tên',dirty:false,loading:false,saving:false,savedAt:0};
+function markDirty(){if(Proj.loading||Proj.dirty)return;if(!S.images.length&&!Proj.path)return;Proj.dirty=true;projTitle()}
+function setClean(){Proj.dirty=false;projTitle()}
+function projTitle(){const n=(Proj.dirty?'● ':'')+Proj.name;document.title=n+' — T17 Sketch Studio';const e=$('projName');if(e){e.textContent=n;e.classList.toggle('dirty',Proj.dirty);
+  e.title=(Proj.path?Proj.path:'Dự án chưa lưu')+(Proj.dirty?' · có thay đổi chưa lưu (Ctrl+S để lưu)':Proj.savedAt?' · đã lưu lúc '+new Date(Proj.savedAt).toLocaleTimeString('vi-VN'):'')}
+  if(PH)PH.setDirty(Proj.dirty)}
+function newProject(){Proj.path=null;Proj.name='Chưa đặt tên';Proj.savedAt=0;setClean()}
+async function collectProject(){
+  const SUI=window.T17SemanticUI,images=[],list=[];
+  for(const en of S.images){const blob=en.file||await (await fetch(en.url)).blob();images.push({name:en.name,type:blob.type||'image/png',data:new Uint8Array(await blob.arrayBuffer())});
+    list.push({name:en.name,type:blob.type||'image/png',width:en.img.naturalWidth,height:en.img.naturalHeight,key:en.key||null,scene:en.scene?JSON.parse(JSON.stringify(en.scene)):null,scan:ScanUI.serializePage(en)})}
+  return {state:{app:APP_VERSION,name:Proj.name,mode:S.app==='harvest'?'studio':S.app,active:S.active,view:S.mode,images:list,
+    studio:{style:S.style,settings:S.settings,history:History.serialize()},focus:Focus.serialize(),
+    semantic:SUI&&SUI.state&&SUI.state.protect?{protect:Object.assign({},SUI.state.protect)}:null},images};
+}
+const APP_VERSION=(document.querySelector('.brand small')||{}).textContent||'';
+async function saveProject(saveAs){
+  if(Proj.saving)return false;if(!S.images.length){msg('Chưa có ảnh nào để lưu · mở ảnh trước');return false}
+  Proj.saving=true;busy(true,'Đang lưu dự án…');
+  try{
+    const {state,images}=await collectProject(),bytes=PJ.pack(state,images),name=Proj.path?Proj.name:base(S.images[0].name);
+    if(PH){const r=await PH.save({bytes,path:Proj.path,name,saveAs:!!saveAs});if(!r.ok)throw new Error(r.error);if(!r.value){msg('Đã hủy lưu');return false}
+      Proj.path=r.value.path;Proj.name=r.value.name}
+    else{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));a.href=url;a.download=(saveAs||!Proj.name||Proj.name==='Chưa đặt tên'?name:Proj.name)+'.'+PJ.EXT;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);Proj.name=a.download.replace(/\.t17proj$/,'')}
+    Proj.savedAt=Date.now();setClean();msg('Đã lưu kết quả: '+(Proj.path||Proj.name+'.'+PJ.EXT)+' · '+(bytes.length/1048576).toFixed(1)+' MB · lúc '+new Date().toLocaleTimeString('vi-VN'));return true;
+  }catch(e){msg('Lưu dự án lỗi: '+e.message);return false}
+  finally{Proj.saving=false;busy(false)}
+}
+// true when it is fine to replace the current work (saved, or the user chose)
+async function confirmDiscard(what){
+  if(!Proj.dirty||!S.images.length)return true;
+  let r;if(PH){const a=await PH.ask({message:'Lưu kết quả hiện tại trước khi '+what+'?',detail:'Dự án "'+Proj.name+'" có thay đổi chưa lưu.'});r=a.ok?a.value:2}
+  else r=window.confirm('Dự án "'+Proj.name+'" có thay đổi chưa lưu. Bỏ các thay đổi và '+what+'?')?1:2;
+  if(r===0)return await saveProject(false);return r===1;
+}
+async function openProject(path){
+  if(!await confirmDiscard('mở dự án khác'))return;
+  if(!PH){$('projFile').click();return}
+  const r=await PH.open({path:path||null});if(!r.ok){msg('Mở dự án lỗi: '+r.error);return}if(!r.value)return;
+  await loadProject(r.value.bytes,r.value.path,r.value.name);
+}
+async function openProjectFile(file){if(!await confirmDiscard('mở dự án khác'))return;await loadProject(await file.arrayBuffer(),null,PJ.baseName(file.name))}
+async function loadProject(bytes,path,name){
+  let pk;try{pk=PJ.unpack(new Uint8Array(bytes))}catch(e){msg('Không mở được dự án: '+e.message);return false}
+  const st=pk.state,SUI=window.T17SemanticUI,SC=window.T17Semantic;Proj.loading=true;busy(true,'Đang mở dự án…');
+  try{
+    closeAll();
+    for(const im of pk.images){const f=new File([im.data],im.name,{type:im.type||'image/png'}),en=await loadImage(f);
+      if(im.key)en.key=im.key;if(im.scene&&SC){try{en.scene=SC.sanitize(im.scene)}catch(e){en.scene=null}en.sceneTried=true}
+      if(im.scan)ScanUI.loadPage(en,im.scan);S.images.push(en)}
+    if(st.studio){if(st.studio.settings&&typeof st.studio.settings==='object')S.settings=st.studio.settings;if(st.studio.style&&F.styles.some(x=>x[0]===st.studio.style))S.style=st.studio.style;History.load(st.studio.history)}
+    if(st.semantic&&st.semantic.protect&&SUI&&SUI.state)Object.assign(SUI.state.protect,st.semantic.protect);
+    if(st.focus)Focus.load(st.focus);
+    S.active=Math.max(0,Math.min(S.images.length-1,st.active|0));S.mode=['result','split','original','gallery'].includes(st.view)?st.view:'result';S.zoom='fit';
+    Proj.path=path||null;Proj.name=name||st.name||'Dự án';Proj.savedAt=Date.parse(st.savedAt)||0;
+    buildFilm();updateNeed();updateModeButtons();refreshStyles();buildControls();
+    const m=['studio','focus','scan'].includes(st.mode)?st.mode:'studio';if(S.app!==m)setApp(m);else{render();if(m==='studio')renderStyleThumbs()}
+    if(SUI&&SUI.renderPanel)try{SUI.renderPanel()}catch(e){}
+    updateUndo();msg('Đã mở dự án "'+Proj.name+'" · '+S.images.length+' ảnh'+(path?' · '+path:''));return true;
+  }catch(e){msg('Mở dự án lỗi: '+e.message);return false}
+  finally{Proj.loading=false;setClean();busy(false)}
+}
+function recentProjects(){
+  if(!PH){modal('<h2>Dự án gần đây</h2><p>Danh sách dự án gần đây chỉ có trong bản desktop. Dùng "Mở dự án…" để chọn tệp .t17proj.</p>');return}
+  PH.recent().then(r=>{const list=r.ok?r.value:[];
+    modal('<h2>Dự án gần đây</h2>'+(list.length?'<div class="recent">'+list.map((x,i)=>'<button type="button" data-recent="'+i+'"'+(x.exists?'':' disabled')+'><b></b><small></small></button>').join('')+'</div><p class="hint">Dự án mặc định được lưu ở Documents\\T17 Sketch Studio\\Projects.</p>':'<p>Chưa có dự án nào. Bấm Ctrl+S để lưu kết quả đang làm.</p>'));
+    document.querySelectorAll('[data-recent]').forEach(b=>{const x=list[+b.dataset.recent];b.querySelector('b').textContent=x.name+(x.exists?'':' (không còn tệp)');b.querySelector('small').textContent=x.path+' · '+new Date(x.time).toLocaleString('vi-VN');
+      b.onclick=()=>{ACT.closeModal();openProject(x.path)}})});
+}
+if(PH)PH.onEvent(ev=>{if(ev&&ev.type==='saveAndClose')saveProject(false).then(ok=>{if(ok)PH.closeNow()})});
+window.addEventListener('beforeunload',e=>{if(!PH&&Proj.dirty&&S.images.length){e.preventDefault();e.returnValue=''}});
+
 /* ---------------- actions, menus, keyboard ---------------- */
-const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,scanAll:()=>ScanUI.exportAll(),undo,redo,history:()=>showHistory($('bHist')),reset:resetPreset,reseed,
+const ACT={save:()=>saveProject(false),saveAs:()=>saveProject(true),openProject:()=>openProject(),recent:recentProjects,open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,scanAll:()=>ScanUI.exportAll(),undo,redo,history:()=>showHistory($('bHist')),reset:resetPreset,reseed,
   fit:()=>{S.zoom='fit';layout()},actual:()=>zoomTo(1),zoomIn:()=>zoomStep(1),zoomOut:()=>zoomStep(-1),
   focusOriginal,restoreLayout:()=>{restoreLayout();ACT.closeModal();msg('Đã khôi phục giao diện')},prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,shortcuts:()=>window.T17Keys.openEditor(),paste:()=>pasteImages(),copy:()=>copyResult(),fullscreen:()=>fullscreen(),panels:()=>togglePanels(),closeModal:()=>{window.T17Keys.closeSheet();$('modal').classList.remove('on')}};
 document.addEventListener('click',e=>{
@@ -340,6 +418,7 @@ document.querySelectorAll('.menu').forEach(m=>m.addEventListener('mouseenter',()
 document.querySelectorAll('.menu').forEach(m=>m.addEventListener('mouseleave',()=>{delete m.dataset.hoverOpen}));
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))ACT.closeModal()});
 $('files').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('projFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)f.arrayBuffer().then(b=>loadProject(b,null,PJ.baseName(f.name)))};
 $('quality').onchange=()=>{S.zoom='fit';render();};
 /* ---------------- keyboard shortcuts (central registry: shortcuts.js) ----------------
    Photoshop habits where they fit. Each mode owns a scope; a key may mean different things in
@@ -352,7 +431,7 @@ function stepStyle(d){const ids=F.styles.map(x=>x[0]),i=ids.indexOf(S.style);sel
 function closeOthers(i){const keep=S.images[i];if(!keep)return;for(let j=S.images.length-1;j>=0;j--)if(S.images[j]!==keep)closeImage(j)}
 async function copyResult(){
   const c=S.app==='studio'&&S.mode!=='gallery'?(S.mode==='original'?sourceCanvas(entry().img,previewLimit()):S.result):null;
-  if(!c){msg(S.app==='focus'?'Trong Sketch Focus, dùng Xuất ảnh (Ctrl+S)':'Chưa có kết quả để sao chép');return}
+  if(!c){msg(S.app==='focus'?'Trong Sketch Focus, dùng Xuất ảnh (Ctrl+E)':'Chưa có kết quả để sao chép');return}
   try{const blob=await new Promise(r=>c.toBlob(r,'image/png'));await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);msg('Đã sao chép ảnh '+c.width+' × '+c.height+' vào bộ nhớ tạm')}
   catch(e){msg('Không sao chép được ảnh: '+e.message)}
 }
@@ -383,9 +462,12 @@ K.registerAll([
   // studio + focus (images)
   {id:'file.close',label:'Đóng ảnh đang xem',group:G1,scope:['studio','focus','scan'],keys:['Ctrl+W'],input:true,act:'close',enabled:hasImg,run:()=>closeImage()},
   {id:'file.closeAll',label:'Đóng tất cả ảnh',group:G1,scope:['studio','focus','scan'],keys:['Ctrl+Alt+W'],act:'closeAll',enabled:hasImg,run:closeAll},
-  {id:'file.export',label:'Xuất ảnh',group:G1,scope:['studio','focus','scan'],keys:['Ctrl+S'],input:true,act:'export',enabled:hasImg,run:exportOne},
-  {id:'file.exportAll',label:'Xuất tất cả ảnh',group:G1,scope:'studio',keys:['Ctrl+Shift+S'],act:'batch',enabled:hasImg,run:exportAll},
-  {id:'scan.exportAll',label:'Smart Scan · xuất tất cả ảnh (hàng loạt)',group:G1,scope:'scan',keys:['Ctrl+Shift+S'],act:'scanAll',enabled:hasImg,run:()=>ScanUI.exportAll()},
+  {id:'file.save',label:'Lưu kết quả (dự án .t17proj)',group:G1,scope:['studio','focus','scan'],keys:['Ctrl+S'],input:true,act:'save',enabled:hasImg,run:()=>saveProject(false)},
+  {id:'file.saveAs',label:'Lưu dự án thành…',group:G1,scope:['studio','focus','scan'],keys:['Ctrl+Shift+S'],input:true,act:'saveAs',enabled:hasImg,run:()=>saveProject(true)},
+  {id:'file.openProject',label:'Mở dự án…',group:G1,scope:['studio','focus','scan'],keys:['Ctrl+Shift+O'],input:true,act:'openProject',run:()=>openProject()},
+  {id:'file.export',label:'Xuất ảnh',group:G1,scope:['studio','focus','scan'],keys:['Ctrl+E'],input:true,act:'export',enabled:hasImg,run:exportOne},
+  {id:'file.exportAll',label:'Xuất tất cả ảnh',group:G1,scope:'studio',keys:['Ctrl+Shift+E'],act:'batch',enabled:hasImg,run:exportAll},
+  {id:'scan.exportAll',label:'Smart Scan · xuất tất cả ảnh (hàng loạt)',group:G1,scope:'scan',keys:['Ctrl+Shift+E'],act:'scanAll',enabled:hasImg,run:()=>ScanUI.exportAll()},
   {id:'image.prev',label:'Ảnh trước',group:G3,scope:['studio','focus','scan'],keys:['ArrowLeft','Ctrl+Shift+Tab'],act:'prev',repeat:true,run:()=>ACT.prev()},
   {id:'image.next',label:'Ảnh sau',group:G3,scope:['studio','focus','scan'],keys:['ArrowRight','Ctrl+Tab'],act:'next',repeat:true,run:()=>ACT.next()},
   // studio
@@ -449,7 +531,7 @@ document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.class
 $('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===S.app));
 buildStyles();buildControls();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
-window.T17App={state:S,addFiles,render,activate,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,entry,msg,modal,busy,
+window.T17App={project:{save:saveProject,open:openProject,load:loadProject,collect:collectProject,state:Proj,markDirty},state:S,addFiles,render,activate,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,entry,msg,modal,busy,
   showTab:t=>{const b=document.querySelector('.tabs [data-tab="'+t+'"]');if(b)b.click()}}; // also used by Semantic Vision and UI tests
 if(window.T17SemanticUI)window.T17SemanticUI.init(window.T17App); // for automated UI tests
 Harvest=window.T17HarvesterUI?window.T17HarvesterUI.init({setStatus:msg,app:window.T17App}):Harvest;

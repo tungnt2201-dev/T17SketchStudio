@@ -464,6 +464,10 @@ function init(host){
  setTool('rect');writeInputs();
  return {
   setImage,exportImage,undo,redo,history:hist,get busy(){return exporting},
+  // Project files: the whole editor (layers, masks, filters, transitions, background, paper, history).
+  serialize(){return {v:1,state:JSON.parse(snap()),history:hist.serialize(),tool,previewMax,presetPick}},
+  load(d){if(!d||d.v!==1||!d.state)return false;poly=null;drag=null;apply(JSON.stringify(d.state));hist.load(d.history);
+   if(d.presetPick&&FR.PRESETS[d.presetPick])presetPick=d.presetPick;if(TOOLS.some(t=>t[0]===d.tool))setTool(d.tool);writeInputs();refresh();return true},
   setActive(on){active=!!on;if(!active){poly=null;drag=null}refresh()},
   toggleOriginal(){showOriginal=!showOriginal;schedule();return showOriginal},
   get showOriginal(){return showOriginal},

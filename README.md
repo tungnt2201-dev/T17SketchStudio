@@ -1,4 +1,4 @@
-# T17 Sketch Studio v0.9
+# T17 Sketch Studio v0.11
 
 **Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan · Windows portable · JavaScript + Canvas**
 
@@ -29,7 +29,7 @@ exactly as before. See [docs/SEMANTIC_VISION.md](docs/SEMANTIC_VISION.md) (Vietn
 | Person Segmentation | Optional | MediaPipe Selfie Multiclass 256 (hair, face skin, body skin, clothes, accessories; pixel masks) | Apache-2.0 |
 | Magic Select (key W) | Optional | MediaPipe Interactive Segmenter MagicTouch v2 (stroke to select any object) | Apache-2.0 |
 | Animal Vision | Optional | EfficientDet-Lite0 + DeepLab-v3 (pixel masks for bird, cat, cow, dog, horse, sheep) | Apache-2.0 |
-| Handwriting OCR tiếng Việt | Optional (offline `.t17model` in `model-packs/`) | VietOCR `vgg_transformer` (pbcquoc/vietocr) converted to ONNX, int8 weights, 40 MB; onnxruntime-web 1.22 WASM runtime (MIT, 10.7 MB pack) | Apache-2.0 |
+| Handwriting OCR tiếng Việt | Optional (Install downloads it from this repo's `model-packs` branch, or offline `.t17model` in `model-packs/`) | VietOCR `vgg_transformer` (pbcquoc/vietocr) converted to ONNX, int8 weights, 40 MB; onnxruntime-web 1.22 WASM runtime (MIT, 10.7 MB pack) | Apache-2.0 |
 | Vietnamese OCR word list | Optional | tesseract langdata_lstm `vie.wordlist` (7 300 words) for the diacritic clean-up | Apache-2.0 |
 | Feet · Animal Face · Scene | Planned (shown, not installable) | — | — |
 
@@ -236,6 +236,13 @@ T17FocusRender.registerEngine({name: 'opencv-js', gaussian: myGaussian, sobel: m
 ```
 
 The current version ships no OpenCV and needs no backend. If OpenCV.js is added later, bundle it locally, add it to `build.files`, and keep its Apache-2.0 license notice.
+
+## Saving your work: project files (new in v0.11)
+
+- **File → Lưu kết quả (Ctrl+S)** saves the work itself as a project `.t17proj`; **Lưu dự án thành… (Ctrl+Shift+S)** saves a copy under a new name; **Mở dự án… (Ctrl+Shift+O)** and **Dự án gần đây…** reopen it. You can also drop a `.t17proj` on the window. Exporting a picture is separate: **Xuất ảnh (Ctrl+E)**, **Xuất tất cả ảnh (Ctrl+Shift+E)**.
+- A `.t17proj` is a plain ZIP: `project.json` (Studio style + settings, Sketch Focus layers/masks/filters/transitions, Semantic Vision regions and protection settings, Smart Scan job + OCR text, and the undo history of every editor) plus `images/` with the original photos byte for byte. The originals on disk are never changed, and the project still opens if they were moved.
+- Default folder: `Documents\T17 Sketch Studio\Projects` (the dialog lets you pick any folder). The title bar shows `●` while there are unsaved changes; closing the window then asks Save / Don't save / Cancel.
+- Code: `project.js` (format, ZIP writer/reader with CRC checks), `electron/project-main.cjs` (dialogs, atomic write, recent list, close guard). Test: `xvfb-run -a node scripts/project-smoke.cjs <photo>`.
 
 ## Responsiveness and undo history (new in v0.8)
 

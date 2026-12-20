@@ -27,7 +27,7 @@ async function run(m){const md=models[m.task];if(!md)throw new Error('Model chư
  const c=new OffscreenCanvas(bmp.width,bmp.height),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0);bmp.close&&bmp.close();
  const im=x.getImageData(0,0,c.width,c.height);if(o.lexicon)await lexicon(o.lexicon);else if(lexUrl){T17ViText.setLexicon([]);lexUrl=null}
  const eng=T17VietOCR.engine(md.sess,md.vocab);
- const r=await T17OcrPipeline.recognizePage({width:im.width,height:im.height,data:im.data},eng,{layout:'lines',target:40,languages:['vie'],correct:o.correct!==false,minConfidence:o.minConfidence==null?.05:o.minConfidence,
+ const r=await T17OcrPipeline.recognizePage({width:im.width,height:im.height,data:im.data},eng,{layout:'lines',target:40,languages:['vie'],correct:o.correct!==false,minConfidence:o.minConfidence==null?.05:o.minConfidence,minLineConf:o.minLineConf==null?.4:o.minLineConf,
   onLine:(i,n)=>post({type:'progress',job:m.job,done:i,total:n})});
  return {detections:r.detections,meta:{lines:r.lines,layout:r.layout,size:r.size,threads,engine:'vietocr',pipeline:T17OcrPipeline.VERSION,recogniser:T17VietOCR.VERSION}}}
 self.onmessage=async ev=>{const m=ev.data;try{

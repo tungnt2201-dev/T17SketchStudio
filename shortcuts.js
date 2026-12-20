@@ -91,7 +91,8 @@ function createRegistry(){
     const out=[];const byScope=new Map();
     for(const c of cmds.values())for(const s of c.scope)for(const k of c.keys){const key=s+'|'+k;if(!byScope.has(key))byScope.set(key,[]);byScope.get(key).push(c.id)}
     for(const [key,ids] of byScope){const [s,combo]=[key.slice(0,key.indexOf('|')),key.slice(key.indexOf('|')+1)];
-      if(ids.length>1)out.push({combo,scope:s,ids,kind:'same-scope'});
+      // shares: commands that split one key by context (their enabled() never overlap), e.g. Enter in Smart Scan
+      const sh=ids.map(id=>cmds.get(id).shares);if(ids.length>1&&!(sh[0]&&sh.every(x=>x===sh[0])))out.push({combo,scope:s,ids,kind:'same-scope'});
       for(const anc of ancestors(s).slice(1)){const up=byScope.get(anc+'|'+combo);if(up)for(const id of ids){const c=cmds.get(id);if(!c.override)out.push({combo,scope:s,ids:[id].concat(up),kind:'shadows '+anc})}}}
     return out;
   }

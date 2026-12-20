@@ -72,7 +72,7 @@ let saveT=null;function save(en){clearTimeout(saveT);saveT=setTimeout(async()=>{
 // Undo / redo per page with T17History (history.js): many steps, memory-bounded, listed in the History popover.
 const JOBKEYS={mode:'Chế độ scan',params:'Thông số',quad:'Góc giấy',crop:'Cắt khung',rotate:'Xoay trang',edits:'Vùng chỉnh tay',autoCrop:'Tự cắt mép',deskew:'Chỉnh nghiêng',aspect:'Tỉ lệ trang',angle:'Góc nghiêng tinh chỉnh'};
 function hist(pg){if(!pg.hist&&window.T17History)pg.hist=window.T17History.create({limit:200,capture:()=>pg.last,
-  apply:str=>{pg.job=JSON.parse(str);pg.last=str;const en=U.entry;if(en&&en.scan===pg){save(en);buildPanel();render()}},onChange:()=>{updateUndo();if(H&&H.onHistory)H.onHistory()}});return pg.hist}
+  apply:str=>{pg.job=JSON.parse(str);pg.last=str;const en=U.entry;if(en&&en.scan===pg){save(en);buildPanel();render()}},onChange:()=>{updateUndo();if(H&&H.onHistory)H.onHistory()}});if(pg.hist&&pg.histData){const d=pg.histData;pg.histData=null;pg.hist.load(d)}return pg.hist}
 function labelFor(a,b){try{const x=JSON.parse(a),y=JSON.parse(b),ch=Object.keys(JOBKEYS).filter(k=>JSON.stringify(x[k])!==JSON.stringify(y[k]));
   const k=ch.includes('params')&&!ch.includes('mode')?Object.keys(Object.assign({},x.params,y.params)).filter(q=>x.params[q]!==y.params[q]):[];
   if(k.length===1)return 'Chỉnh '+(PARAMS[k[0]]?PARAMS[k[0]][0]:{colour:'Màu',pattern:'Xóa nền kẻ',blueprintColour:'Màu nền blueprint'}[k[0]]||k[0]);
@@ -232,7 +232,7 @@ function panelHTML(){
   '<div class="ss-rev" data-rev hidden><div class="ss-zoom" data-zoom hidden><canvas></canvas><div class="ss-zi"></div></div>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="ocrNextLow" title="Tới dòng tin cậy thấp kế tiếp chưa xem (N)">Dòng cần xem kế tiếp</button><button type="button" class="ss-b" data-ss="ocrCompare" title="Chạy thêm bộ máy còn lại để so sánh từng dòng. Không tự gộp: bạn chọn bản đúng.">So sánh 2 bộ máy</button></div>'+
   chk('ocrOnlyLow','Chỉ hiện dòng cần xem lại','data-u')+'<div class="ss-ocr" data-ocr></div>'+
-  '<p class="ss-small">Enter: xác nhận dòng và sang dòng sau · ✓ xác nhận · ↺ bỏ phần tự sửa dấu. Màu: cam = tin cậy thấp, xanh lá = đã xác nhận / đã sửa. Chạy lại OCR vẫn giữ các dòng bạn đã sửa / xác nhận.</p>'+
+  '<p class="ss-small">Enter: xác nhận dòng và sang dòng sau · ↑ ↓ chuyển dòng · ✓ xác nhận · ↺ bỏ phần tự sửa dấu. Màu: cam = tin cậy thấp, xanh lá = đã xác nhận / đã sửa. Chạy lại OCR vẫn giữ các dòng bạn đã sửa / xác nhận.</p>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="confirmAll" title="Đánh dấu mọi dòng còn lại là đã xem">Xác nhận tất cả</button><button type="button" class="ss-b" data-ss="copyText">Sao chép chữ</button></div>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="saveTxt">Lưu .txt</button><button type="button" class="ss-b" data-ss="saveJson" title="Toàn bộ kết quả: vị trí, chữ, độ tin cậy, bộ máy / phiên bản model, trạng thái xác nhận">Lưu .json</button></div>'+
   chk('ocrOnlyReviewed','Khi xuất TXT / JSON / PDF: chỉ lấy dòng đã xác nhận hoặc đã sửa','data-u')+'</div>',closed.ocr)+
@@ -302,6 +302,9 @@ function focusOcr(i){const s=panel.querySelector('[data-sec=ocr]');s.classList.r
 function ocrField(){const a=document.activeElement;return a&&a.tagName==='TEXTAREA'&&a.closest&&a.closest('.ss-ocr')?a:null}
 function confirmAndNext(e){const t=ocrField();if(!t||e&&e.isComposing)return;const box2=panel.querySelector('[data-ocr]'),o=U.entry.scan.ocr,i=+t.dataset.i;Doc.confirm(o,i);ocrChanged(i);
  const rows=[...box2.querySelectorAll('.ss-ol')].map(r=>+r.dataset.i),k=rows.indexOf(i);if(k>=0&&k<rows.length-1)selectLine(rows[k+1],true)}
+// Up / Down in a one-line OCR field: previous / next line of the list (multi-line text keeps the caret keys).
+function stepLine(d){const t=ocrField();if(!t)return;const rows=[...panel.querySelectorAll('[data-ocr] .ss-ol')].map(r=>+r.dataset.i),k=rows.indexOf(+t.dataset.i)+d;if(k>=0&&k<rows.length)selectLine(rows[k],true)}
+const oneLine=()=>{const t=ocrField();return !!t&&!t.value.includes('\n')};
 function nextLow(){const o=U.entry&&U.entry.scan&&U.entry.scan.ocr;if(!o)return msg('Chưa có kết quả OCR');const n=o.lines.length;for(let d=1;d<=n;d++){const i=((U.ocrSel<0?-1:U.ocrSel)+d)%n;if(Doc.isLow(o,o.lines[i])){focusOcr(i);return}}msg('Không còn dòng tin cậy thấp chưa xem')}
 function bindOcrList(){const box2=panel.querySelector('[data-ocr]');
  box2.addEventListener('focusin',e=>{const t=e.target.closest('textarea');if(t)selectLine(+t.dataset.i)});
@@ -381,7 +384,7 @@ function engineLabel(eid){const m=customHw.find(x=>'hw:'+x.id===eid);return m?'C
 async function engineFor(pg,want){want=want||U.ocrEngine;
  if(/^hw:/.test(want)){if(!await planOk(want.slice(3)))throw new Error('Chưa cài hoặc chưa bật module '+want.slice(3)+' (AI Module Manager)');return want}
  const hand=await planOk('t17.handwriting-vi');
- if(want==='vietocr'){if(!hand)throw new Error('Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt (VietOCR)". Mở Cài đặt → AI Module Manager → Install (gói có sẵn trong thư mục model-packs)');return 'vietocr'}
+ if(want==='vietocr'){if(!hand)throw new Error('Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt (VietOCR)". Mở Cài đặt → AI Module Manager → Install (app tự tải ~40 MB, hoặc lấy từ thư mục model-packs cạnh app)');return 'vietocr'}
  if(want==='tesseract')return 'tesseract';
  return hand&&U.langs.includes('vie')&&['handwriting','sketch'].includes(pg.job.mode)?'vietocr':'tesseract'}
 async function runOcr(en,engine,onProgress){const v=V(),pg=page(en);const eid=engine||await engineFor(pg),E=Object.assign({},Doc.engineOf(eid),{label:engineLabel(eid)});
@@ -395,11 +398,19 @@ function ocrRunning(on){const b=panel&&panel.querySelector('[data-ss=ocrCancel]'
 const progressMsg=label=>p=>{const t=label+' · dòng '+Math.min(p.total,p.done+1)+'/'+p.total;msg(t);if(H.busy)H.busy(true,t)};
 async function ocrNow(){const en=U.entry;if(!en||U.ocrBusy)return;let eid;try{eid=await engineFor(page(en))}catch(e){msg('OCR: '+e.message);return}const E={label:engineLabel(eid)};
  busy(true,'OCR · '+E.label+'…');ocrRunning(true);msg('OCR đang chạy offline ('+E.label+(eid==='tesseract'?' · '+U.langs.join(' + '):'')+')…');
- try{const o=await readPage(en,eid,progressMsg('OCR · '+E.label));if(U.entry===en){updateInfo();renderOcrList(true);drawOverlay();panel.querySelector('[data-sec=ocr]').classList.remove('closed')}
-  msg('OCR xong ('+E.label+'): '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · '+o.review.low+' dòng cần xem lại'+(o.carried.kept?' · giữ '+o.carried.kept+' dòng bạn đã sửa/xác nhận':''))}
+ try{let o=await readPage(en,eid,progressMsg('OCR · '+E.label)),why='';
+  // "Tự động" on a page Tesseract is unsure of (usually handwriting scanned as a document): read it again with
+  // VietOCR when that pack is installed, else say how to get it. The Tesseract reading stays as the alternative.
+  if(U.ocrEngine==='auto'&&eid==='tesseract'&&Doc.handwritingLikely(o)){
+   if(await planOk('t17.handwriting-vi')){const t=o;why=' · Tesseract không chắc ('+Math.round(t.conf*100)+'%) nên đã đọc lại bằng VietOCR';busy(true,'OCR · '+Doc.ENGINES.vietocr.label+'…');
+    o=await readPage(en,'vietocr',progressMsg('OCR · '+Doc.ENGINES.vietocr.label));Doc.attachAlt(o,t);Doc.stats(o);save(en);eid='vietocr'}
+   else why=' · Trang có vẻ là chữ viết tay: cài "Handwriting OCR tiếng Việt" (Cài đặt → AI Module Manager → Install) để đọc tốt hơn nhiều'}
+  if(U.entry===en){updateInfo();renderOcrList(true);drawOverlay();panel.querySelector('[data-sec=ocr]').classList.remove('closed')}
+  msg('OCR xong ('+engineLabel(eid)+'): '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · '+o.review.low+' dòng cần xem lại'+(o.carried.kept?' · giữ '+o.carried.kept+' dòng bạn đã sửa/xác nhận':'')+why)}
  catch(e){msg(e.cancelled?'Đã dừng OCR':'OCR: '+e.message)}finally{busy(false);ocrRunning(false)}}
 async function compareNow(){const en=U.entry,pg=en&&page(en),o=pg&&pg.ocr;if(!o||U.ocrBusy){msg('Hãy nhận dạng trước, rồi so sánh');return}
- const other=o.engine.id==='vietocr'?'tesseract':'vietocr'; // a custom handwriting model is compared with VietOCRif(other==='vietocr'&&!await planOk('t17.handwriting-vi')){msg('So sánh cần module "Handwriting OCR tiếng Việt (VietOCR)" (AI Module Manager)');return}
+ const other=o.engine.id==='vietocr'?'tesseract':'vietocr'; // a custom handwriting model is compared with VietOCR
+ if(other==='vietocr'&&!await planOk('t17.handwriting-vi')){msg('So sánh cần module "Handwriting OCR tiếng Việt (VietOCR)" (AI Module Manager)');return}
  const E=Doc.ENGINES[other];busy(true,'So sánh · '+E.label+'…');ocrRunning(true);
  try{const d=await runOcr(en,other,progressMsg('So sánh · '+E.label));const n=Doc.attachAlt(o,d);Doc.stats(o);save(en);if(U.entry===en){updateInfo();renderOcrList(true)}
   msg(E.label+' đọc khác ở '+n+' dòng · bấm vào dòng gợi ý dưới ô chữ để dùng bản đó. Không có gì được gộp tự động.')}
@@ -446,7 +457,9 @@ function registerKeys(K){if(!K)return;const G='Smart Scan',has=()=>U.active&&!!U
  const T=(id,label,key)=>({id:'scan.tool.'+id,label:'Công cụ: '+label,group:G,scope:sc,keys:[key],enabled:has,run:()=>setTool(id)});
  K.registerAll([
   T('move','Di chuyển / xem','V'),T('corners','Sửa 4 góc giấy (nắn phối cảnh)','K'),T('crop','Cắt khung','X'),T('brush','Cọ khôi phục nét','B'),T('eraser','Tẩy','E'),T('lasso','Lasso (bảo vệ / tẩy / khôi phục)','L'),T('protect','Vùng bảo vệ chữ nhật','P'),
-  {id:'scan.ocrConfirm',label:'OCR: xác nhận dòng đang sửa và sang dòng sau',group:G,scope:sc,keys:['Enter'],input:true,enabled:()=>has()&&!!ocrField(),run:confirmAndNext},
+  {id:'scan.ocrConfirm',label:'OCR: xác nhận dòng đang sửa và sang dòng sau',group:G,scope:sc,keys:['Enter'],input:true,shares:'scan.enter',enabled:()=>has()&&!!ocrField(),run:confirmAndNext},
+  {id:'scan.ocrPrevLine',label:'OCR: dòng trước',group:G,scope:sc,keys:['ArrowUp'],input:true,repeat:true,enabled:()=>has()&&oneLine(),run:()=>stepLine(-1)},
+  {id:'scan.ocrNextLine',label:'OCR: dòng sau',group:G,scope:sc,keys:['ArrowDown'],input:true,repeat:true,enabled:()=>has()&&oneLine(),run:()=>stepLine(1)},
   {id:'scan.ocrNextLow',label:'OCR: tới dòng tin cậy thấp kế tiếp',group:G,scope:sc,keys:['N'],enabled:()=>has()&&!!(U.entry.scan&&U.entry.scan.ocr),run:nextLow},
   {id:'scan.undo',label:'Hoàn tác (Smart Scan)',group:G,scope:sc,keys:['Ctrl+Z'],repeat:true,enabled:has,run:undo},
   {id:'scan.redo',label:'Làm lại (Smart Scan)',group:G,scope:sc,keys:['Ctrl+Y','Ctrl+Shift+Z'],repeat:true,enabled:has,run:redo},
@@ -462,7 +475,7 @@ function registerKeys(K){if(!K)return;const G='Smart Scan',has=()=>U.active&&!!U
   {id:'scan.zoomIn',label:'Phóng to',group:G,scope:sc,keys:['+','=','Ctrl+=','Ctrl++'],repeat:true,enabled:has,run:()=>zoomTo(U.scale*1.25)},
   {id:'scan.zoomOut',label:'Thu nhỏ',group:G,scope:sc,keys:['-','_','Ctrl+-'],repeat:true,enabled:has,run:()=>zoomTo(U.scale/1.25)},
   {id:'scan.popEdit',label:'Bỏ thao tác chỉnh tay cuối',group:G,scope:sc,keys:['Delete','Backspace'],enabled:has,run:()=>act('popEdit')},
-  {id:'scan.apply',label:'Áp dụng khung cắt / nắn góc',group:G,scope:sc,keys:['Enter'],enabled:()=>has()&&(!!U.pendingCrop||U.view==='page'),run:()=>{if(U.pendingCrop)applyCrop();else setView('result')}},
+  {id:'scan.apply',label:'Áp dụng khung cắt / nắn góc',group:G,scope:sc,keys:['Enter'],shares:'scan.enter',enabled:()=>has()&&!ocrField()&&(!!U.pendingCrop||U.view==='page'),run:()=>{if(U.pendingCrop)applyCrop();else setView('result')}},
   {id:'scan.escape',label:'Hủy thao tác / về công cụ Di chuyển',group:G,scope:sc,keys:['Escape'],override:true,enabled:has,run:()=>{if(drag){drag=null;drawOverlay()}else if(U.pendingCrop){U.pendingCrop=null;setHint('');drawOverlay()}else if(U.tool!=='move'){setTool('move');if(U.view==='page')setView('result')}else document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'))}},
   {id:'scan.pan',label:'Giữ để kéo ảnh tạm thời',group:G,scope:sc,keys:['Space'],fixed:true,enabled:has,run:()=>{if(!U.space){U.space=true;stage.classList.add('ss-move')}}}
  ]);
@@ -478,6 +491,11 @@ function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=sta
  return {setActive(on){U.active=!!on;if(on){U.zoom='fit';buildPanel();render();refreshCustomHw()}else{setHint('');hideLoupe()}},
   setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel();updateUndo();if(H.onHistory)H.onHistory()}render()},
   forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,undo,redo,
+  // Project files: a page's scan job, OCR text and undo history.
+  serializePage(en){const pg=en&&en.scan;if(!pg)return null;return {v:1,job:pg.job,ocr:pg.ocr||null,detected:pg.detected||null,history:pg.hist?pg.hist.serialize():pg.histData||null}},
+  loadPage(en,d){if(!en||!d||d.v!==1||!d.job)return false;const job=Object.assign(Scan.defaultJob(d.job.mode||'document'),d.job);
+   en.scan={job,history:[],future:[],last:JSON.stringify(job),result:null,before:null,ocr:d.ocr||null,detected:d.detected||null,loaded:true,touched:true,restored:true,histData:d.history||null};
+   if(U.entry===en){buildPanel();updateUndo();render()}return true},
   get history(){return U.entry?hist(page(U.entry)):null},
   state:U,job:()=>U.entry&&U.entry.scan&&U.entry.scan.job,render,runOcr,readPage,setView,setTool,act,engine:Eng,applyCrop,
   setCrop(r){U.pendingCrop=r;applyCrop()},addEdit(e){const pg=page(U.entry);pg.job.edits.push(e);commit();return render()},setMode(m){const pg=page(U.entry);pg.job.mode=m;pg.job.params=Object.assign({},Scan.MODE[m].params);commit();buildPanel();return render()}}}
