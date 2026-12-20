@@ -2,8 +2,11 @@
 'use strict';
 const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');
 const ROOT=path.join(__dirname,'..');
+/* Art Atelier engines register their styles before filters-v2.js builds the style list (same order as index.html / workers). */
+const ATELIER=['vision/raster-mask.js','atelier/policy.js','atelier/region-map.js','atelier/brush.js','atelier/artists.js','atelier/artists-east.js','atelier/fusion.js'];
 const FILES=['core','tone-engine','edge-engine','stroke-engine','texture-engine','composite-engine','scene',
-  'medium-graphite','medium-ink','medium-wash','medium-loose','medium-creative'].map(f=>path.join(ROOT,'filters',f+'.js')).concat([path.join(ROOT,'filters-v2.js')]);
+  'medium-graphite','medium-ink','medium-wash','medium-loose','medium-creative'].map(f=>path.join(ROOT,'filters',f+'.js'))
+  .concat(ATELIER.map(f=>path.join(ROOT,f)),[path.join(ROOT,'filters-v2.js')]);
 
 /* Minimal canvas stand-in for the v0.2 canvas API. */
 class FakeCanvas{

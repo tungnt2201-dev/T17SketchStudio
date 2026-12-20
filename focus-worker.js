@@ -7,7 +7,8 @@
 'use strict';
 importScripts('filters/core.js','filters/tone-engine.js','filters/edge-engine.js','filters/stroke-engine.js',
   'filters/texture-engine.js','filters/composite-engine.js','filters/scene.js',
-  'filters/medium-graphite.js','filters/medium-ink.js','filters/medium-wash.js','filters/medium-loose.js','filters/medium-creative.js','filters-v2.js',
+  'filters/medium-graphite.js','filters/medium-ink.js','filters/medium-wash.js','filters/medium-loose.js','filters/medium-creative.js',
+  'vision/raster-mask.js','atelier/policy.js','atelier/region-map.js','atelier/brush.js','atelier/artists.js','atelier/artists-east.js','atelier/fusion.js','filters-v2.js',
   'focus-mask.js','focus-render.js','focus-layers.js');
 const FL=self.T17FocusLayers;FL.studio=self.T17Filters;
 const store=new Map(),MAX=2;

@@ -69,14 +69,17 @@ function scaled(img,limit){const s=limit?Math.min(1,limit/Math.max(img.naturalWi
 function sourceCanvas(img,limit){const [w,h]=scaled(img,limit),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,0,0,w,h);return c}
 function pixelsOf(img,limit){return ()=>{const c=sourceCanvas(img,limit),d=c.getContext('2d').getImageData(0,0,c.width,c.height);return {width:c.width,height:c.height,data:d.data}}}
 function toCanvas(r){const c=document.createElement('canvas');c.width=r.width;c.height=r.height;const x=c.getContext('2d'),d=x.createImageData(r.width,r.height);d.data.set(r.data);x.putImageData(d,0,0);return c}
-function renderAt(en,id,cfg,limit,opts){return Engine.render(en.id+'@'+limit,pixelsOf(en.img,limit),id,cfg,opts)}
+function renderAt(en,id,cfg,limit,opts){const AU=window.T17AtelierUI;if(AU)cfg=AU.withScene(en,id,cfg);return Engine.render(en.id+'@'+limit,pixelsOf(en.img,limit),id,cfg,opts)} // Art Atelier styles also get the image's Semantic Scene
 const previewLimit=()=>+$('quality').value;
 const exportLimit=()=>+$('exportSize').value||MAX_EXPORT;
 const base=n=>n.replace(/\.[^.]+$/,'');
 
 /* ---------------- history (multi-step undo / redo of style + settings, see history.js) ---------------- */
-function snapshot(){return JSON.stringify({style:S.style,cfg:cfgFor(S.style)})}
-function restore(str){const o=JSON.parse(str);S.style=o.style;S.settings[o.style]=o.cfg;refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
+// Art Atelier regions belong to the image: the active image's regions ride along so Ctrl+Z covers drawing them
+function snapshot(){const en=entry();return JSON.stringify({style:S.style,cfg:cfgFor(S.style),ar:en?{id:en.id,regions:en.atelier&&en.atelier.regions||[]}:null})}
+function restore(str){const o=JSON.parse(str);S.style=o.style;S.settings[o.style]=o.cfg;
+  if(o.ar){const e=S.images.find(x=>x.id===o.ar.id);if(e)e.atelier=Object.assign(e.atelier||{},{regions:o.ar.regions||[]})}
+  if(window.T17AtelierUI)window.T17AtelierUI.restored();refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
 const History=window.T17History.create({capture:snapshot,apply:restore,limit:200,onChange:()=>{updateUndo();markDirty()}});
 // commit(label) is called just BEFORE a change; slider drags merge into one step.
 function commit(label,cfg){History.commit(label,cfg)}
@@ -124,10 +127,11 @@ function buildControls(){
     input.id='p_'+key;lab.htmlFor=input.id;
     input.addEventListener('input',()=>{commit('Chỉnh '+p.label,{merge:'p:'+S.style+':'+key});cfg[key]=p.type==='select'?input.value:+input.value/100;if(p.type!=='select')out.textContent=input.value;scheduleRender()});
     wrap.append(top,input);box.append(wrap)}
+  if(window.T17AtelierUI&&$("paneAtelier")&&!$("paneAtelier").hidden)window.T17AtelierUI.refresh();
 }
 function resetPreset(){commit('Khôi phục preset');S.settings[S.style]=F.defaults(S.style);buildControls();render();msg('Đã khôi phục preset của '+F.info(S.style).label)}
 function reseed(){commit('Biến thể nét mới');const c=cfgFor(S.style);c.seed=1+Math.floor(Math.random()*98);render();msg('Biến thể nét mới')}
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));$('paneStyles').hidden=b.dataset.tab!=='styles';$('paneAdjust').hidden=b.dataset.tab!=='adjust';if($('paneSemantic'))$('paneSemantic').hidden=b.dataset.tab!=='semantic'});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));$('paneStyles').hidden=b.dataset.tab!=='styles';$('paneAdjust').hidden=b.dataset.tab!=='adjust';if($('paneSemantic'))$('paneSemantic').hidden=b.dataset.tab!=='semantic';if($('paneAtelier')){$('paneAtelier').hidden=b.dataset.tab!=='atelier';if(b.dataset.tab==='atelier'&&window.T17AtelierUI)window.T17AtelierUI.refresh()}});
 
 /* style preview thumbnails rendered from the current photo */
 async function renderStyleThumbs(){
@@ -219,6 +223,7 @@ $('drop').addEventListener('click',e=>{if(!e.target.closest('button'))$('files')
 /* ---------------- modes & rendering ---------------- */
 function setMode(m){if(S.mode===m&&m!=='result')m='result';S.mode=m;updateModeButtons();render()}
 function updateModeButtons(){document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===S.mode))}
+const slowMs={}; // last full preview time per style (decides the quick draft)
 let timer=null;function scheduleRender(){clearTimeout(timer);timer=setTimeout(render,110)}
 async function render(){
   const tok=++S.token,en=entry();
@@ -232,7 +237,13 @@ async function render(){
     const orig=sourceCanvas(en.img,limit);
     if(S.mode==='original'){S.result=null;mountCanvas(orig);$('stTime').textContent=''}
     else{
+      // Art Atelier paintings take seconds: show a quick low-resolution draft first, then the full preview
+      const AU=window.T17AtelierUI,DRAFT=560;
+      if(AU&&AU.isArtist(S.style)&&S.zoom==='fit'&&S.mode==='result'&&limit>DRAFT&&(slowMs[S.style]||0)>1200){
+        const d=await renderAt(en,S.style,cfgFor(S.style),DRAFT,{lane:'view',slot:'preview'});if(tok!==S.token)return;
+        if(d){const [W,H]=scaled(en.img,limit),big=document.createElement('canvas');big.width=W;big.height=H;const x=big.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(toCanvas(d),0,0,W,H);mountCanvas(big);wrap.dataset.key='draft';layout();busy(true,'Bản nháp · đang vẽ chi tiết '+F.info(S.style).label+'…')}}
       let r=await renderAt(en,S.style,cfgFor(S.style),limit,{lane:'view',slot:'preview'});if(tok!==S.token||!r)return;
+      if(r.ms!=null)slowMs[S.style]=r.ms;
       r=await semantic(en,r,limit);if(tok!==S.token)return;
       const c=toCanvas(r);S.result=c;
       if(S.mode==='split')mountCanvas(c,orig);else mountCanvas(c);
@@ -241,6 +252,7 @@ async function render(){
     }
     wrap.dataset.key=en.id+'@'+limit;if(!keepView)S.zoom='fit';layout();
     if(window.T17SemanticUI)window.T17SemanticUI.attach(wrap,en);
+    if(window.T17AtelierUI){window.T17AtelierUI.attach(wrap,en);if(!$('paneAtelier').hidden)window.T17AtelierUI.refresh()}
     $('stSize').textContent=en.img.naturalWidth+' × '+en.img.naturalHeight+' px (xem trước '+orig.width+' × '+orig.height+')';
   }catch(e){msg('Lỗi khi dựng: '+e.message)}
   finally{if(tok===S.token)busy(false)}
@@ -262,6 +274,7 @@ async function renderGallery(tok,en){
    No-op unless the image has an analysed scene with protected regions (Classic Only stays unchanged). */
 async function semantic(en,r,limit){
   const UI=window.T17SemanticUI;if(!UI||!UI.needs(en))return r;
+  if(window.T17AtelierUI&&window.T17AtelierUI.isArtist(S.style))return r; // Art Atelier uses the scene inside its own painting (no second pass)
   try{return await UI.postProcess(en,r,{style:S.style,cfg:cfgFor(S.style),limit,renderWith:c=>renderAt(en,S.style,c,limit,{lane:limit===previewLimit()?'view':'bg'}),original:()=>pixelsOf(en.img,limit)()})}
   catch(e){msg('Semantic: '+e.message);return r}
 }
@@ -341,7 +354,7 @@ function newProject(){Proj.path=null;Proj.name='Chưa đặt tên';Proj.savedAt=
 async function collectProject(){
   const SUI=window.T17SemanticUI,images=[],list=[];
   for(const en of S.images){const blob=en.file||await (await fetch(en.url)).blob();images.push({name:en.name,type:blob.type||'image/png',data:new Uint8Array(await blob.arrayBuffer())});
-    list.push({name:en.name,type:blob.type||'image/png',width:en.img.naturalWidth,height:en.img.naturalHeight,key:en.key||null,scene:en.scene?JSON.parse(JSON.stringify(en.scene)):null,scan:ScanUI.serializePage(en)})}
+    list.push({name:en.name,type:blob.type||'image/png',width:en.img.naturalWidth,height:en.img.naturalHeight,key:en.key||null,scene:en.scene?JSON.parse(JSON.stringify(en.scene)):null,scan:ScanUI.serializePage(en),atelier:en.atelier&&en.atelier.regions&&en.atelier.regions.length?{regions:JSON.parse(JSON.stringify(en.atelier.regions))}:null})}
   return {state:{app:APP_VERSION,name:Proj.name,mode:S.app==='harvest'?'studio':S.app,active:S.active,view:S.mode,images:list,
     studio:{style:S.style,settings:S.settings,history:History.serialize()},focus:Focus.serialize(),
     semantic:SUI&&SUI.state&&SUI.state.protect?{protect:Object.assign({},SUI.state.protect)}:null},images};
@@ -380,7 +393,7 @@ async function loadProject(bytes,path,name){
     closeAll();
     for(const im of pk.images){const f=new File([im.data],im.name,{type:im.type||'image/png'}),en=await loadImage(f);
       if(im.key)en.key=im.key;if(im.scene&&SC){try{en.scene=SC.sanitize(im.scene)}catch(e){en.scene=null}en.sceneTried=true}
-      if(im.scan)ScanUI.loadPage(en,im.scan);S.images.push(en)}
+      if(im.scan)ScanUI.loadPage(en,im.scan);if(im.atelier&&Array.isArray(im.atelier.regions)&&window.T17Atelier)en.atelier={regions:window.T17Atelier.sanitizeRegions(im.atelier.regions)};S.images.push(en)}
     if(st.studio){if(st.studio.settings&&typeof st.studio.settings==='object')S.settings=st.studio.settings;if(st.studio.style&&F.styles.some(x=>x[0]===st.studio.style))S.style=st.studio.style;History.load(st.studio.history)}
     if(st.semantic&&st.semantic.protect&&SUI&&SUI.state)Object.assign(SUI.state.protect,st.semantic.protect);
     if(st.focus)Focus.load(st.focus);
@@ -532,8 +545,10 @@ $('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b
 buildStyles();buildControls();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
 window.T17App={project:{save:saveProject,open:openProject,load:loadProject,collect:collectProject,state:Proj,markDirty},state:S,addFiles,render,activate,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,entry,msg,modal,busy,
+  commit,cfgFor,selectStyle,scheduleRender,
   showTab:t=>{const b=document.querySelector('.tabs [data-tab="'+t+'"]');if(b)b.click()}}; // also used by Semantic Vision and UI tests
 if(window.T17SemanticUI)window.T17SemanticUI.init(window.T17App); // for automated UI tests
+if(window.T17AtelierUI)window.T17AtelierUI.init(window.T17App);
 Harvest=window.T17HarvesterUI?window.T17HarvesterUI.init({setStatus:msg,app:window.T17App}):Harvest;
 K.syncLabels(); // menu bar <kbd> and tooltips show the user's own bindings
 })();

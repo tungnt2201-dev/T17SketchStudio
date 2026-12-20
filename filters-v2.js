@@ -19,7 +19,8 @@ const GROUPS=[
   {id:'graphite',label:'Graphite / Dry Media',styles:['pencil','charcoal','colorpencil']},
   {id:'ink',label:'Ink / Line',styles:['line','ink','hatch','expressive','architect']},
   {id:'wash',label:'Wash / Painterly',styles:['loose','urban','watercolor','softwater','wash','sumi','mixed']},
-  {id:'creative',label:'Creative / Print',styles:['poster','halftone','cartoon']}
+  {id:'creative',label:'Creative / Print',styles:['poster','halftone','cartoon']},
+  {id:'artist',label:'Art Atelier · Họa sĩ',styles:['vangogh','monet','hokusai','qibaishi']}
 ];
 /* Parameter schema shared by all styles (each style lists the ones it uses). */
 const PARAMS={
@@ -36,6 +37,9 @@ const PARAMS={
   paperTexture:{label:'Vân giấy',min:0,max:1,def:.4},
   grain:{label:'Hạt chất liệu',min:0,max:1,def:.5},
   splatter:{label:'Vảy mực',min:0,max:1,def:0},
+  brush:{label:'Cỡ cọ',min:0,max:1,def:.5},
+  swirl:{label:'Nét xoáy / sóng',min:0,max:1,def:.5},
+  impasto:{label:'Độ dày sơn',min:0,max:1,def:.5},
   ink:{label:'Màu mực',type:'select',def:'black',options:[['black','Đen'],['navy','Xanh đen'],['sepia','Nâu sepia'],['brown','Nâu đất'],['indigo','Chàm']]},
   paper:{label:'Màu giấy',type:'select',def:'ivory',options:[['ivory','Giấy ngà'],['white','Giấy trắng'],['cream','Giấy kem'],['warm','Giấy ấm'],['gray','Giấy xám nhạt']]},
   seed:{label:'Biến thể nét',type:'int',min:1,max:99,def:7}
