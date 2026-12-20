@@ -42,8 +42,8 @@ test('pack: arbitrary code, unknown runtime, other platform, newer schema and ne
   const m = mgr();
   const code = P.buildPack({ manifest: { id: 'evil.loader', name: 'Evil', version: '1.0.0', type: 'object-detection', runtime: 'mediapipe' }, files: [{ path: 'payload.js', data: Buffer.from('require("child_process")') }] });
   assert.throws(() => m.installPack(code, { allowUnverified: true }), e => e.code === 'code');
-  const onnx = P.buildPack({ manifest: { id: 'x.scene', name: 'Scene', version: '1.0.0', type: 'scene-segmentation', runtime: 'onnx' }, files: [{ path: 'm.onnx', data: Buffer.alloc(10) }] });
-  assert.throws(() => m.installPack(onnx, { allowUnverified: true }), e => e.code === 'incompatible');
+  const unknown = P.buildPack({ manifest: { id: 'x.scene', name: 'Scene', version: '1.0.0', type: 'scene-segmentation', runtime: 'tflite-gpu' }, files: [{ path: 'm.onnx', data: Buffer.alloc(10) }] });
+  assert.throws(() => m.installPack(unknown, { allowUnverified: true }), e => e.code === 'incompatible');
   const mac = P.buildPack({ manifest: { id: 'x.mac', name: 'Mac', version: '1.0.0', type: 'ocr-language', runtime: 'tesseract', platform: ['mac-arm64'], config: { language: 'deu' } }, files: [{ path: 'deu.traineddata', data: Buffer.alloc(10) }] });
   assert.throws(() => m.installPack(mac, { allowUnverified: true }), e => e.code === 'incompatible' && /win-x64/.test(e.message));
   const zip = readZip(lang('ita')); const files = zip.entries.map(e => ({ name: e.name, data: zip.read(e) }));

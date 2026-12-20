@@ -209,6 +209,11 @@ class VisionManager {
     return results;
   }
   async downloadOne(c, onProgress) {
+    // An offline installer for exactly this catalog version next to the app (release model-packs/) wins over a
+    // download; packs distributed only as files (built here from published weights) can only come that way.
+    const local = this.opts.findLocalPack ? this.opts.findLocalPack(c) : null;
+    if (local) { this.emit({ type: 'progress', id: c.id, phase: 'local', done: 0, total: 1 }); return Object.assign(this.installPack(local), { from: 'local-pack' }); }
+    if (c.localOnly || c.files.some(f => !f.source || !f.source.url)) throw err('localonly', c.name + ' được phát hành dạng tệp ' + c.id + '-' + c.version + '.t17model (thư mục model-packs cạnh app). Bấm "Install from Local File…" và chọn tệp đó.', { file: c.id + '-' + c.version + '.t17model' });
     if (!this.opts.fetchBytes) throw err('offline', 'Chức năng tải không khả dụng');
     const manifest = P.validateManifest(P.catalogManifest(c), this.ctx());
     const bySource = new Map(); for (const f of c.files) { const k = f.source.url; if (!bySource.has(k)) bySource.set(k, []); bySource.get(k).push(f); }
@@ -320,6 +325,13 @@ class VisionManager {
     // model files of module dependencies (e.g. Animal Vision = Object Vision + Magic Select)
     for (const d of deps) { if (d === rtId) continue; let dm; try { dm = this.readManifest(this.installed(d)); } catch (e) { continue; } if (dm.type === 'runtime' || dm.type === 'ocr-language') continue; plan.deps = plan.deps || {}; plan.deps[d] = filesOf(d); }
     if (rtId) { const r = this.installed(rtId); if (!r || !r.enabled) throw err('dependency', 'Runtime chưa sẵn sàng: ' + rtId, { missing: [rtId] }); plan.runtime = { id: rtId, version: r.version, files: filesOf(rtId) }; }
+    // Vietnamese word list (optional data pack) for the OCR clean-up step, when installed and enabled.
+    if (m.type === 'ocr' || m.type === 'handwriting-ocr') {
+      for (const [mid, r] of Object.entries(this.registry.modules)) {
+        if (!r.enabled || r.broken) continue; let lm; try { lm = this.readManifest(r); } catch (e) { continue; }
+        if (lm.type === 'ocr-lexicon' && lm.files[0]) { plan.lexicon = { module: mid, version: lm.version, language: lm.config && lm.config.language, url: url(mid, lm.files[0].path) }; break; }
+      }
+    }
     if (m.type === 'ocr') {
       // every installed+enabled OCR language pack (catalog or third-party) can be used
       for (const [mid, r] of Object.entries(this.registry.modules)) {

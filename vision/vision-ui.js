@@ -32,7 +32,7 @@ let App=null,mods=[],running=false,sel=new Set(),drawKind=null,lastReport='',pan
 
 /* ---------------- module list ---------------- */
 async function refreshModules(){if(!host){mods=[];return mods}const r=await host.list();mods=r.ok?r.value:[];updatePill();return mods}
-const analyzers=()=>mods.filter(m=>m.kind==='model'&&m.task&&m.task!=='interactive'&&m.status!=='planned');
+const analyzers=()=>mods.filter(m=>m.kind==='model'&&m.task&&m.task!=='interactive'&&m.task!=='handwriting'&&m.status!=='planned'); // handwriting OCR is a Smart Scan engine (slow, line by line): not part of photo analysis
 const magicModule=()=>mods.find(m=>m.task==='interactive');
 const usable=m=>m.status==='installed'&&m.state==='enabled';
 function updatePill(){const p=$('aiPill');if(!p)return;const n=mods.filter(m=>m.kind==='model'&&usable(m)).length;p.innerHTML='<i></i>'+(n?'Offline · AI cục bộ ('+n+')':'Offline · Classic Only');p.title=n?'Các model nhận diện chạy trên máy này, không gửi ảnh ra Internet':'Không có model AI nào đang bật — bộ lọc cổ điển chạy đầy đủ'}

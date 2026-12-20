@@ -1,4 +1,4 @@
-# T17 Sketch Studio v0.10
+# T17 Sketch Studio v0.11
 
 **Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan · Windows portable · JavaScript + Canvas**
 
@@ -29,6 +29,8 @@ exactly as before. See [docs/SEMANTIC_VISION.md](docs/SEMANTIC_VISION.md) (Vietn
 | Person Segmentation | Optional | MediaPipe Selfie Multiclass 256 (hair, face skin, body skin, clothes, accessories; pixel masks) | Apache-2.0 |
 | Magic Select (key W) | Optional | MediaPipe Interactive Segmenter MagicTouch v2 (stroke to select any object) | Apache-2.0 |
 | Animal Vision | Optional | EfficientDet-Lite0 + DeepLab-v3 (pixel masks for bird, cat, cow, dog, horse, sheep) | Apache-2.0 |
+| Handwriting OCR tiếng Việt | Optional (offline `.t17model` in `model-packs/`) | VietOCR `vgg_transformer` (pbcquoc/vietocr) converted to ONNX, int8 weights, 40 MB; onnxruntime-web 1.22 WASM runtime (MIT, 10.7 MB pack) | Apache-2.0 |
+| Vietnamese OCR word list | Optional | tesseract langdata_lstm `vie.wordlist` (7 300 words) for the diacritic clean-up | Apache-2.0 |
 | Feet · Animal Face · Scene | Planned (shown, not installable) | — | — |
 
 Models are **not inside the EXE**: the portable release is `T17SketchStudio.exe` + `Data/Models/…` (28 MB of
@@ -62,7 +64,7 @@ the computer; no document is uploaded.
 | Paper pattern | Detects dot grid, ruled (with margin), squared Vietnamese *ô ly* and grid paper and optionally removes it with directional opening, keeping strokes that cross the lines |
 | Modes | Document, Handwriting, Technical Sketch, Blueprint (auto-inverts white-on-blue photos), Black & White, Preserve Original Ink |
 | Manual edits | Corner editing (perspective), crop, rotate 90° / fine angle, restore brush, eraser, lasso (protect / erase / restore) and protected rectangles; stored as vectors, undo / redo |
-| OCR | Reuses the Semantic Vision Text module (Tesseract, `vie`+`eng`, offline); the recognised text is editable and becomes the invisible text layer of a searchable PDF |
+| OCR | Two engines, chosen by hand or by scan mode: Tesseract (print, Core) and VietOCR (Vietnamese handwriting, optional pack); own line finder for handwriting, Vietnamese syllable-grammar clean-up (only impossible syllables are changed, the raw reading is kept). Review & correction: zoomed line crop, low-confidence flags, Enter to confirm, compare the two engines line by line (never merged automatically), edits survive re-running OCR; export TXT / JSON (`t17.ocr/1`: position, text, confidence, engine + model version, review status) and the reviewed text as the invisible layer of a searchable PDF. See [docs/OCR_UPGRADE.md](docs/OCR_UPGRADE.md) |
 | Output | Before/after compare, PNG / JPG / PDF (A4, Letter or page size), batch export of all open images into one multi-page PDF |
 
 Processing is non-destructive: the original photo is never changed; each image keeps its own settings
@@ -235,7 +237,7 @@ T17FocusRender.registerEngine({name: 'opencv-js', gaussian: myGaussian, sobel: m
 
 The current version ships no OpenCV and needs no backend. If OpenCV.js is added later, bundle it locally, add it to `build.files`, and keep its Apache-2.0 license notice.
 
-## Saving your work: project files (new in v0.10)
+## Saving your work: project files (new in v0.11)
 
 - **File → Lưu kết quả (Ctrl+S)** saves the work itself as a project `.t17proj`; **Lưu dự án thành… (Ctrl+Shift+S)** saves a copy under a new name; **Mở dự án… (Ctrl+Shift+O)** and **Dự án gần đây…** reopen it. You can also drop a `.t17proj` on the window. Exporting a picture is separate: **Xuất ảnh (Ctrl+E)**, **Xuất tất cả ảnh (Ctrl+Shift+E)**.
 - A `.t17proj` is a plain ZIP: `project.json` (Studio style + settings, Sketch Focus layers/masks/filters/transitions, Semantic Vision regions and protection settings, Smart Scan job + OCR text, and the undo history of every editor) plus `images/` with the original photos byte for byte. The originals on disk are never changed, and the project still opens if they were moved.
@@ -263,6 +265,8 @@ npm run release   # dist/release/T17SketchStudio/{T17SketchStudio.exe, Data/Mode
 xvfb-run -a npm run vision:smoke -- --photos <dir> --report docs/VISION_REPORT.md   # real Electron + real models end-to-end
 npm run scan:report -- --out docs/SMART_SCAN_REPORT.md  # Smart Scan quality table -> docs/SMART_SCAN_REPORT.md
 xvfb-run -a npm run scan:smoke -- --report docs/SMART_SCAN_E2E.md   # Smart Scan in the real Electron app (OCR needs npm run packs)
+npm run ocr:bench -- --samples .cache/bench/samples --configs base,hand+vi+lex   # Vietnamese OCR benchmark (scripts/ocr-bench-make.cjs builds the pages)
+xvfb-run -a npm run ocr:smoke -- --report docs/OCR_E2E.md            # handwriting OCR, review, export in Electron (needs the packs + scripts/vietocr)
 ```
 
 GitHub Actions builds on pushes to `main` and on pull requests (Actions → Build Windows Portable → Artifacts):
@@ -329,7 +333,10 @@ Missing `cfg` keys fall back to the style's preset. Scripts must be loaded in th
   [docs/HARVESTER.md](docs/HARVESTER.md#giới-hạn-hiện-tại).
 - Smart Scan: paper detection needs the page edge to be visible against a different background (white paper on a
   white desk may need the 4 corners set by hand); heavy curl of a thick notebook spine is only flattened as far as
-  lighting goes, not geometrically; OCR of handwriting is weak (Tesseract is trained on print). See
+  lighting goes, not geometrically; handwriting OCR is much better with the VietOCR pack but still needs review
+  on real notebook photos (about half of the characters right on low-resolution phone screenshots, see
+  [docs/OCR_UPGRADE_ASSESSMENT.md](docs/OCR_UPGRADE_ASSESSMENT.md)); labels inside drawings are read only when they
+  form text lines. See
   [docs/SMART_SCAN.md](docs/SMART_SCAN.md).
 - The implementation is original; techniques follow published ideas (guided filter: He et al. 2010;
   DoG/XDoG line drawing: Winnemöller et al.; watercolor pigment density: Bousseau et al. 2006;
