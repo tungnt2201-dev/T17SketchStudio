@@ -23,7 +23,7 @@ test('API: v0.2 ids and canvas API still work',()=>{
 test('API: every style is grouped, has a preset and only uses known params',()=>{
   const grouped=F.groups.flatMap(g=>g.styles);
   assert.deepEqual([...grouped].sort(),[...ids].sort());
-  assert.equal(F.groups.length,4);
+  assert.equal(F.groups.length,5); // + Art Atelier artist group
   assert(ids.length>=16,'expected the extended style set');
   for(const id of ids){const inf=F.info(id);assert(inf.bestFor.length>5,id+' needs a "best for" hint');for(const p of inf.params)assert(F.params[p],id+' uses unknown param '+p);
     const d=F.defaults(id);for(const k in F.params)assert(k in d,id+' preset misses '+k)}
@@ -50,6 +50,7 @@ test('dark masses are kept (dark shirt stays dark, face stays lighter)',()=>{
 });
 test('light background and very bright sky stay clean paper (no hatch wallpaper)',()=>{
   for(const id of ids){if(id==='halftone')continue; // a print screen covers everything by design
+    if(F.info(id).group==='artist')continue; // oil paintings cover the whole canvas with paint by design (tests/atelier.test.cjs checks them)
     const bg=H.region(out('P',id),P.regions.background).ink,sky=H.region(out('A',id),A.regions.sky).ink;
     assert(bg<.05,id+': marks on the light background ('+bg.toFixed(3)+')');
     assert(sky<.03,id+': marks in the bright sky ('+sky.toFixed(3)+')');

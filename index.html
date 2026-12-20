@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval' t17m:; worker-src 'self' blob:; connect-src 'self' data: blob: t17m:; img-src 'self' data: blob: t17h:">
-<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="stylesheet" href="harvester-ui.css"><link rel="stylesheet" href="shortcuts.css"><link rel="stylesheet" href="scan/scan-ui.css"><link rel="icon" href="assets/icon.png">
+<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="stylesheet" href="harvester-ui.css"><link rel="stylesheet" href="shortcuts.css"><link rel="stylesheet" href="scan/scan-ui.css"><link rel="stylesheet" href="atelier/atelier-ui.css"><link rel="icon" href="assets/icon.png">
 <style>
 :root{--bg:#0e1117;--panel:#161b24;--panel2:#1c2330;--line:#2a3343;--line2:#364156;--text:#e6ebf3;--muted:#8d9bb2;--dim:#66748c;--accent:#4c8dff;--accent2:#2f6fe0;
   font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:13px;color:var(--text);background:var(--bg)}
@@ -240,7 +240,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  </main>
  <section id="film" aria-label="Ảnh đang mở"><button class="addthumb" data-act="open" title="Mở thêm ảnh"><svg class="i"><use href="#i-plus"/></svg></button><span class="filmhint" id="filmhint">Chưa có ảnh nào</span></section>
  <aside id="side">
-  <div class="tabs studio-only"><button class="active" data-tab="styles"><svg class="i"><use href="#i-brush"/></svg>Phong cách</button><button data-tab="adjust"><svg class="i"><use href="#i-sliders"/></svg>Điều chỉnh</button><button data-tab="semantic"><svg class="i"><use href="#i-scan"/></svg>Semantic</button></div>
+  <div class="tabs studio-only"><button class="active" data-tab="styles"><svg class="i"><use href="#i-brush"/></svg>Phong cách</button><button data-tab="adjust"><svg class="i"><use href="#i-sliders"/></svg>Điều chỉnh</button><button data-tab="semantic"><svg class="i"><use href="#i-scan"/></svg>Semantic</button><button data-tab="atelier"><svg class="i"><use href="#i-brush"/></svg>Atelier</button></div>
   <div class="pane studio-only" id="paneStyles"></div>
   <div class="pane studio-only" id="paneAdjust" hidden>
    <div class="best" id="bestFor"></div>
@@ -249,6 +249,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
    <p class="note">Nhấp đúp vào một thanh trượt để đưa nó về giá trị preset. Đây là bộ lọc mô phỏng chất liệu bằng thuật toán xử lý ảnh cổ điển, không phải AI, nên kết quả phụ thuộc nhiều vào ảnh gốc.</p>
   </div>
   <div class="pane studio-only" id="paneSemantic" hidden></div>
+  <div class="pane studio-only" id="paneAtelier" hidden></div>
   <div class="pane focus-only" id="focusPanel"></div>
   <div class="pane scan-only" id="scanPanel"></div>
  </aside>
@@ -259,12 +260,12 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
 <input id="projFile" type="file" accept=".t17proj" hidden>
 <script src="filters/core.js"></script><script src="filters/tone-engine.js"></script><script src="filters/edge-engine.js"></script><script src="filters/stroke-engine.js"></script>
 <script src="filters/texture-engine.js"></script><script src="filters/composite-engine.js"></script><script src="filters/scene.js"></script>
-<script src="filters/medium-graphite.js"></script><script src="filters/medium-ink.js"></script><script src="filters/medium-wash.js"></script><script src="filters/medium-loose.js"></script><script src="filters/medium-creative.js"></script>
+<script src="filters/medium-graphite.js"></script><script src="filters/medium-ink.js"></script><script src="filters/medium-wash.js"></script><script src="filters/medium-loose.js"></script><script src="filters/medium-creative.js"></script><script src="vision/raster-mask.js"></script><script src="atelier/policy.js"></script><script src="atelier/region-map.js"></script><script src="atelier/brush.js"></script><script src="atelier/artists.js"></script>
 <script src="filters-v2.js"></script>
 <script src="history.js"></script><script src="project.js"></script><script src="shortcuts.js"></script>
 <script src="focus-mask.js"></script><script src="focus-render.js"></script><script src="focus-layers.js"></script><script src="focus-ui.js"></script>
-<script src="vision/face-detail.js"></script><script src="vision/raster-mask.js"></script><script src="vision/semantic-scene.js"></script><script src="vision/vision-apply.js"></script><script src="vision/vision-engine.js"></script><script src="vision/vision-ui.js"></script>
+<script src="vision/face-detail.js"></script><script src="vision/semantic-scene.js"></script><script src="vision/vision-apply.js"></script><script src="vision/vision-engine.js"></script><script src="vision/vision-ui.js"></script>
 <script src="harvester-ui.js"></script>
 <script src="scan/scan-core.js"></script><script src="scan/scan-pdf.js"></script><script src="scan/ocr-doc.js"></script><script src="scan/scan-ui.js"></script>
-<script src="app.js"></script>
+<script src="atelier/atelier-ui.js"></script><script src="app.js"></script>
 </body></html>
