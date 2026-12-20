@@ -167,3 +167,16 @@ test('real Core packs: verified against the catalog; shared runtime is protected
   const forged = writeZip(files.map(f => f.name === 'manifest.json' ? { name: f.name, data: Buffer.from(JSON.stringify(mf)) } : f.name.endsWith('.traineddata') ? { name: f.name, data: bad } : f));
   assert.throws(() => m.installPack(forged, { allowUnverified: true }), e => e.code === 'checksum');
 });
+
+test('third-party handwriting pack (e.g. a fine-tuned VietOCR): installs as unverified, gets the handwriting task', () => {
+  const files = [{ path: 'enc.onnx', data: Buffer.alloc(3000, 7), role: 'encoder' }, { path: 'dec.onnx', data: Buffer.alloc(2000, 9), role: 'decoder' }, { path: 'vocab.json', data: Buffer.from('{"chars":"ab"}'), role: 'vocab' }];
+  const pack = P.buildPack({ manifest: { schemaVersion: 1, id: 'local.handwriting-ft', name: 'Fine-tuned HTR', version: '0.1.0', type: 'handwriting-ocr', kind: 'model', runtime: 'onnx', platform: ['any'], offline: true, dependencies: [], permissions: ['local-image-processing'], license: 'Apache-2.0' }, files, license: 'Apache-2.0' });
+  const m = mgr();
+  assert.throws(() => m.installPack(pack), e => e.code === 'unverified');
+  m.installPack(pack, { allowUnverified: true });
+  const e = m.list().find(x => x.id === 'local.handwriting-ft');
+  assert.equal(e.task, 'handwriting'); assert.equal(e.type, 'handwriting-ocr'); assert.equal(e.trust && (e.trust.level || e.trust), 'unverified');
+  // its runtime (ONNX Runtime pack) is not installed here: the plan says what is missing instead of failing later
+  assert.throws(() => m.taskPlan('local.handwriting-ft'), e => e.code === 'dependency');
+  assert.equal(m.list().find(x => x.id === 't17.handwriting-vi').task, 'handwriting', 'catalog module keeps its own task');
+});

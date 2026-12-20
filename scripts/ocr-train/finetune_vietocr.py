@@ -14,6 +14,7 @@
 * AdamW, weight decay, linear warmup then cosine decay, gradient accumulation, label smoothing, gradient clipping,
   early stopping on validation CER (patience), best checkpoint kept by validation CER, everything seeded.
   Mixed precision: --amp bf16 on CPUs / GPUs that support it, fp16 on CUDA; off by default on CPU.
+  --device cuda uses a GPU (default when one is present); checkpoints load on either.
 * Resumable: run/last.pt holds model, optimiser, scheduler, step, best score, RNG state and the data order.
 The test split is never read here (only --predict reads what you pass).
 """
@@ -96,9 +97,9 @@ def batch_images(tensors):
 
 @torch.no_grad()
 def greedy(model, imgs, max_len=128):
-    model.eval()
+    model.eval(); dev = next(model.parameters()).device; imgs = imgs.to(dev)
     mem = model.transformer.forward_encoder(model.cnn(imgs))
-    B = imgs.shape[0]; seq = torch.ones(1, B, dtype=torch.long); done = torch.zeros(B, dtype=torch.bool)
+    B = imgs.shape[0]; seq = torch.ones(1, B, dtype=torch.long, device=dev); done = torch.zeros(B, dtype=torch.bool, device=dev)
     for _ in range(max_len):
         out, mem = model.transformer.forward_decoder(seq, mem)
         nxt = out[:, -1, :].argmax(-1); nxt[done] = 0
@@ -134,7 +135,7 @@ def cer(hyp, gt):
 
 
 def predict(a):
-    model, vocab = build(a.weights if a.predict == 'pretrained' else a.predict)
+    model, vocab = build(a.weights if a.predict == 'pretrained' else a.predict); model.to(a.device)
     torch.set_num_threads(a.threads)
     rows = load_rows(a.csv, a.root)
     if a.limit: rows = rows[:a.limit]
@@ -155,6 +156,7 @@ def train(a):
     model, vocab = build(os.path.join(ROOT, C['pretrained']))
     if C.get('freeze_cnn'):  # CPU budget: keep the VGG backbone fixed, train its 1x1 projection + the transformer
         for n_, p_ in model.cnn.named_parameters(): p_.requires_grad_('last_conv_1x1' in n_)
+    model.to(a.device)
     params = [p_ for p_ in model.parameters() if p_.requires_grad]
     opt = torch.optim.AdamW(params, lr=C['lr'], weight_decay=C['weight_decay'], betas=(.9, .98))
     steps_per_epoch = math.ceil(len(train_rows) / (C['batch_size'] * C['grad_accum']))
@@ -165,7 +167,11 @@ def train(a):
     last = os.path.join(a.run, 'last.pt')
     if a.resume and os.path.exists(last):
         ck = torch.load(last, map_location='cpu', weights_only=False)
-        model.load_state_dict(ck['model']); opt.load_state_dict(ck['opt']); sched.load_state_dict(ck['sched']); state = ck['state']
+        model.load_state_dict(ck['model']); opt.load_state_dict(ck['opt'])
+        for st in opt.state.values():  # optimiser moments follow the model (resume on another device)
+            for k_, v_ in st.items():
+                if torch.is_tensor(v_) and k_ != 'step': st[k_] = v_.to(a.device)
+        sched.load_state_dict(ck['sched']); state = ck['state']
         random.setstate(ck['py_rng']); np.random.set_state(ck['np_rng']); torch.set_rng_state(ck['torch_rng'])
         print('resumed at step', state['step'], 'epoch', state['epoch'], 'best', state['best'])
     json.dump(dict(C, steps_per_epoch=steps_per_epoch, total_steps=total, warmup_steps=warm, threads=a.threads, torch=torch.__version__), open(os.path.join(a.run, 'hparams.json'), 'w'), indent=1)
@@ -206,10 +212,10 @@ def train(a):
                     else: r = train_rows[i]; im, t = grey(r['path']), r['text']
                     if C['augment']: im = augment(im, rng)
                     ims.append(to_tensor(im)); texts.append(t)
-                x = batch_images(ims); y = encode(vocab, texts)        # [B, n] with sos .. eos, pad 0
+                x = batch_images(ims).to(a.device); y = encode(vocab, texts).to(a.device)        # [B, n] with sos .. eos, pad 0
                 tgt_in, tgt_out = y[:, :-1].T, y[:, 1:]                   # model wants [n, B]
                 if C.get('freeze_cnn'): model.cnn.eval()  # frozen backbone: no dropout / BN updates
-                with torch.autocast('cpu', dtype=amp, enabled=amp is not None):
+                with torch.autocast(a.device.split(':')[0], dtype=amp, enabled=amp is not None):
                     logits = model(x, tgt_in, tgt_key_padding_mask=(tgt_in.T == 0))
                     loss = ce(logits.reshape(-1, logits.shape[-1]).float(), tgt_out.reshape(-1)) / C['grad_accum']
                 loss.backward(); run_loss += float(loss) * C['grad_accum']; n_loss += 1
@@ -240,6 +246,7 @@ if __name__ == '__main__':
     ap.add_argument('--threads', type=int, default=max(1, (os.cpu_count() or 2)))
     ap.add_argument('--time-budget', type=float, default=0, help='seconds; pause cleanly (resume later)')
     ap.add_argument('--amp', choices=['none', 'bf16', 'fp16'], default='none')
+    ap.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu', help='cpu, cuda, cuda:1 ... (default: GPU when present)')
     ap.add_argument('--predict'); ap.add_argument('--weights', default=os.path.join(ROOT, '.cache/bench/vietocr/vgg_transformer.pth'))
     ap.add_argument('--csv'); ap.add_argument('--root'); ap.add_argument('--out'); ap.add_argument('--limit', type=int, default=0)
     a = ap.parse_args()
