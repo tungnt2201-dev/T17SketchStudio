@@ -331,12 +331,13 @@ const ACT={open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:ex
   focusOriginal,restoreLayout:()=>{restoreLayout();ACT.closeModal();msg('Đã khôi phục giao diện')},prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,shortcuts:()=>window.T17Keys.openEditor(),paste:()=>pasteImages(),copy:()=>copyResult(),fullscreen:()=>fullscreen(),panels:()=>togglePanels(),closeModal:()=>{window.T17Keys.closeSheet();$('modal').classList.remove('on')}};
 document.addEventListener('click',e=>{
   const m=e.target.closest('.menu');document.querySelectorAll('.menu.open').forEach(x=>{if(x!==m)x.classList.remove('open')});
-  if(m&&e.target.closest('.menu>button')){m.classList.toggle('open');return}
+  if(m&&e.target.closest('.menu>button')){if(m.dataset.hoverOpen)delete m.dataset.hoverOpen;else m.classList.toggle('open');return}
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
   if(m)m.classList.remove('open');
   const a=b.dataset.act;if(a.startsWith('app:'))setApp(a.slice(4));else if(a.startsWith('mode:')&&S.app==='focus'){if(a==='mode:original')focusOriginal();else{setApp('studio');setMode(a.slice(5))}}else if(a.startsWith('mode:'))setMode(a.slice(5));else if(a.startsWith('tool:'))setTool(a.slice(5));else if(ACT[a])ACT[a]();
 });
-document.querySelectorAll('.menu').forEach(m=>m.addEventListener('mouseenter',()=>{if(document.querySelector('.menu.open')&&!m.classList.contains('open')){document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));m.classList.add('open')}}));
+document.querySelectorAll('.menu').forEach(m=>m.addEventListener('mouseenter',()=>{if(document.querySelector('.menu.open')&&!m.classList.contains('open')){document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));m.classList.add('open');m.dataset.hoverOpen='1'}}));
+document.querySelectorAll('.menu').forEach(m=>m.addEventListener('mouseleave',()=>{delete m.dataset.hoverOpen}));
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))ACT.closeModal()});
 $('files').onchange=e=>{addFiles(e.target.files);e.target.value=''};
 $('quality').onchange=()=>{S.zoom='fit';render();};
