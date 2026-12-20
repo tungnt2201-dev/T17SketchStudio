@@ -89,3 +89,7 @@ checkpoint bước 0 (chưa huấn luyện) cho ra tệp ONNX **trùng từng by
 - CPU 4 nhân: khoảng 2,2 giây mỗi bước 32 ảnh, nên 1 epoch (1.250 bước) mất khoảng 45 phút. Mỗi lần đánh giá 1.000 ảnh val
   mất khoảng 2–3 phút. GPU tầm trung sẽ nhanh hơn 20–50 lần.
 - Trên Windows có GPU NVIDIA: cài torch bản CUDA theo hướng dẫn của pytorch.org, rồi chạy đúng các lệnh trên.
+
+## Kết quả lần chạy thử trên CPU (2026-12-20)
+
+Val CER 41.3% → 13.3%, Test 50K 39.9% → 12.7% (int8 cũng 12.7%). Trên HW100 chưa hơn model gốc qua đường đi của app. Chi tiết và khuyến nghị: `docs/OCR_HANDWRITING_BENCHMARK.md`. Log: `bench/ocr50k/run1-log.jsonl`.

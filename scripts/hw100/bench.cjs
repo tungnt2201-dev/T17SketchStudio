@@ -78,7 +78,7 @@ function normalised(im) { const N = require('../../vision/ocr-prep.js').normalis
       let im = PNG.decode(fs.readFileSync(path.join(DATA, r.image_path))); if (cfg.scan) im = scanned(im, r.id);
       const t1 = Date.now(); let lines;
       if (cfg.tess) { lines = await runTess(w, im, cfg); if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
-      else if (cfg.pipeline) lines = (await Pipe.recognizePage(im, Viet.engine(hand.sess, hand.vocab), { layout: 'lines', target: 40, languages: ['vie'], correct: true, minConfidence: .05 })).detections.map(d => d.text);
+      else if (cfg.pipeline) lines = (await Pipe.recognizePage(im, Viet.engine(hand.sess, hand.vocab), { layout: 'lines', target: 40, languages: ['vie'], correct: true, minConfidence: .05, minLineConf: .4 })).detections.map(d => d.text);
       else { if (cfg.normalise) im = normalised(im); const t = (await Viet.recognizeLine(im, hand.sess, hand.vocab)).text; lines = [cfg.correct ? Vi.correctLine(t).text : t]; }
       const hyp = lines.join(' '); peak = Math.max(peak, process.memoryUsage().rss);
       res.push(Object.assign({ id: r.id, split: r.split, hyp, ms: Date.now() - t1 }, M.score(hyp, r.ground_truth)));

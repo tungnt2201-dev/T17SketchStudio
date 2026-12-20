@@ -7,7 +7,7 @@
 set -euo pipefail
 CKPT=${1:?checkpoint}; OUT=${2:-.cache/ocr-train/pack}; VER=${3:-0.1.0}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); PY=${PYTHON:-python3}; V="$ROOT/scripts/vietocr"
-mkdir -p "$OUT/onnx" "$OUT/files"
+mkdir -p "$OUT/onnx" "$OUT/files"; OUT=$(cd "$OUT" && pwd)  # absolute: the int8 step runs in a subshell under $OUT/onnx
 "$PY" "$V/export_onnx.py" "$CKPT" "$OUT/onnx"
 ( cd "$OUT/onnx" && "$PY" "$V/const2init.py" enc.onnx enc.ci.onnx && "$PY" "$V/const2init.py" dec.onnx dec.ci.onnx \
   && "$PY" "$V/weight_int8.py" enc.ci.onnx "$OUT/files/vietocr_hat2023_enc.w8.onnx" && "$PY" "$V/weight_int8.py" dec.ci.onnx "$OUT/files/vietocr_hat2023_dec.w8.onnx" )
