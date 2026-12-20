@@ -1,4 +1,4 @@
-# OCR tiếng Việt v0.10.2 — chữ viết tay, xem lại & sửa chữ
+# OCR tiếng Việt v0.11.1 — chữ viết tay, xem lại & sửa chữ
 
 Giai đoạn C của [OCR_UPGRADE_ASSESSMENT.md](OCR_UPGRADE_ASSESSMENT.md) (phương án P0 đã được duyệt).
 Tất cả chạy trên máy, không gửi ảnh hay chữ lên mạng.
@@ -32,7 +32,7 @@ Model VietOCR không có bản ONNX chính thức nên T17 tự chuyển đổi 
 số gốc ghi trong README ở đó). Bản đã chuyển đổi được đặt ở nhánh `model-packs` (không nằm trong lịch sử nhánh
 `main`, nên clone mã nguồn không nặng thêm).
 
-## v0.10.2: đọc cả trang ảnh chụp (P1)
+## v0.11.1: đọc cả trang ảnh chụp (P1)
 
 - Tìm dòng theo **cột** (cắt XY theo khoảng trắng dọc), đọc hết cột trái rồi mới sang cột phải.
 - **Nhãn cạnh nét vẽ** (tên đường, mã tủ) được tách khỏi nét vẽ và khỏi dòng bên cạnh, thành dòng riêng.

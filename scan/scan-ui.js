@@ -72,7 +72,7 @@ let saveT=null;function save(en){clearTimeout(saveT);saveT=setTimeout(async()=>{
 // Undo / redo per page with T17History (history.js): many steps, memory-bounded, listed in the History popover.
 const JOBKEYS={mode:'Chế độ scan',params:'Thông số',quad:'Góc giấy',crop:'Cắt khung',rotate:'Xoay trang',edits:'Vùng chỉnh tay',autoCrop:'Tự cắt mép',deskew:'Chỉnh nghiêng',aspect:'Tỉ lệ trang',angle:'Góc nghiêng tinh chỉnh'};
 function hist(pg){if(!pg.hist&&window.T17History)pg.hist=window.T17History.create({limit:200,capture:()=>pg.last,
-  apply:str=>{pg.job=JSON.parse(str);pg.last=str;const en=U.entry;if(en&&en.scan===pg){save(en);buildPanel();render()}},onChange:()=>{updateUndo();if(H&&H.onHistory)H.onHistory()}});return pg.hist}
+  apply:str=>{pg.job=JSON.parse(str);pg.last=str;const en=U.entry;if(en&&en.scan===pg){save(en);buildPanel();render()}},onChange:()=>{updateUndo();if(H&&H.onHistory)H.onHistory()}});if(pg.hist&&pg.histData){const d=pg.histData;pg.histData=null;pg.hist.load(d)}return pg.hist}
 function labelFor(a,b){try{const x=JSON.parse(a),y=JSON.parse(b),ch=Object.keys(JOBKEYS).filter(k=>JSON.stringify(x[k])!==JSON.stringify(y[k]));
   const k=ch.includes('params')&&!ch.includes('mode')?Object.keys(Object.assign({},x.params,y.params)).filter(q=>x.params[q]!==y.params[q]):[];
   if(k.length===1)return 'Chỉnh '+(PARAMS[k[0]]?PARAMS[k[0]][0]:{colour:'Màu',pattern:'Xóa nền kẻ',blueprintColour:'Màu nền blueprint'}[k[0]]||k[0]);
@@ -447,7 +447,7 @@ function registerKeys(K){if(!K)return;const G='Smart Scan',has=()=>U.active&&!!U
  const T=(id,label,key)=>({id:'scan.tool.'+id,label:'Công cụ: '+label,group:G,scope:sc,keys:[key],enabled:has,run:()=>setTool(id)});
  K.registerAll([
   T('move','Di chuyển / xem','V'),T('corners','Sửa 4 góc giấy (nắn phối cảnh)','K'),T('crop','Cắt khung','X'),T('brush','Cọ khôi phục nét','B'),T('eraser','Tẩy','E'),T('lasso','Lasso (bảo vệ / tẩy / khôi phục)','L'),T('protect','Vùng bảo vệ chữ nhật','P'),
-  {id:'scan.ocrConfirm',label:'OCR: xác nhận dòng đang sửa và sang dòng sau',group:G,scope:sc,keys:['Enter'],input:true,enabled:()=>has()&&!!ocrField(),run:confirmAndNext},
+  {id:'scan.ocrConfirm',label:'OCR: xác nhận dòng đang sửa và sang dòng sau',group:G,scope:sc,keys:['Enter'],input:true,shares:'scan.enter',enabled:()=>has()&&!!ocrField(),run:confirmAndNext},
   {id:'scan.ocrPrevLine',label:'OCR: dòng trước',group:G,scope:sc,keys:['ArrowUp'],input:true,repeat:true,enabled:()=>has()&&oneLine(),run:()=>stepLine(-1)},
   {id:'scan.ocrNextLine',label:'OCR: dòng sau',group:G,scope:sc,keys:['ArrowDown'],input:true,repeat:true,enabled:()=>has()&&oneLine(),run:()=>stepLine(1)},
   {id:'scan.ocrNextLow',label:'OCR: tới dòng tin cậy thấp kế tiếp',group:G,scope:sc,keys:['N'],enabled:()=>has()&&!!(U.entry.scan&&U.entry.scan.ocr),run:nextLow},
@@ -465,7 +465,7 @@ function registerKeys(K){if(!K)return;const G='Smart Scan',has=()=>U.active&&!!U
   {id:'scan.zoomIn',label:'Phóng to',group:G,scope:sc,keys:['+','=','Ctrl+=','Ctrl++'],repeat:true,enabled:has,run:()=>zoomTo(U.scale*1.25)},
   {id:'scan.zoomOut',label:'Thu nhỏ',group:G,scope:sc,keys:['-','_','Ctrl+-'],repeat:true,enabled:has,run:()=>zoomTo(U.scale/1.25)},
   {id:'scan.popEdit',label:'Bỏ thao tác chỉnh tay cuối',group:G,scope:sc,keys:['Delete','Backspace'],enabled:has,run:()=>act('popEdit')},
-  {id:'scan.apply',label:'Áp dụng khung cắt / nắn góc',group:G,scope:sc,keys:['Enter'],enabled:()=>has()&&(!!U.pendingCrop||U.view==='page'),run:()=>{if(U.pendingCrop)applyCrop();else setView('result')}},
+  {id:'scan.apply',label:'Áp dụng khung cắt / nắn góc',group:G,scope:sc,keys:['Enter'],shares:'scan.enter',enabled:()=>has()&&!ocrField()&&(!!U.pendingCrop||U.view==='page'),run:()=>{if(U.pendingCrop)applyCrop();else setView('result')}},
   {id:'scan.escape',label:'Hủy thao tác / về công cụ Di chuyển',group:G,scope:sc,keys:['Escape'],override:true,enabled:has,run:()=>{if(drag){drag=null;drawOverlay()}else if(U.pendingCrop){U.pendingCrop=null;setHint('');drawOverlay()}else if(U.tool!=='move'){setTool('move');if(U.view==='page')setView('result')}else document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'))}},
   {id:'scan.pan',label:'Giữ để kéo ảnh tạm thời',group:G,scope:sc,keys:['Space'],fixed:true,enabled:has,run:()=>{if(!U.space){U.space=true;stage.classList.add('ss-move')}}}
  ]);
@@ -480,6 +480,11 @@ function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=sta
  return {setActive(on){U.active=!!on;if(on){U.zoom='fit';buildPanel();render()}else{setHint('');hideLoupe()}},
   setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel();updateUndo();if(H.onHistory)H.onHistory()}render()},
   forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,undo,redo,
+  // Project files: a page's scan job, OCR text and undo history.
+  serializePage(en){const pg=en&&en.scan;if(!pg)return null;return {v:1,job:pg.job,ocr:pg.ocr||null,detected:pg.detected||null,history:pg.hist?pg.hist.serialize():pg.histData||null}},
+  loadPage(en,d){if(!en||!d||d.v!==1||!d.job)return false;const job=Object.assign(Scan.defaultJob(d.job.mode||'document'),d.job);
+   en.scan={job,history:[],future:[],last:JSON.stringify(job),result:null,before:null,ocr:d.ocr||null,detected:d.detected||null,loaded:true,touched:true,restored:true,histData:d.history||null};
+   if(U.entry===en){buildPanel();updateUndo();render()}return true},
   get history(){return U.entry?hist(page(U.entry)):null},
   state:U,job:()=>U.entry&&U.entry.scan&&U.entry.scan.job,render,runOcr,readPage,setView,setTool,act,engine:Eng,applyCrop,
   setCrop(r){U.pendingCrop=r;applyCrop()},addEdit(e){const pg=page(U.entry);pg.job.edits.push(e);commit();return render()},setMode(m){const pg=page(U.entry);pg.job.mode=m;pg.job.params=Object.assign({},Scan.MODE[m].params);commit();buildPanel();return render()}}}

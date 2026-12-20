@@ -46,7 +46,7 @@ async function ensureScene(en){
  if(!en.scene)en.scene=Scene.createScene({key,name:en.name,width:en.img.naturalWidth,height:en.img.naturalHeight});
  return en.scene;
 }
-function changed(en,{rerender=true}={}){persist(en);renderPanel();if(rerender&&App)App.render();else drawOverlay()}
+function changed(en,{rerender=true}={}){persist(en);if(App&&App.project)App.project.markDirty();renderPanel();if(rerender&&App)App.render();else drawOverlay()}
 
 /* ---------------- analysis ---------------- */
 function optionsFor(m){if(m.task==='ocr')return {mode:U.ocrMode,languages:U.langs,gpu:false};if(m.task==='face')return {smallFaces:U.smallFaces,gpu:U.gpu};return {gpu:U.gpu}}

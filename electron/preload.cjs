@@ -16,3 +16,10 @@ for (const ch of ['init', 'saveConfig', 'start', 'pause', 'stop', 'resume', 'ret
 H.onEvent = fn => { const h = (_e, payload) => fn(payload); ipcRenderer.on('harvester:event', h); return () => ipcRenderer.removeListener('harvester:event', h); };
 H.previewUrl = sha => /^[0-9a-f]{64}$/.test(String(sha)) ? 't17h://img/' + sha : '';
 contextBridge.exposeInMainWorld('T17Harvester', Object.freeze(H));
+
+// Project files (.t17proj): save / open / recent list / unsaved-changes guard
+const callP = ch => (...args) => ipcRenderer.invoke('project:' + ch, ...args);
+const P = {};
+for (const ch of ['defaultDir', 'save', 'open', 'recent', 'clearRecent', 'setDirty', 'ask', 'closeNow']) P[ch] = callP(ch);
+P.onEvent = fn => { const h = (_e, ev) => fn(ev); ipcRenderer.on('project:event', h); return () => ipcRenderer.removeListener('project:event', h); };
+contextBridge.exposeInMainWorld('T17ProjectHost', Object.freeze(P));
