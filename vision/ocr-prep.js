@@ -48,6 +48,11 @@ function segment(im,opt){opt=opt||{};const N=im.gray?im:normalise(im),w=N.w,h=N.
  const minH=Math.max(3,Math.round(Math.min(w,h)*.004));
  const cand=comps.filter(c=>c.h>=minH&&c.area>=minH*2&&c.h<h*.25&&c.w<w*.6);
  let size=median(cand.filter(c=>c.w<c.h*6).map(c=>c.h))||median(cand.map(c=>c.h))||16;
+ // big handwriting breaks into many small pieces (loops, dots, accents) that pull the median down: the
+ // ink-weighted median follows the letters that carry the writing
+ let bigHand=false;if(opt.inkSize!==false){const ps=cand.filter(c=>c.w<c.h*6).sort((a,b)=>a.h-b.h),tot=ps.reduce((a,c)=>a+c.area,0);let acc=0,wm=size;for(const c of ps){acc+=c.area;if(acc>=tot/2){wm=c.h;break}}
+  const tall=cand.filter(c=>c.h>size*3.4&&c.h<size*8&&c.w<size*4&&c.w>size*.5),ink=tall.reduce((a,c)=>a+c.area,0);
+  if(wm>size*1.4&&tall.length>=2&&ink>=tot*.15){size=Math.min(wm,size*2.2);bigHand=true}}
  size=Math.max(size,minH*1.5);
  const graphics=[],core=[],marks=[];
  for(const c of comps){const fill=c.area/(c.w*c.h);
@@ -68,7 +73,7 @@ function segment(im,opt){opt=opt||{};const N=im.gray?im:normalise(im),w=N.w,h=N.
   if(tn){cc=cc.map(sh);mc=mc.map(sh)}
   const Lc=bands(cc,mc,size,w,tn?h+2*off:h,Object.assign({},opt,{wallAt:tn?(xa,xb,ya,yb)=>{const d=Math.round(tn*((xa+xb)/2-x0))-off;return wallAt(xa,xb,ya+d,yb+d)}:wallAt}));
   if(Lc)for(const l of Lc){if(tn){l.cs=l.cs.map(c=>c.orig);l.x0=Math.min(...l.cs.map(c=>c.x0));l.x1=Math.max(...l.cs.map(c=>c.x1));l.y0=Math.min(...l.cs.map(c=>c.y0));l.y1=Math.max(...l.cs.map(c=>c.y1));l.tilt=tn}l.col=k;L.push(l)}});
- if(!L.length)L=null;if(L){if(opt.vertical!==false)L=vertical(L,core,marks,size,w,h,Object.assign({},opt,{cols}));return finishSeg(L,{w,h,g,labels,size,t,graphics,cols})}}
+ if(!L.length)L=null;if(L){if(opt.vertical!==false)L=vertical(L,core,marks,size,w,h,Object.assign({},opt,{cols}));return finishSeg(L,{w,h,g,labels,size,t,graphics,cols,bigHand})}}
  // left-to-right chaining: a component joins the line whose current centre height (near it) matches best
  core.sort((a,b)=>a.x0-b.x0);const lines=[];
  for(const c of core){let best=null,bd=Infinity;
@@ -99,7 +104,7 @@ function segment(im,opt){opt=opt||{};const N=im.gray?im:normalise(im),w=N.w,h=N.
   if(best){best.ids.add(m.id);best.y0=Math.min(best.y0,m.y0);best.y1=Math.max(best.y1,m.y1);best.x0=Math.min(best.x0,m.x0);best.x1=Math.max(best.x1,m.x1)}}
  // drop lone noise "lines" (one tiny part), sort top to bottom then left to right
  L=L.filter(l=>l.n>1||(l.x1-l.x0)>size*.8&&(l.y1-l.y0)>size*.6);
- return finishSeg(L,{w,h,g,labels,size,t,graphics})}
+ return finishSeg(L,{w,h,g,labels,size,t,graphics,bigHand})}
 // Dominant row tilt (tan of the angle) of a set of letter parts: the angle in ±3° whose row histogram of part
 // centres is sharpest. 0 when the rows are level (within ~0.5°) or there is too little writing.
 function tiltOf(cs,size){cs=cs.filter(c=>c.h>=size*.6&&c.h<=size*1.7&&c.w<=size*2.5);if(cs.length<16)return 0;const x0=cs.reduce((a,c)=>a+c.cx,0)/cs.length,bin=Math.max(2,size*.35);
@@ -138,7 +143,7 @@ function rotate90(im,dir){const W=im.width,H=im.height,o=new Uint8ClampedArray(W
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const nx=dir>0?H-1-y:y,ny=dir>0?x:W-1-x,a=(y*W+x)*4,b=(ny*H+nx)*4;o[b]=s[a];o[b+1]=s[a+1];o[b+2]=s[a+2];o[b+3]=s[a+3]}
  return Object.assign({},im,{width:H,height:W,data:o})}
 function finishSeg(L,o){L.sort((a,b)=>{if((a.col||0)!==(b.col||0))return (a.col||0)-(b.col||0);const ov=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);if(ov>Math.min(a.y1-a.y0,b.y1-b.y0)*.5)return a.x0-b.x0;return (a.y0+a.y1)-(b.y0+b.y1)});
- return {w:o.w,h:o.h,gray:o.g,labels:o.labels,size:o.size,threshold:o.t,columns:o.cols||[[0,o.w]],lines:L.map(l=>({x0:l.x0,y0:l.y0,x1:l.x1,y1:l.y1,ids:l.ids,parts:l.n,rot:l.rot||0,col:l.col||0,tilt:l.tilt||0})),graphics:o.graphics.length,graphicIds:new Set(o.graphics.map(c=>c.id))}}
+ return {w:o.w,h:o.h,gray:o.g,labels:o.labels,size:o.size,bigHand:!!o.bigHand,threshold:o.t,columns:o.cols||[[0,o.w]],lines:L.map(l=>({x0:l.x0,y0:l.y0,x1:l.x1,y1:l.y1,ids:l.ids,parts:l.n,rot:l.rot||0,col:l.col||0,tilt:l.tilt||0})),graphics:o.graphics.length,graphicIds:new Set(o.graphics.map(c=>c.id))}}
 // Line bands from the row profile of the writing (graphics removed), in vertical strips so gently sloping
 // lines are followed; every part goes to the band holding most of its ink (its mean row), then a band is cut
 // where its parts are far apart horizontally (two columns / a label beside the text).
@@ -180,13 +185,18 @@ function lineImage(seg,line,opt){opt=opt||{};const target=opt.target||34,s=clamp
  for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){const id=seg.labels[y*seg.w+x];if(id&&line.ids.has(id))keep[(y-Y0)*cw+(x-X0)]=1}
  // grow the kept ink by 1 px so anti-aliased edges stay
  const grow=new Uint8Array(cw*ch);for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){if(!keep[y*cw+x])continue;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const yy=y+dy,xx=x+dx;if(yy>=0&&yy<ch&&xx>=0&&xx<cw)grow[yy*cw+xx]=1}}
- const W=Math.max(8,Math.round(cw*s)),H=Math.max(8,Math.round(ch*s)),out=new Uint8ClampedArray(W*H*4);
- for(let y=0;y<H;y++){const fy=clamp((y+.5)/s-.5,0,ch-1),y0=Math.floor(fy),y1=Math.min(ch-1,y0+1),ty=fy-y0;
+ // long loops and tails (Đ, y, g in big handwriting) make a line box much taller than its letters, and the
+ // recogniser shrinks the whole box to ~32 px: for such tall lines keep the rows holding the bulk of the ink
+ let cy0=0,cy1=ch-1;if(opt.clipTails!==false&&seg.bigHand&&line.y1-line.y0>seg.size*2.4){const P=new Float32Array(ch);let tot=0;for(let y=0;y<ch;y++){let n=0;for(let x=0;x<cw;x++)n+=keep[y*cw+x];P[y]=n;tot+=n}
+  if(tot){let a=0,acc=0;while(a<ch-1&&acc+P[a]<tot*.1)acc+=P[a++];let b=ch-1;acc=0;while(b>0&&acc+P[b]<tot*.1)acc+=P[b--];const core=Math.max(1,b-a),mg=core*.35;
+   if(ch>core+2*mg+2){cy0=Math.max(0,Math.round(a-mg));cy1=Math.min(ch-1,Math.round(b+mg))}}}
+ const W=Math.max(8,Math.round(cw*s)),H=Math.max(8,Math.round((cy1-cy0+1)*s)),out=new Uint8ClampedArray(W*H*4);
+ for(let y=0;y<H;y++){const fy=clamp((y+.5)/s-.5+cy0,cy0,cy1),y0=Math.floor(fy),y1=Math.min(cy1,y0+1),ty=fy-y0;
   for(let x=0;x<W;x++){const fx=clamp((x+.5)/s-.5,0,cw-1),x0=Math.floor(fx),x1=Math.min(cw-1,x0+1),tx=fx-x0;
    const all=opt.mask===false,v=(px,py)=>all||grow[py*cw+px]?seg.gray[(py+Y0)*seg.w+px+X0]:255;
    const val=(v(x0,y0)*(1-tx)+v(x1,y0)*tx)*(1-ty)+(v(x0,y1)*(1-tx)+v(x1,y1)*tx)*ty;
    const k=(y*W+x)*4;out[k]=out[k+1]=out[k+2]=val;out[k+3]=255}}
- const li={width:W,height:H,data:out,scale:s,x0:X0,y0:Y0};return line.tilt&&opt.level!==false?level(li,line.tilt,Math.round(target*.5)):li}
+ const li={width:W,height:H,data:out,scale:s,x0:X0,y0:Y0+cy0};return line.tilt&&opt.level!==false?level(li,line.tilt,Math.round(target*.5)):li}
 // Levels a tilted line by a vertical shear (small angles: same as a rotation for the recogniser), then trims the
 // blank rows, keeping `pad` px above and below the ink.
 function level(li,t,pad){const W=li.width,H=li.height,d=li.data,o=new Uint8ClampedArray(W*H*4);let top=H,bot=-1;

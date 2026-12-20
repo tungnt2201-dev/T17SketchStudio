@@ -39,14 +39,27 @@ số gốc ghi trong README ở đó). Bản đã chuyển đổi được đặ
 - **Chữ viết dọc** (xoay 90°): tìm lại trong toạ độ xoay, thử cả hai chiều xoay và giữ chiều đọc tin cậy hơn; dưới
   60% tin cậy thì bỏ (tránh đọc nhầm nét vẽ thành chữ).
 - **Dòng viết nghiêng** (±3°): đo góc nghiêng của từng cột, gom dòng theo góc đó và nắn thẳng ảnh dòng trước khi đọc.
+- **Chữ viết to** (nét móc dài của Đ, l, y, g): nhận ra trang chữ to, đoán lại cỡ chữ theo lượng mực để các nét móc
+  không bị coi là nét vẽ, và cắt bớt nét móc khi đưa dòng vào model. Ví dụ "Đây là bản viết tay": trước đọc
+  "rhbm rief" (khung chỉ bao giữa dòng), nay "Đây là ban việt tay".
+- **Ảnh chỉ có một dòng** (rộng ≥ 6 lần cao, cao ≤ 400 px): đọc nguyên dòng, không qua bước tách dòng.
+- **Bớt chữ bịa**: VietOCR hay bịa chữ ("CONTRACTION", tên người, dãy số) trên mảnh trắng hoặc nét vẽ. Bỏ lề trắng
+  hai đầu dòng và mảnh gần như không có mực; bỏ dòng có độ tin cậy dưới 40%.
+- **Tự động chọn bộ máy**: ở chế độ "Tự động", nếu Tesseract đọc không chắc (tin cậy trung bình < 70% hoặc ≥ 40% số
+  dòng thấp) thì app tự đọc lại bằng VietOCR (bản Tesseract giữ làm bản đọc khác); chưa cài gói thì nhắc cài.
 - Duyệt OCR: phím ↑ / ↓ chuyển dòng trước / sau (khi ô sửa chỉ có một dòng).
+
+So với ScanRead.ai (dịch vụ trên mạng, không công bố model) trên cùng 13 dòng của ảnh "HNI 0004": ScanRead CER 34,5%
+(11/13 dòng), VietOCR trong app v0.10.0 45,4% (7/13). Khoảng cách còn lại nằm ở model đọc cả trang; xem đề xuất
+PaddleOCR-VL offline trong OCR_UPGRADE_ASSESSMENT.md §9.
 
 | Đo trên 8 ảnh thật nguyên trang (94 dòng, gồm cả nhãn trên hình vẽ; không tính chỗ còn "(?)") | Trước (v0.10.0) | v0.10.2 |
 |---|---|---|
-| CER cả trang (không phụ thuộc thứ tự dòng) | 54,8% | **43,7%** |
-| Số dòng đọc ra khớp được | 39 / 94 | **59 / 94** |
-| Khối ghi chú (8 khối cắt sẵn) | 48,9% | 47,5% |
-| Mẫu tổng hợp (36 trang) | ≈2% | 2,1%; khung dòng tìm đủ 100%, đúng 98,1% (IoU trung bình 0,84) |
+| CER cả trang (không phụ thuộc thứ tự dòng) | 54,8% | **43,8%** |
+| Số dòng đọc ra khớp được | 39 / 94 | **58 / 94** |
+| Chữ thừa (đọc bậy ở nét vẽ, mảnh trắng) | 588 ký tự | 409 |
+| Khối ghi chú (8 khối cắt sẵn) | 48,9% | **42,8%** |
+| Mẫu tổng hợp (36 trang) | 2,1% | **1,5%**; khung dòng tìm đủ 100%, đúng 99,7% (IoU trung bình 0,84) |
 
 ## Đo được (benchmark, không phải PDF)
 

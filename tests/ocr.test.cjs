@@ -72,6 +72,9 @@ test('vietocr: input width rule, long lines cut at blank columns, greedy decode 
   const seqs = []; const sess = { async encode(d, w) { return { w }; }, async step(seq) { seqs.push(seq.length); const p = new Float32Array(8); const k = [4, 5, 2][seq.length - 1]; p[k] = .9; p[0] = .05; return p; } };
   const r = await Viet.decode(sess, {}, v); assert.deepStrictEqual(r.chars, ['a', 'b']); assert.deepStrictEqual(r.probs.map(p => +p.toFixed(2)), [.9, .9]);
   const img = { width: 120, height: 40, data: new Uint8ClampedArray(120 * 40 * 4).fill(255) };
+  assert.deepStrictEqual((await Viet.engine(sess, v).recognize(img)).lines, [], 'a blank strip reads as nothing (no invented words)');
+  for (let y = 12; y < 28; y++) for (let x = 20; x < 100; x++) if (x % 10 < 6) { const i = (y * 120 + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 0; }
+  assert.deepStrictEqual(Viet.pieces(Uint8Array.from({ length: 120 * 40 }, (_, k) => img.data[k * 4]), 120, 40, v), [[10, 106]], 'blank margins trimmed');
   const out = await Viet.engine(sess, v).recognize(img);
   assert.strictEqual(out.lines[0].text, 'ab'); assert.strictEqual(out.lines[0].words.length, 1); assert.ok(out.lines[0].words[0].bbox.x1 <= 120);
 });
@@ -151,4 +154,18 @@ test('vietocr: real model reads a synthetic handwritten Vietnamese line', { skip
   await s.close();
   const lev = (a, b) => { const p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let q = p[0]; p[0] = i; for (let j = 1; j <= b.length; j++) { const t = p[j]; p[j] = Math.min(p[j] + 1, p[j - 1] + 1, q + (a[i - 1] === b[j - 1] ? 0 : 1)); q = t; } } return p[b.length]; };
   assert.ok(lev(r.text, gt) / gt.length < .15, r.text + ' vs ' + gt); assert.ok(r.conf > .5);
+});
+test('ocr-doc: a Tesseract page it cannot read is flagged as likely handwriting', () => {
+  const Doc = require('../scan/ocr-doc.js'), L = c => ({ text: 'x y', conf: c, bbox: { x: 0, y: 0, w: .1, h: .02 } });
+  assert.strictEqual(Doc.handwritingLikely({ lines: [L(.9), L(.95), L(.85)], conf: .9 }), false);
+  assert.strictEqual(Doc.handwritingLikely({ lines: [L(.79), L(.5), L(.45), L(.6)], conf: .62 }), true);
+  assert.strictEqual(Doc.handwritingLikely({ lines: [L(.3)], conf: .3 }), false, 'one line is too little to say');
+});
+test('pipeline: an image that is one line of writing is read whole, not cut into pieces', async () => {
+  const W = 900, H = 100, d = new Uint8ClampedArray(W * H * 4).fill(255);
+  for (let x = 20; x < 880; x += 30) for (let y = 30; y < 70; y++) for (let k = x; k < x + 12; k++) { const i = (y * W + k) * 4; d[i] = d[i + 1] = d[i + 2] = 30; }
+  const calls = [], eng = { async recognize(im) { calls.push([im.width, im.height]); return { lines: [{ text: 'một dòng', conf: .9, bbox: { x0: 0, y0: 0, x1: im.width, y1: im.height }, words: [{ text: 'một', conf: .9, bbox: { x0: 0, y0: 0, x1: 400, y1: im.height } }, { text: 'dòng', conf: .9, bbox: { x0: 420, y0: 0, x1: im.width, y1: im.height } }] }] }; } };
+  const r = await Pipe.recognizePage({ width: W, height: H, data: d }, eng, { layout: 'lines', languages: ['vie'] });
+  assert.strictEqual(r.layout, 'strip'); assert.deepStrictEqual(calls, [[W, H]]); assert.strictEqual(r.detections.length, 1); assert.strictEqual(r.detections[0].text, 'một dòng');
+  const p = await Pipe.recognizePage({ width: W, height: H, data: d }, eng, { layout: 'lines', strip: false }); assert.notStrictEqual(p.layout, 'strip');
 });

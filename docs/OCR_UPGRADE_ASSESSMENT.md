@@ -154,4 +154,9 @@ P0 đã được duyệt và triển khai: xem [OCR_UPGRADE.md](OCR_UPGRADE.md) 
   Tổng hợp 36 trang: CER 2,1%, khung dòng recall 100%, precision 98,1%.
 - Bài học: khi gom dòng trên toạ độ đã dịch theo góc nghiêng, phải làm tròn và cộng bù độ dịch (hàng âm / lẻ làm hồ sơ
   hàng rỗng → rơi về cách gom cũ, kết quả tệ hơn); nhận dòng nghiêng mà không nắn ảnh dòng thì VietOCR đọc kém hơn.
+- Sau góp ý của người dùng: chữ viết to (cỡ chữ theo mực), ảnh một dòng (strip), bỏ chữ bịa (lề trắng, mảnh ít mực,
+  dòng < 40%), Tự động chuyển sang VietOCR khi Tesseract không chắc. Khối ghi chú 47,5% → 42,8%; tổng hợp 2,1% → 1,5%.
 - Còn lại: bảng kẻ ô (tách theo ô), ký hiệu kỹ thuật (cần model có các ký tự này: chỉ làm khi có dữ liệu thật đủ để đo).
+- Hướng tiếp theo đề xuất (chờ người dùng chọn): model đọc cả trang chạy offline, PaddleOCR-VL 0.9B (Apache-2.0, đã có
+  bản ONNX / GGUF cộng đồng) hoặc SenOCR-Vi (tinh chỉnh tiếng Việt, có chữ viết tay). Gói tùy chọn ~1 GB, chậm hơn
+  nhiều trên CPU; chỉ đưa vào app nếu đo trên 8 ảnh thật tốt hơn rõ.

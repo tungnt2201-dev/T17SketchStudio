@@ -39,6 +39,7 @@ const HAND = path.resolve(arg('--hand', path.join(root, '.cache/vietocr-onnx')))
 for (const e of process.argv.filter((a, i) => process.argv[i - 1] === '--external')) { const [n, f] = e.split('='); CONFIGS[n] = { external: JSON.parse(fs.readFileSync(f, 'utf8')) }; }
 const want = arg('--configs', Object.keys(CONFIGS).join(',')).split(',');
 const only = arg('--only', ''); const UNORDERED = process.argv.includes('--unordered');
+const SUMS = ['chars', 'cerE', 'words', 'werE', 'baseE', 'gtLines', 'found', 'extra', 'boxGt', 'boxDet', 'boxHit', 'boxIou'];
 const limit = +arg('--limit', 0);
 // --scan document|handwriting|sketch: run the page through Smart Scan first (same core as the app; no paper crop
 // because samples are already cropped), at the size the app uses for OCR: min(2400, 1.2 × the photo).
@@ -105,9 +106,10 @@ async function runLegacy(w, im) { // exact copy of the v0.8.0 worker logic (scal
       let lines, dets = null;
       if (cfg.external) { lines = cfg.external.lines[f] || []; if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
       else if (cfg.legacy) { lines = await runLegacy(w, im); if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
-      else { const r = await Pipe.recognizePage(im, cfg.hand ? Viet.engine(handS.sess, handS.vocab) : engineOf(w), { layout: cfg.layout, correct: cfg.correct, languages: ['vie', 'eng'], target: +arg('--target', 0) || cfg.target, mask: process.argv.includes('--nomask') ? false : cfg.mask, scale: cfg.scale, dropGraphics: cfg.dropGraphics }); lines = r.detections.map(d => d.text); dets = r.detections; }
+      else { const r = await Pipe.recognizePage(im, cfg.hand ? Viet.engine(handS.sess, handS.vocab) : engineOf(w), { layout: cfg.layout, correct: cfg.correct, languages: ['vie', 'eng'], target: +arg('--target', 0) || cfg.target, mask: process.argv.includes('--nomask') ? false : cfg.mask, scale: cfg.scale, dropGraphics: cfg.dropGraphics, minLineConf: cfg.hand ? +arg('--min-line', .4) : 0 }); lines = r.detections.map(d => d.text); dets = r.detections; }
       const kind = f.split('_')[0], variant = f.split('_')[2] || '';
       const bx = path.join(SAMPLES, f.replace(/\.png$/, '.boxes.json'));
+      if (process.env.T17_BENCH_DUMP) fs.writeFileSync(path.join(process.env.T17_BENCH_DUMP, path.basename(f) + '.' + name + '.txt'), (dets ? dets.map(d => (d.confidence * 100 | 0) + '\t' + d.words.map(w => w.conf * 100 | 0).join(',') + '\t' + JSON.stringify(d.bbox) + '\t' + (d.rot || 0) + '\t' + d.text) : lines).join('\n'));
       rows.push(Object.assign({ f, kind, variant }, UNORDERED ? scoreUnordered(lines, gt) : score(lines.join('\n'), gt), dets && fs.existsSync(bx) ? scoreBoxes(dets, JSON.parse(fs.readFileSync(bx, 'utf8'))) : {}));
       (examples[f] = examples[f] || {})[name] = lines.join(' / ');
     }
@@ -118,7 +120,6 @@ async function runLegacy(w, im) { // exact copy of the v0.8.0 worker logic (scal
   const rep = arg('--report', null); if (rep) fs.writeFileSync(rep, report(results, examples, samples.length));
   const js = arg('--json', null); if (js) fs.writeFileSync(js, JSON.stringify({ results, examples }, null, 1));
 })().catch(e => { console.error(e); process.exit(1); });
-const SUMS = ['chars', 'cerE', 'words', 'werE', 'baseE', 'gtLines', 'found', 'extra', 'boxGt', 'boxDet', 'boxHit', 'boxIou'];
 function groupBy(rows) { const g = {}; for (const r of rows) for (const k of [r.kind, r.kind + '/' + r.variant, 'all']) { const a = g[k] || (g[k] = { n: 0 }); for (const s of SUMS) a[s] = (a[s] || 0) + (r[s] || 0); a.n++; } return g; }
 function extraOf(a) { return (a.gtLines ? ' lines ' + a.found + '/' + a.gtLines + ' extra ' + a.extra : '') + (a.boxGt ? ' box R ' + pct(a.boxHit / a.boxGt) + ' P ' + pct(a.boxHit / Math.max(1, a.boxDet)) + ' IoU ' + (a.boxIou / Math.max(1, a.boxHit)).toFixed(2) : ''); }
 function pct(v) { return (100 * v).toFixed(1) + '%'; }
