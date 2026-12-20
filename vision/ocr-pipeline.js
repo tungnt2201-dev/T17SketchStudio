@@ -21,10 +21,15 @@ async function recognizePage(img,engine,opt){opt=opt||{};const t0=Date.now();
    out.push(finish(words,nb(ln.bbox,pim.scale,0,0),correct))}
  }else{
   for(const [li0,line] of seg.lines.entries()){if(opt.cancelled&&opt.cancelled())break;if(opt.onLine)opt.onLine(li0,seg.lines.length);
-   const li=Prep.lineImage(seg,line,{target:opt.target||34,mask:opt.mask});const r=await engine.recognize(li,{psm:'7'});
-   const words=[];for(const ln of r.lines)for(const w of ln.words)if(keepWord(w.text,w.conf)&&w.conf>=minConf)words.push({text:Vi.nfc(w.text),conf:w.conf,bbox:nb(w.bbox,li.scale,li.x0,li.y0)});
+   const li=Prep.lineImage(seg,line,{target:opt.target||34,mask:opt.mask});const lb={x:line.x0/W,y:line.y0/H,w:(line.x1-line.x0+1)/W,h:(line.y1-line.y0+1)/H};let r;
+   if(line.rot){ // vertical label: read both ways, keep the more confident; word boxes = the line box
+    const a=await engine.recognize(Prep.rotate90(li,-1),{psm:'7'}),b=await engine.recognize(Prep.rotate90(li,1),{psm:'7'}),cf=x=>x.lines.length?x.lines[0].conf:0;
+    r=cf(a)>=cf(b)?a:b;if(cf(r)<(opt.rotMinConf==null?.6:opt.rotMinConf))continue;
+    for(const ln of r.lines)for(const w of ln.words)w.bbox=null}
+   else r=await engine.recognize(li,{psm:'7'});
+   const words=[];for(const ln of r.lines)for(const w of ln.words)if(keepWord(w.text,w.conf)&&w.conf>=minConf)words.push({text:Vi.nfc(w.text),conf:w.conf,bbox:w.bbox&&!li.leveled?nb(w.bbox,li.scale,li.x0,li.y0):w.bbox?{x:(w.bbox.x0/li.scale+li.x0)/W,y:lb.y,w:(w.bbox.x1-w.bbox.x0)/li.scale/W,h:lb.h}:lb});
    if(!words.length)continue;
-   out.push(finish(words,{x:line.x0/W,y:line.y0/H,w:(line.x1-line.x0+1)/W,h:(line.y1-line.y0+1)/H},correct))}
+   const d=finish(words,lb,correct);if(line.rot)d.rot=90;out.push(d)}
  }
  return {detections:out,ms:Date.now()-t0,lines:seg.lines.length,graphics:seg.graphics,size:seg.size,layout:layout==='page'||!seg.lines.length?'page':'lines'};
 }

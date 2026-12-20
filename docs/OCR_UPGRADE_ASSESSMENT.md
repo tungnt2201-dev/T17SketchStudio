@@ -142,3 +142,16 @@ P0 đã được duyệt và triển khai: xem [OCR_UPGRADE.md](OCR_UPGRADE.md) 
 - Sửa dấu thêm luật "uơ / ưo trước phụ âm cuối = ươ" (`nguời` → `người`, `đuờng` → `đường`). Đường kẻ ngang mảnh
   dài được coi là nét vẽ, không thành dòng chữ (không ảnh hưởng số đo ảnh thật).
 - Tesseract giữ nguyên bố cục trang như v0.9 (đo tốt nhất cho chữ in), thêm bước sửa dấu và từ điển.
+
+## 9. P1 đã làm (v0.10.2)
+
+- Thước đo mới cho ảnh nguyên trang: `npm run ocr:bench -- --samples .cache/bench/real-pages --scan handwriting --unordered`
+  ghép dòng đọc ra với dòng chuẩn không theo thứ tự (trang có hình vẽ không có thứ tự đọc rõ ràng), báo số dòng khớp và
+  số ký tự thừa. Trang tổng hợp có thêm `*.boxes.json`: chấm khung dòng (IoU ≥ 0,5).
+- Tìm dòng: cắt cột XY, tách nhãn khỏi nét vẽ (`wallAt`), tách phần xa đỉnh dòng thành dòng riêng, lượt tìm chữ dọc
+  trong toạ độ xoay (`rot: 90`), đo nghiêng từng cột (±3°, bước 0,25°) và nắn thẳng ảnh dòng (`level`).
+- Kết quả trên 8 ảnh thật nguyên trang (94 dòng chuẩn): CER 54,8% → 43,7%, dòng khớp 39 → 59. Khối ghi chú 48,9% → 47,5%.
+  Tổng hợp 36 trang: CER 2,1%, khung dòng recall 100%, precision 98,1%.
+- Bài học: khi gom dòng trên toạ độ đã dịch theo góc nghiêng, phải làm tròn và cộng bù độ dịch (hàng âm / lẻ làm hồ sơ
+  hàng rỗng → rơi về cách gom cũ, kết quả tệ hơn); nhận dòng nghiêng mà không nắn ảnh dòng thì VietOCR đọc kém hơn.
+- Còn lại: bảng kẻ ô (tách theo ô), ký hiệu kỹ thuật (cần model có các ký tự này: chỉ làm khi có dữ liệu thật đủ để đo).
