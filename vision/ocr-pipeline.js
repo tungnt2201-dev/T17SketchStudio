@@ -20,7 +20,7 @@ async function recognizePage(img,engine,opt){opt=opt||{};const t0=Date.now();
   for(const ln of r.lines){const words=ln.words.filter(w=>w.conf>=minConf&&keepWord(w.text,w.conf)).map(w=>({text:Vi.nfc(w.text),conf:w.conf,bbox:nb(w.bbox,pim.scale,0,0)}));if(!words.length)continue;
    out.push(finish(words,nb(ln.bbox,pim.scale,0,0),correct))}
  }else{
-  for(const line of seg.lines){if(opt.cancelled&&opt.cancelled())break;
+  for(const [li0,line] of seg.lines.entries()){if(opt.cancelled&&opt.cancelled())break;if(opt.onLine)opt.onLine(li0,seg.lines.length);
    const li=Prep.lineImage(seg,line,{target:opt.target||34,mask:opt.mask});const r=await engine.recognize(li,{psm:'7'});
    const words=[];for(const ln of r.lines)for(const w of ln.words)if(keepWord(w.text,w.conf)&&w.conf>=minConf)words.push({text:Vi.nfc(w.text),conf:w.conf,bbox:nb(w.bbox,li.scale,li.x0,li.y0)});
    if(!words.length)continue;

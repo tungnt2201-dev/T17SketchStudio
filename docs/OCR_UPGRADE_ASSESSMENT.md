@@ -128,3 +128,17 @@ Ví dụ một dòng, chữ đúng là "Lạt thít nhựa = 200 Cái": Tesserac
 - Xác nhận chữ đúng của 8 vùng ảnh, hoặc sửa những chỗ Claude đọc sai.
 - Nếu được, gửi **ảnh gốc độ phân giải đầy đủ** (không phải ảnh chụp màn hình) để đo lại.
 - Duyệt phương án P0.
+
+## 8. Giai đoạn C (v0.10) — đã làm gì, đo lại
+
+P0 đã được duyệt và triển khai: xem [OCR_UPGRADE.md](OCR_UPGRADE.md) (hướng dẫn) và [OCR_E2E.md](OCR_E2E.md) (kiểm thử trong app).
+
+- **Nén model khác với PoC.** onnxruntime-web không có toán tử `ConvInteger`, nên bản encoder int8 động của PoC
+  không chạy được trong app. Thay bằng nén **chỉ trọng số** (int8 + tỉ lệ theo kênh + `DequantizeLinear`, tính toán
+  vẫn float32): 29,4 + 11,1 MB, chạy được trên WebAssembly. Ảnh thật: CER 49,1% (fp32 47,5%); tổng hợp: 1,9%.
+- **Đo lại bằng chính code JS của app** (`ocr-bench.cjs --configs hand+vi+lex`, onnxruntime-web trong Node, cùng
+  pipeline Smart Scan Viết tay → tìm dòng → VietOCR → sửa dấu + từ điển): ảnh thật **CER 48,9%** so với 66,5% của
+  v0.9; chữ đúng đã cập nhật theo góp ý của người dùng (vùng 1).
+- Sửa dấu thêm luật "uơ / ưo trước phụ âm cuối = ươ" (`nguời` → `người`, `đuờng` → `đường`). Đường kẻ ngang mảnh
+  dài được coi là nét vẽ, không thành dòng chữ (không ảnh hưởng số đo ảnh thật).
+- Tesseract giữ nguyên bố cục trang như v0.9 (đo tốt nhất cho chữ in), thêm bước sửa dấu và từ điển.

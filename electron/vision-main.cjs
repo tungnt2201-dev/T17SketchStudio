@@ -16,8 +16,19 @@ const net$ = { blocked: 0, other: 0, urls: [] }; // other = main-process request
 function exeDir() { return process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(app.getPath('exe')) : process.env.T17_EXE_DIR || null); }
 function open() {
   location = resolveLocation({ exeDir: exeDir(), userData: app.getPath('userData') });
-  manager = new VisionManager({ root: location.root, seed: location.seed, appVersion: app.getVersion(), fetchBytes, log: m => console.log('[vision]', m) });
+  manager = new VisionManager({ root: location.root, seed: location.seed, appVersion: app.getVersion(), fetchBytes, findLocalPack, log: m => console.log('[vision]', m) });
   manager.on(ev => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('vision:event', ev); });
+}
+
+// Offline installers shipped with the release: <exe dir>/model-packs or the folder next to it (dist/release layout).
+// Only the exact catalog id + version is looked up; the pack is still checked against the catalog SHA-256.
+function findLocalPack(c) {
+  const name = c.id + '-' + c.version + '.t17model', dirs = [];
+  const ex = exeDir(); if (ex) dirs.push(path.join(ex, 'model-packs'), path.join(ex, '..', 'model-packs'));
+  if (location) dirs.push(path.join(location.root, 'Packs'));
+  if (!app.isPackaged) dirs.push(path.join(__dirname, '..', '.cache', 'packs'));
+  for (const d of dirs) { const f = path.join(d, name); try { if (fs.statSync(f).isFile()) return fs.readFileSync(f); } catch (e) { /* not there */ } }
+  return null;
 }
 
 // Downloads run only after the user presses Install/Update; hosts are checked by the manager and

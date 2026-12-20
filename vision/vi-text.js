@@ -88,6 +88,9 @@ function correctToken(tok,opt){opt=opt||{};const src=nfc(tok);
  if(isSyllable(low))return {text:src,changed:false};// a possible syllable is never changed (the word list is not complete)
  if(src.length>1&&src===src.toUpperCase())return {text:src,changed:false};// abbreviation (ODF, HN, TCT)
  if(/[fjwz]/i.test(src)&&!/[ăâđêôơư\u0300-\u036f]/i.test(src.normalize('NFD')))return {text:src,changed:false};// foreign word
+ // "uơ"/"ưo" before a final consonant only exists as "ươ" (người, đường, nước): the horn the OCR dropped
+ const horn=low.normalize('NFD').replace(/u(?=o\u031B[\u0300-\u0323]*[cmnpti])/g,'u\u031B').replace(/(u\u031B)o(?![\u031B])(?=[\u0300-\u0323]*[cmnpti])/g,'$1o\u031B').normalize('NFC');
+ if(horn!==low&&isSyllable(horn))return {text:caseLike(src,horn),changed:true,cost:.1,why:'horn'};
  const s=splitTone(low);const len=(s&&s.base||low).length;if(len>7)return {text:src,changed:false};
  const cap=len<=2?.5:len<=3?.8:1.1;const r=nearest(low,cap,false);
  if(!r)return {text:src,changed:false};
