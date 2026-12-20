@@ -82,6 +82,18 @@ const results = []; const check = (n, ok, d) => { results.push({ n, ok: !!ok });
   await page.evaluate(() => { const s = document.querySelector('#paneAtelier [data-at="fuse"]'); s.value = 'monet'; s.dispatchEvent(new Event('change')); }); await idle();
   check('Artist Fusion: pha Monet vào Van Gogh', (await sig()) !== brushed && await page.evaluate(() => T17App.cfgFor('vangogh').afuse.artist === 'monet'));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'atelier-fusion.png') });
+  // ---- P4: quick draft preview, project round trip ----
+  await page.evaluate(() => { window.__busy = []; new MutationObserver(() => window.__busy.push(document.getElementById('busyText').textContent)).observe(document.getElementById('busyText'), { childList: true, characterData: true, subtree: true });
+    const s = [...document.querySelectorAll('#paneAtelier .at-fusion input[type=range]')][0]; s.value = 70; s.dispatchEvent(new Event('input')); });
+  await page.waitForTimeout(400); await idle();
+  check('Xem trước nhanh: bản nháp hiện trước bản chi tiết', await page.evaluate(() => window.__busy.some(t => /Bản nháp/.test(t))), await page.evaluate(() => window.__busy.slice(-3).join(' | ')));
+  const before = await page.evaluate(() => ({ cfg: JSON.stringify(T17App.cfgFor('vangogh')), regions: JSON.stringify(T17App.entry().atelier.regions) }));
+  const sigBefore = await sig();
+  const reopened = await page.evaluate(async () => { const { state, images } = await T17App.project.collect(); const bytes = T17Project.pack(state, images);
+    await T17App.project.load(bytes, null, 'atelier-test'); return { cfg: JSON.stringify(T17App.cfgFor('vangogh')), regions: JSON.stringify(T17App.entry().atelier && T17App.entry().atelier.regions), style: T17App.state.style }; });
+  await page.waitForFunction(() => !!document.querySelector('#view > .wrap canvas') && document.querySelector('#view > .wrap').dataset.key !== 'draft', null, { timeout: 120000 }); await idle();
+  check('Lưu rồi mở lại .t17proj: giữ họa sĩ, chế độ, pha, vùng tự vẽ', reopened.style === 'vangogh' && reopened.cfg === before.cfg && reopened.regions === before.regions, reopened.style);
+  check('Mở lại dự án dựng ra đúng bức tranh cũ', (await sig()) === sigBefore);
   check('Không có lỗi JavaScript', !errors.length, errors.join(' | '));
   await Promise.race([app.close(), new Promise(r => setTimeout(r, 8000))]);
   const fail = results.filter(r => !r.ok).length; console.log((results.length - fail) + '/' + results.length + ' passed'); process.exit(fail ? 1 : 0);

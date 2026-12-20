@@ -223,6 +223,7 @@ $('drop').addEventListener('click',e=>{if(!e.target.closest('button'))$('files')
 /* ---------------- modes & rendering ---------------- */
 function setMode(m){if(S.mode===m&&m!=='result')m='result';S.mode=m;updateModeButtons();render()}
 function updateModeButtons(){document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===S.mode))}
+const slowMs={}; // last full preview time per style (decides the quick draft)
 let timer=null;function scheduleRender(){clearTimeout(timer);timer=setTimeout(render,110)}
 async function render(){
   const tok=++S.token,en=entry();
@@ -236,7 +237,13 @@ async function render(){
     const orig=sourceCanvas(en.img,limit);
     if(S.mode==='original'){S.result=null;mountCanvas(orig);$('stTime').textContent=''}
     else{
+      // Art Atelier paintings take seconds: show a quick low-resolution draft first, then the full preview
+      const AU=window.T17AtelierUI,DRAFT=560;
+      if(AU&&AU.isArtist(S.style)&&S.zoom==='fit'&&S.mode==='result'&&limit>DRAFT&&(slowMs[S.style]||0)>1200){
+        const d=await renderAt(en,S.style,cfgFor(S.style),DRAFT,{lane:'view',slot:'preview'});if(tok!==S.token)return;
+        if(d){const [W,H]=scaled(en.img,limit),big=document.createElement('canvas');big.width=W;big.height=H;const x=big.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(toCanvas(d),0,0,W,H);mountCanvas(big);wrap.dataset.key='draft';layout();busy(true,'Bản nháp · đang vẽ chi tiết '+F.info(S.style).label+'…')}}
       let r=await renderAt(en,S.style,cfgFor(S.style),limit,{lane:'view',slot:'preview'});if(tok!==S.token||!r)return;
+      if(r.ms!=null)slowMs[S.style]=r.ms;
       r=await semantic(en,r,limit);if(tok!==S.token)return;
       const c=toCanvas(r);S.result=c;
       if(S.mode==='split')mountCanvas(c,orig);else mountCanvas(c);
