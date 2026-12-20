@@ -11,6 +11,9 @@ const TV_TGZ = NPM + '@mediapipe/tasks-vision/-/tasks-vision-1.5.0.tgz';
 const TJ_TGZ = NPM + 'tesseract.js/-/tesseract.js-7.0.0.tgz';
 const TC_TGZ = NPM + 'tesseract.js-core/-/tesseract.js-core-7.0.0.tgz';
 const ORT_TGZ = NPM + 'onnxruntime-web/-/onnxruntime-web-1.22.0.tgz';
+// Model packs built by T17 (not available elsewhere in a runnable form) live on the repo's model-packs branch,
+// pinned to a commit so the bytes can never change under the SHA-256 pins below.
+const GH_T17_PACKS = 'https://raw.githubusercontent.com/tungnt2201-dev/T17SketchStudio/f68e077972c80edfd697a0d0dd9aba58b062354e/';
 const GH_LANGDATA = 'https://raw.githubusercontent.com/tesseract-ocr/langdata_lstm/main/';
 const APACHE = { license: 'Apache-2.0', licenseFile: 'Apache-2.0.txt' };
 const MIT_ORT = { license: 'MIT', licenseFile: 'MIT-onnxruntime.txt' };
@@ -121,11 +124,11 @@ const MODULES = [
     id: 't17.handwriting-vi', name: 'Handwriting OCR tiếng Việt (VietOCR)', kind: 'model', tier: 'optional', status: 'available',
     version: '1.0.0', type: 'handwriting-ocr', runtime: 'onnx', developer: 'pbcquoc/vietocr (vgg_transformer) · chuyển ONNX & nén int8 bởi T17', ...APACHE,
     description: 'Đọc chữ viết tay và chữ in tiếng Việt có dấu theo từng dòng (mạng VGG + Transformer, ~40 MB). Chậm hơn Tesseract (khoảng 1–2 giây/dòng trên CPU) nhưng ít lỗi hơn nhiều với chữ viết tay. Ảnh không rời khỏi máy.',
-    dependencies: ['t17.runtime.onnx'], task: 'handwriting', localOnly: true,
+    dependencies: ['t17.runtime.onnx'], task: 'handwriting',
     files: [
-      { path: 'vietocr_vgg_transformer_enc.w8.onnx', role: 'encoder', sha256: '9a6e6361dec608d75f6141714368ee014246720ebbf2a70a824762acd408ae59', size: 29366394, source: { local: '.cache/vietocr-onnx/vietocr_vgg_transformer_enc.w8.onnx', origin: 'https://vocr.vn/data/vietocr/vgg_transformer.pth' } },
-      { path: 'vietocr_vgg_transformer_dec.w8.onnx', role: 'decoder', sha256: 'e20006f9ff3446e595e35669c9d3c3bfee2831660a216bcda87bca9914570a61', size: 11115180, source: { local: '.cache/vietocr-onnx/vietocr_vgg_transformer_dec.w8.onnx', origin: 'https://vocr.vn/data/vietocr/vgg_transformer.pth' } },
-      { path: 'vocab.json', role: 'vocab', sha256: 'e1f16fc4561b11487b6d131a8f780cbdb571d6b63e9be3be87697e77488a3d5b', size: 762, source: { local: '.cache/vietocr-onnx/vocab.json', origin: 'https://github.com/pbcquoc/vietocr' } }
+      { path: 'vietocr_vgg_transformer_enc.w8.onnx', role: 'encoder', sha256: '9a6e6361dec608d75f6141714368ee014246720ebbf2a70a824762acd408ae59', size: 29366394, source: { url: GH_T17_PACKS + 'handwriting-vi/1.0.0/vietocr_vgg_transformer_enc.w8.onnx', origin: 'https://vocr.vn/data/vietocr/vgg_transformer.pth', local: '.cache/vietocr-onnx/vietocr_vgg_transformer_enc.w8.onnx' } },
+      { path: 'vietocr_vgg_transformer_dec.w8.onnx', role: 'decoder', sha256: 'e20006f9ff3446e595e35669c9d3c3bfee2831660a216bcda87bca9914570a61', size: 11115180, source: { url: GH_T17_PACKS + 'handwriting-vi/1.0.0/vietocr_vgg_transformer_dec.w8.onnx', origin: 'https://vocr.vn/data/vietocr/vgg_transformer.pth', local: '.cache/vietocr-onnx/vietocr_vgg_transformer_dec.w8.onnx' } },
+      { path: 'vocab.json', role: 'vocab', sha256: 'e1f16fc4561b11487b6d131a8f780cbdb571d6b63e9be3be87697e77488a3d5b', size: 762, source: { url: GH_T17_PACKS + 'handwriting-vi/1.0.0/vocab.json', origin: 'https://github.com/pbcquoc/vietocr', local: '.cache/vietocr-onnx/vocab.json' } }
     ],
     downloadBytes: 29366394 + 11115180 + 762
   },

@@ -48,13 +48,32 @@ function segment(im,opt){opt=opt||{};const N=im.gray?im:normalise(im),w=N.w,h=N.
  const minH=Math.max(3,Math.round(Math.min(w,h)*.004));
  const cand=comps.filter(c=>c.h>=minH&&c.area>=minH*2&&c.h<h*.25&&c.w<w*.6);
  let size=median(cand.filter(c=>c.w<c.h*6).map(c=>c.h))||median(cand.map(c=>c.h))||16;
+ // big handwriting breaks into many small pieces (loops, dots, accents) that pull the median down: the
+ // ink-weighted median follows the letters that carry the writing
+ let bigHand=false;if(opt.inkSize!==false){const ps=cand.filter(c=>c.w<c.h*6).sort((a,b)=>a.h-b.h),tot=ps.reduce((a,c)=>a+c.area,0);let acc=0,wm=size;for(const c of ps){acc+=c.area;if(acc>=tot/2){wm=c.h;break}}
+  const tall=cand.filter(c=>c.h>size*3.4&&c.h<size*8&&c.w<size*4&&c.w>size*.5),ink=tall.reduce((a,c)=>a+c.area,0);
+  if(wm>size*1.4&&tall.length>=2&&ink>=tot*.15){size=Math.min(wm,size*2.2);bigHand=true}}
  size=Math.max(size,minH*1.5);
  const graphics=[],core=[],marks=[];
  for(const c of comps){const fill=c.area/(c.w*c.h);
   if(c.area<3&&c.h<3){continue}// specks
   if(c.h>size*3.4||c.w>size*26||(c.w>size*7&&c.h<size*.25)||(c.w>size*7&&fill<.12&&c.h<size*.6)||(c.w>size*7&&c.h>size*2.2&&fill<.08)||(c.h>size*2.6&&c.w<size*.35)){graphics.push(c);continue}
   if(c.h>=size*.62||c.w>=size*1.1)core.push(c);else marks.push(c)}
- if(opt.method!=='chain'){const L=bands(core,marks,size,w,h,opt);if(L)return finishSeg(L,{w,h,g,labels,size,t,graphics})}
+ if(opt.method!=='chain'){const gid=new Set(graphics.map(c=>c.id));
+ // is there a stroke of the drawing crossing rows y0..y1 somewhere between columns x0 and x1?
+ const wallAt=(x0,x1,y0,y1)=>{y0=Math.max(0,Math.round(y0));y1=Math.min(h-1,Math.round(y1));if(y1-y0<2)return false;
+  for(let x=Math.max(0,Math.round(x0));x<=Math.min(w-1,Math.round(x1));x++){let n=0;for(let y=y0;y<=y1;y++){const id=labels[y*w+x];if(id&&gid.has(id))n++}if(n>=(y1-y0+1)*.7)return true}return false};
+ // columns first (XY-cut on blank vertical strips: two-page spreads, drawing beside notes, two text columns),
+ // then row bands inside each column, so rows of one column do not disturb the other
+ const cols=opt.columns===false?[[0,w]]:columns(core,size,w);let L=[];
+ cols.forEach(([a,b],k)=>{const inC=c=>c.cx>=a&&c.cx<b;let cc=core.filter(inC),mc=marks.filter(inC);
+  // rows tilted inside this column (page not flat, notes written at an angle): band on de-tilted positions
+  // (shift by whole pixels, offset so every shifted row stays inside the profile)
+  const tn=opt.tilt===false?0:tiltOf(cc,size),x0=(a+b)/2,off=Math.ceil(Math.abs(tn)*Math.max(x0-a,b-x0))+1,sh=c=>{const d=Math.round(tn*(c.cx-x0))-off;return Object.assign({},c,{y0:c.y0-d,y1:c.y1-d,my:c.my-d,cy:c.cy-d,orig:c})};
+  if(tn){cc=cc.map(sh);mc=mc.map(sh)}
+  const Lc=bands(cc,mc,size,w,tn?h+2*off:h,Object.assign({},opt,{wallAt:tn?(xa,xb,ya,yb)=>{const d=Math.round(tn*((xa+xb)/2-x0))-off;return wallAt(xa,xb,ya+d,yb+d)}:wallAt}));
+  if(Lc)for(const l of Lc){if(tn){l.cs=l.cs.map(c=>c.orig);l.x0=Math.min(...l.cs.map(c=>c.x0));l.x1=Math.max(...l.cs.map(c=>c.x1));l.y0=Math.min(...l.cs.map(c=>c.y0));l.y1=Math.max(...l.cs.map(c=>c.y1));l.tilt=tn}l.col=k;L.push(l)}});
+ if(!L.length)L=null;if(L){if(opt.vertical!==false)L=vertical(L,core,marks,size,w,h,Object.assign({},opt,{cols}));return finishSeg(L,{w,h,g,labels,size,t,graphics,cols,bigHand})}}
  // left-to-right chaining: a component joins the line whose current centre height (near it) matches best
  core.sort((a,b)=>a.x0-b.x0);const lines=[];
  for(const c of core){let best=null,bd=Infinity;
@@ -85,9 +104,46 @@ function segment(im,opt){opt=opt||{};const N=im.gray?im:normalise(im),w=N.w,h=N.
   if(best){best.ids.add(m.id);best.y0=Math.min(best.y0,m.y0);best.y1=Math.max(best.y1,m.y1);best.x0=Math.min(best.x0,m.x0);best.x1=Math.max(best.x1,m.x1)}}
  // drop lone noise "lines" (one tiny part), sort top to bottom then left to right
  L=L.filter(l=>l.n>1||(l.x1-l.x0)>size*.8&&(l.y1-l.y0)>size*.6);
- return finishSeg(L,{w,h,g,labels,size,t,graphics})}
-function finishSeg(L,o){L.sort((a,b)=>{const ov=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);if(ov>Math.min(a.y1-a.y0,b.y1-b.y0)*.5)return a.x0-b.x0;return (a.y0+a.y1)-(b.y0+b.y1)});
- return {w:o.w,h:o.h,gray:o.g,labels:o.labels,size:o.size,threshold:o.t,lines:L.map(l=>({x0:l.x0,y0:l.y0,x1:l.x1,y1:l.y1,ids:l.ids,parts:l.n})),graphics:o.graphics.length,graphicIds:new Set(o.graphics.map(c=>c.id))}}
+ return finishSeg(L,{w,h,g,labels,size,t,graphics,bigHand})}
+// Dominant row tilt (tan of the angle) of a set of letter parts: the angle in ±3° whose row histogram of part
+// centres is sharpest. 0 when the rows are level (within ~0.5°) or there is too little writing.
+function tiltOf(cs,size){cs=cs.filter(c=>c.h>=size*.6&&c.h<=size*1.7&&c.w<=size*2.5);if(cs.length<16)return 0;const x0=cs.reduce((a,c)=>a+c.cx,0)/cs.length,bin=Math.max(2,size*.35);
+ const sharp=t=>{const H=new Map();for(const c of cs){const k=Math.round((c.my-t*(c.cx-x0))/bin);H.set(k,(H.get(k)||0)+c.area)}let s=0;for(const v of H.values())s+=v*v;return s};
+ let best=0,bs=sharp(0);for(let d=-3;d<=3;d+=.25){if(!d)continue;const t=Math.tan(d*Math.PI/180),v=sharp(t);if(v>bs){bs=v;best=t}}
+ if(bs<sharp(0)*1.15)return 0; // not clearly better than level
+ return Math.abs(best)<Math.tan(.6*Math.PI/180)?0:best}
+// Column boundaries: blank vertical strips (letter parts' height summed per column below 3% of the busiest
+// column) at least ~1.2 letters wide, with real writing on both sides. Returns [[x0,x1),...] left to right.
+function columns(core,size,w){const occ=new Float32Array(w);for(const c of core)for(let x=c.x0;x<=c.x1;x++)occ[x]+=c.h;
+ const sm=new Float32Array(w),r=Math.max(1,Math.round(size*.2));for(let x=0;x<w;x++){let a=0,n=0;for(let k=Math.max(0,x-r);k<=Math.min(w-1,x+r);k++){a+=occ[k];n++}sm[x]=a/n}
+ const top=Math.max(...sm),lim=top*.03,runs=[];let s0=-1;for(let x=0;x<=w;x++){const z=x<w&&sm[x]<=lim;if(z&&s0<0)s0=x;if(!z&&s0>=0){runs.push([s0,x]);s0=-1}}
+ const total=core.reduce((a,c)=>a+c.area,0),cuts=[];
+ for(const [a,b] of runs){if(a===0||b===w||b-a<size*1.2)continue;const m=(a+b)/2,left=core.filter(c=>c.cx<m),right=core.filter(c=>c.cx>=m);
+  const la=left.reduce((s,c)=>s+c.area,0),ra=right.reduce((s,c)=>s+c.area,0);if(left.length>=4&&right.length>=4&&la>total*.08&&ra>total*.08)cuts.push(Math.round(m))}
+ const xs=[0,...cuts,w];return xs.slice(1).map((x,i)=>[xs[i],x])}
+// Labels written along a vertical street / edge of a drawing (letters rotated 90°): their parts end up as
+// one-letter "lines" of the row bands. Parts of such weak lines (and parts no line took) are banded again
+// in transposed coordinates; a vertical run of >= 3 letters becomes a line with rot:90 (the recogniser tries
+// both reading directions and keeps the more confident one).
+function vertical(L,core,marks,size,w,h,opt){
+ const solid=l=>l.n>=3&&(l.x1-l.x0)>=size*2.2,isCore=c=>c.h>=size*.62||c.w>=size*1.1,used=new Set(),weak=L.filter(l=>!solid(l));
+ for(const l of L)for(const c of l.cs)used.add(c.id);
+ const pool=[...core.filter(c=>!used.has(c.id)),...marks.filter(c=>!used.has(c.id)),...weak.flatMap(l=>l.cs)];if(pool.length<3)return L;
+ const T=c=>({id:c.id,area:c.area,x0:c.y0,x1:c.y1,y0:c.x0,y1:c.x1,w:c.h,h:c.w,cx:c.cy,cy:c.cx,my:c.cx,orig:c,core:c.w>=size*.62||c.h>=size*1.1});// letter height of a rotated label = its width on the page
+ const tc=pool.map(T),V=bands(tc.filter(c=>c.core),tc.filter(c=>!c.core),size,h,w,Object.assign({},opt,{wallAt:null}));if(!V)return L;
+ const acc=V.filter(l=>l.cs.filter(c=>c.core).length>=3&&(l.x1-l.x0)>=size*2.5&&(l.y1-l.y0)<=size*2.4);if(!acc.length)return L;
+ const taken=new Set();for(const l of acc)for(const c of l.cs)taken.add(c.id);
+ const out=[];for(const l of L){if(solid(l)||!l.cs.some(c=>taken.has(c.id))){out.push(l);continue}
+  const cs=l.cs.filter(c=>!taken.has(c.id));if(!cs.some(isCore))continue;
+  out.push({x0:Math.min(...cs.map(c=>c.x0)),y0:Math.min(...cs.map(c=>c.y0)),x1:Math.max(...cs.map(c=>c.x1)),y1:Math.max(...cs.map(c=>c.y1)),ids:new Set(cs.map(c=>c.id)),cs,n:cs.length})}
+ for(const l of acc){const cx=(l.y0+l.y1)/2;out.push({x0:l.y0,y0:l.x0,x1:l.y1,y1:l.x1,ids:new Set(l.cs.map(c=>c.id)),cs:l.cs.map(c=>c.orig),n:l.n,rot:90,col:Math.max(0,(opt.cols||[]).findIndex(([a,b])=>cx>=a&&cx<b))})}
+ return out}
+// Rotates a line image by 90° (dir 1 = clockwise, -1 = counter-clockwise).
+function rotate90(im,dir){const W=im.width,H=im.height,o=new Uint8ClampedArray(W*H*4),s=im.data;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const nx=dir>0?H-1-y:y,ny=dir>0?x:W-1-x,a=(y*W+x)*4,b=(ny*H+nx)*4;o[b]=s[a];o[b+1]=s[a+1];o[b+2]=s[a+2];o[b+3]=s[a+3]}
+ return Object.assign({},im,{width:H,height:W,data:o})}
+function finishSeg(L,o){L.sort((a,b)=>{if((a.col||0)!==(b.col||0))return (a.col||0)-(b.col||0);const ov=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);if(ov>Math.min(a.y1-a.y0,b.y1-b.y0)*.5)return a.x0-b.x0;return (a.y0+a.y1)-(b.y0+b.y1)});
+ return {w:o.w,h:o.h,gray:o.g,labels:o.labels,size:o.size,bigHand:!!o.bigHand,threshold:o.t,columns:o.cols||[[0,o.w]],lines:L.map(l=>({x0:l.x0,y0:l.y0,x1:l.x1,y1:l.y1,ids:l.ids,parts:l.n,rot:l.rot||0,col:l.col||0,tilt:l.tilt||0})),graphics:o.graphics.length,graphicIds:new Set(o.graphics.map(c=>c.id))}}
 // Line bands from the row profile of the writing (graphics removed), in vertical strips so gently sloping
 // lines are followed; every part goes to the band holding most of its ink (its mean row), then a band is cut
 // where its parts are far apart horizontally (two columns / a label beside the text).
@@ -105,10 +161,20 @@ function bands(core,marks,size,w,h,opt){const all=core.concat(marks);if(!core.le
  const B=keep.map((p,i)=>({lo:cuts[i],hi:cuts[i+1],peak:p,cs:[]}));
  const bandOf=y=>{for(const b of B)if(y>=b.lo&&y<b.hi)return b;return B[B.length-1]};
  for(const c of core)bandOf(c.my).cs.push(c);
+ // parts far from their band's peak (a label alone in a big blank area, an edge mark of the page) get bands of
+ // their own instead of stretching the line over the whole gap
+ const extra=[];for(const b of B){const far=b.cs.filter(c=>Math.abs(c.my-b.peak)>size*1.5);if(!far.length)continue;b.cs=b.cs.filter(c=>!far.includes(c));
+  far.sort((p,q)=>p.my-q.my);let cur=null;for(const c of far){if(!cur||c.my-cur.last>size*.9){cur={lo:c.my,hi:c.my,peak:c.my,last:c.my,cs:[]};extra.push(cur)}cur.cs.push(c);cur.last=c.my;cur.peak=(cur.peak*(cur.cs.length-1)+c.my)/cur.cs.length}}
+ if(extra.length){B.push(...extra);B.sort((p,q)=>p.peak-q.peak)}
  // marks: small parts in the valley belong to the line below when close to it (accents), else nearest
- for(const m of marks){let b=bandOf(m.my);const i=B.indexOf(b);if(i<B.length-1){const nb=B[i+1];if(m.my>b.peak&&(nb.peak-m.my)<(m.my-b.peak)*1.3)b=nb}b.cs.push(m)}
+ for(const m of marks){let b=null,bd=Infinity;for(const q of B){if(!q.cs.length)continue;const d=m.my<q.peak?(q.peak-m.my)*.77:(m.my-q.peak);
+   // only bands with writing near this mark horizontally
+   if(!q.cs.some(c=>c.x1>=m.x0-size*1.5&&c.x0<=m.x1+size*1.5))continue;if(d<bd){bd=d;b=q}}
+  if(b&&bd<size*1.8)b.cs.push(m)}
  const L=[];for(const b of B){if(!b.cs.length)continue;const cs=b.cs.slice().sort((a,c)=>a.x0-c.x0);let cur=null;
-  for(const c of cs){if(cur&&c.x0-cur.x1>size*(opt.maxGap||9)){L.push(cur);cur=null}
+  // a vertical stroke of the drawing (street edge, table rule, notebook gutter) between two parts also ends the line
+  const wall=(a,b)=>!!opt.wallAt&&opt.wallAt(a.x1+1,b.x0-1,(Math.max(a.y0,b.y0)+Math.min(a.y1,b.y1))/2-size*.35,(Math.max(a.y0,b.y0)+Math.min(a.y1,b.y1))/2+size*.35);
+  for(const c of cs){if(cur&&(c.x0-cur.x1>size*(opt.maxGap||9)||(c.x0-cur.x1>size*.3&&wall(cur,c)))){L.push(cur);cur=null}
    if(!cur)cur={x0:c.x0,y0:c.y0,x1:c.x1,y1:c.y1,ids:new Set(),cs:[],n:0};cur.ids.add(c.id);cur.cs.push(c);cur.n++;cur.x0=Math.min(cur.x0,c.x0);cur.x1=Math.max(cur.x1,c.x1);cur.y0=Math.min(cur.y0,c.y0);cur.y1=Math.max(cur.y1,c.y1)}
   if(cur)L.push(cur)}
  return L.filter(l=>l.cs.some(c=>c.h>=size*.62||c.w>=size*1.1)&&((l.x1-l.x0)>size*.8||l.n>1))}
@@ -119,13 +185,25 @@ function lineImage(seg,line,opt){opt=opt||{};const target=opt.target||34,s=clamp
  for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){const id=seg.labels[y*seg.w+x];if(id&&line.ids.has(id))keep[(y-Y0)*cw+(x-X0)]=1}
  // grow the kept ink by 1 px so anti-aliased edges stay
  const grow=new Uint8Array(cw*ch);for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){if(!keep[y*cw+x])continue;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const yy=y+dy,xx=x+dx;if(yy>=0&&yy<ch&&xx>=0&&xx<cw)grow[yy*cw+xx]=1}}
- const W=Math.max(8,Math.round(cw*s)),H=Math.max(8,Math.round(ch*s)),out=new Uint8ClampedArray(W*H*4);
- for(let y=0;y<H;y++){const fy=clamp((y+.5)/s-.5,0,ch-1),y0=Math.floor(fy),y1=Math.min(ch-1,y0+1),ty=fy-y0;
+ // long loops and tails (Đ, y, g in big handwriting) make a line box much taller than its letters, and the
+ // recogniser shrinks the whole box to ~32 px: for such tall lines keep the rows holding the bulk of the ink
+ let cy0=0,cy1=ch-1;if(opt.clipTails!==false&&seg.bigHand&&line.y1-line.y0>seg.size*2.4){const P=new Float32Array(ch);let tot=0;for(let y=0;y<ch;y++){let n=0;for(let x=0;x<cw;x++)n+=keep[y*cw+x];P[y]=n;tot+=n}
+  if(tot){let a=0,acc=0;while(a<ch-1&&acc+P[a]<tot*.1)acc+=P[a++];let b=ch-1;acc=0;while(b>0&&acc+P[b]<tot*.1)acc+=P[b--];const core=Math.max(1,b-a),mg=core*.35;
+   if(ch>core+2*mg+2){cy0=Math.max(0,Math.round(a-mg));cy1=Math.min(ch-1,Math.round(b+mg))}}}
+ const W=Math.max(8,Math.round(cw*s)),H=Math.max(8,Math.round((cy1-cy0+1)*s)),out=new Uint8ClampedArray(W*H*4);
+ for(let y=0;y<H;y++){const fy=clamp((y+.5)/s-.5+cy0,cy0,cy1),y0=Math.floor(fy),y1=Math.min(cy1,y0+1),ty=fy-y0;
   for(let x=0;x<W;x++){const fx=clamp((x+.5)/s-.5,0,cw-1),x0=Math.floor(fx),x1=Math.min(cw-1,x0+1),tx=fx-x0;
    const all=opt.mask===false,v=(px,py)=>all||grow[py*cw+px]?seg.gray[(py+Y0)*seg.w+px+X0]:255;
    const val=(v(x0,y0)*(1-tx)+v(x1,y0)*tx)*(1-ty)+(v(x0,y1)*(1-tx)+v(x1,y1)*tx)*ty;
    const k=(y*W+x)*4;out[k]=out[k+1]=out[k+2]=val;out[k+3]=255}}
- return {width:W,height:H,data:out,scale:s,x0:X0,y0:Y0}}
+ const li={width:W,height:H,data:out,scale:s,x0:X0,y0:Y0+cy0};return line.tilt&&opt.level!==false?level(li,line.tilt,Math.round(target*.5)):li}
+// Levels a tilted line by a vertical shear (small angles: same as a rotation for the recogniser), then trims the
+// blank rows, keeping `pad` px above and below the ink.
+function level(li,t,pad){const W=li.width,H=li.height,d=li.data,o=new Uint8ClampedArray(W*H*4);let top=H,bot=-1;
+ for(let x=0;x<W;x++){const sh=t*(x-W/2);for(let y=0;y<H;y++){const sy=y+sh,y0=Math.floor(sy),f=sy-y0,k=(y*W+x)*4;
+   const a=y0>=0&&y0<H?d[(y0*W+x)*4]:255,b=y0+1>=0&&y0+1<H?d[((y0+1)*W+x)*4]:255,v=a*(1-f)+b*f;o[k]=o[k+1]=o[k+2]=v;o[k+3]=255;if(v<160){if(y<top)top=y;if(y>bot)bot=y}}}
+ if(bot<0)return Object.assign(li,{data:o});const y0=Math.max(0,top-pad),y1=Math.min(H-1,bot+pad),h=y1-y0+1;
+ return Object.assign({},li,{height:h,data:o.slice(y0*W*4,(y1+1)*W*4),leveled:t,shiftY:y0})}
 // Whole page, normalised and rescaled for Tesseract's own page layout analysis (used for printed pages).
 function pageImage(seg,opt){opt=opt||{};const target=opt.target||30,max=opt.max||5200;
  const s=opt.scale==='legacy'?(Math.max(seg.w,seg.h)<700?Math.min(2,1000/Math.max(seg.w,seg.h)):1):clamp(target/seg.size,.5,3);const k=Math.min(s,max/Math.max(seg.w,seg.h));
@@ -138,5 +216,5 @@ function pageImage(seg,opt){opt=opt||{};const target=opt.target||30,max=opt.max|
   for(let x=0;x<W;x++){const fx=clamp((x+.5)/k-.5,0,seg.w-1),x0=Math.floor(fx),x1=Math.min(seg.w-1,x0+1),tx=fx-x0,w=seg.w;
    const v=(G[y0*w+x0]*(1-tx)+G[y0*w+x1]*tx)*(1-ty)+(G[y1*w+x0]*(1-tx)+G[y1*w+x1]*tx)*ty,i=(y*W+x)*4;out[i]=out[i+1]=out[i+2]=v;out[i+3]=255}}
  return {width:W,height:H,data:out,scale:k}}
-return {VERSION,normalise,segment,lineImage,pageImage,otsu,components};
+return {VERSION,normalise,segment,lineImage,pageImage,otsu,components,rotate90};
 });

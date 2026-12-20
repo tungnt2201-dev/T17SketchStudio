@@ -131,7 +131,7 @@ function catalogManifest(c) {
     schemaVersion: 1, id: c.id, name: c.name, version: c.version, type: c.type, kind: c.kind, runtime: c.runtime,
     platform: ['any'], offline: true, models: files.filter(f => isModel(f.path)), assets: files.filter(f => !isModel(f.path)),
     dependencies: c.dependencies.slice(), permissions: ['local-image-processing'], license: c.license, developer: c.developer,
-    description: c.description, tier: c.tier, config: c.config, attribution: c.name + ' — ' + c.developer + '. Nguồn: ' + [...new Set(c.files.map(f => f.source.url || f.source.origin).filter(Boolean))].join(', '),
+    description: c.description, tier: c.tier, config: c.config, attribution: c.name + ' — ' + c.developer + '. Nguồn: ' + [...new Set(c.files.map(f => f.source.origin || f.source.url).filter(Boolean))].join(', '),
     sha256: contentDigest(files)
   };
 }

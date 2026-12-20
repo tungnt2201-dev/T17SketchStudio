@@ -63,8 +63,9 @@ async function render(o){
     top+=px*9;
   }
   x.fillStyle=pen;x.textBaseline='alphabetic';
+  window.__boxes=[];
   o.lines.forEach((line,i)=>{
-    let cx=px*(1+(hand?R()*.8:0)),base=top+lh*i+px;const slope=hand?(R()-.5)*.03:0;
+    let cx=px*(1+(hand?R()*.8:0)),base=top+lh*i+px;const slope=hand?(R()-.5)*.03:0;const x0=cx;
     for(const w of line.split(' ')){
       const sz=px*(hand?.92+R()*.16:1),ang=hand?(R()-.5)*.06:0,dy=hand?(R()-.5)*px*.12:0;
       x.save();x.translate(cx,base+dy+slope*cx);x.rotate(ang);if(hand)x.transform(1,0,-(R()*.12),1,0,0);
@@ -74,6 +75,8 @@ async function render(o){
       if(hand&&R()<.5){x.globalAlpha=.5;x.fillText(w,.6,.3)} // pen pressure / thicker stroke
       x.restore();cx+=adv+px*(hand?.28+R()*.25:.3);
     }
+    const x1=cx-px*.3,ya=base+slope*x0,yb=base+slope*x1; // approximate ink box of the line (cap height .95, descender .3)
+    window.__boxes.push([x0/W,(Math.min(ya,yb)-px*.95)/H,x1/W,(Math.max(ya,yb)+px*.3)/H]);
   });
   if(o.elastic){ // smooth random displacement field (sum of a few low-frequency waves), amplitude ~0.12 letter
     const src=x.getImageData(0,0,W,H),dst=x.createImageData(W,H),A=px*.12*o.elastic,waves=[];for(let k=0;k<6;k++)waves.push([R()*6.28,R()*6.28,(R()+.5)/(px*1.6),(R()+.5)/(px*1.6),R()*6.28]);
@@ -109,6 +112,7 @@ async function render(o){
       const url = await p.evaluate(o => render(o), Object.assign({ font, kind: f.kind, lines, seed: seed++ }, VARIANTS[v]));
       fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64'));
       fs.writeFileSync(path.join(out, name + '.gt.txt'), lines.join('\n') + '\n');
+      fs.writeFileSync(path.join(out, name + '.boxes.json'), JSON.stringify(await p.evaluate(() => window.__boxes)));
       list.push({ name, font: f.id, kind: f.kind, variant: v, page: g }); n++;
     }
   }
