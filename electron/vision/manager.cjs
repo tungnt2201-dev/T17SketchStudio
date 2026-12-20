@@ -5,6 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const catalog = require('./catalog.cjs');
+// Analyser of a third-party pack (not in the catalog), from its type: e.g. a fine-tuned handwriting model.
+const TASK_OF_TYPE = { 'handwriting-ocr': 'handwriting' };
+const taskOfType = t => TASK_OF_TYPE[t];
 const P = require('./pack.cjs');
 const { readTarGz, PackError } = require('./zip.cjs');
 
@@ -136,7 +139,7 @@ class VisionManager {
         diskBytes: rec ? dirSize(this.modDir(rec)) : 0, dir: rec ? rec.dir : null, installedAt: rec ? rec.installedAt : null,
         sources: c ? [...new Set(c.files.map(f => f.source && f.source.url).filter(Boolean))] : [],
         files: (src.files || []).map(f => ({ path: f.path, size: f.size, sha256: f.sha256, role: f.role })), sha256: m ? m.sha256 : (c ? P.contentDigest(c.files) : ''),
-        task: c ? c.task : undefined, config: src.config, broken: rec ? !!rec.broken : false
+        task: c ? c.task : taskOfType(src.type), config: src.config, broken: rec ? !!rec.broken : false
       });
     }
     const order = { core: 0, optional: 1 }, korder = { model: 0, data: 1, runtime: 2 };
@@ -320,7 +323,7 @@ class VisionManager {
     for (const d of deps) { const r = this.installed(d); if (!r || !r.enabled) throw err('dependency', 'Phụ thuộc chưa sẵn sàng: ' + d, { missing: [d] }); }
     const url = (mid, p) => 't17m://m/' + encodeURIComponent(mid) + '/' + p.split('/').map(encodeURIComponent).join('/');
     const filesOf = mid => { const mm = this.readManifest(this.installed(mid)); return Object.fromEntries(mm.files.map(f => [f.role || f.path, url(mid, f.path)])); };
-    const plan = { id, version: m.version, task: c && c.task, type: m.type, files: filesOf(id), runtime: null, languages: [] };
+    const plan = { id, version: m.version, task: c ? c.task : taskOfType(m.type), type: m.type, files: filesOf(id), runtime: null, languages: [] };
     const rtId = catalog.RUNTIMES[m.runtime] && catalog.RUNTIMES[m.runtime].module;
     // model files of module dependencies (e.g. Animal Vision = Object Vision + Magic Select)
     for (const d of deps) { if (d === rtId) continue; let dm; try { dm = this.readManifest(this.installed(d)); } catch (e) { continue; } if (dm.type === 'runtime' || dm.type === 'ocr-language') continue; plan.deps = plan.deps || {}; plan.deps[d] = filesOf(d); }
