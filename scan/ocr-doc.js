@@ -14,7 +14,9 @@ const ENGINES={
 };
 const nfc=s=>String(s==null?'':s).normalize('NFC');
 let seq=0;const newId=()=>'L'+Date.now().toString(36)+(seq++).toString(36);
-function fromDetections(dets,info){const e=ENGINES[info.engine]||ENGINES.tesseract;
+// Engine of a document: built-in ones, or 'hw:<module id>' = another installed handwriting model (e.g. fine-tuned).
+function engineOf(id,label){if(ENGINES[id])return ENGINES[id];if(/^hw:/.test(id||''))return {id,label:label||'Chữ viết tay · '+id.slice(3),module:id.slice(3),lowBelow:.8};return ENGINES.tesseract}
+function fromDetections(dets,info){const e=engineOf(info.engine,info.label);
  const lines=(dets||[]).filter(d=>d&&d.text).map(d=>({id:newId(),text:nfc(d.text),raw:d.raw?nfc(d.raw):undefined,changes:d.changes&&d.changes.length?d.changes:undefined,bbox:d.bbox,conf:+(d.confidence||0),status:'auto',
   words:(d.words||[]).map(w=>({text:nfc(w.text),conf:w.conf,bbox:w.bbox,raw:w.raw?nfc(w.raw):undefined}))}));
  const doc={schema:SCHEMA,engine:{id:e.id,label:e.label,module:info.module||e.module,version:info.version||null,languages:info.languages||null,lexicon:info.lexicon||null,pipeline:info.pipeline||null,recogniser:info.recogniser||null},
@@ -53,5 +55,5 @@ const reviewed=l=>l.status==='edited'||l.status==='confirmed';
 function linesFor(doc,opt){return (doc&&doc.lines||[]).filter(l=>!(opt&&opt.onlyReviewed)||reviewed(l))}
 function toText(doc,opt){return linesFor(doc,opt).map(l=>l.text).join('\n')}
 function toJSON(doc,meta){const d=JSON.parse(JSON.stringify(doc));d.exportedAt=new Date().toISOString();if(meta)d.source=meta;return JSON.stringify(d,null,1)}
-return {SCHEMA,ENGINES,fromDetections,stats,isLow,handwritingLikely,iou,carryOver,attachAlt,edit,confirm,revert,useAlt,linesFor,toText,toJSON,reviewed};
+return {SCHEMA,ENGINES,engineOf,fromDetections,stats,isLow,handwritingLikely,iou,carryOver,attachAlt,edit,confirm,revert,useAlt,linesFor,toText,toJSON,reviewed};
 });

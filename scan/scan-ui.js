@@ -227,7 +227,7 @@ function panelHTML(){
   '<div class="ss-f"><div class="ss-r"><label for="ss_bs">Cỡ cọ</label><output data-out="brush"></output></div><input id="ss_bs" type="range" min="3" max="80" data-brush></div>'+
   '<div class="ss-info" data-info="edits"></div><div class="ss-g2"><button type="button" class="ss-b" data-ss="popEdit">Bỏ thao tác cuối</button><button type="button" class="ss-b dng" data-ss="clearEdits">Xóa mọi chỉnh tay</button></div>'+
   '<button type="button" class="ss-b ss-wide" data-ss="autoProtect" title="Dùng Semantic Vision (Human Face Vision) tìm ảnh chân dung trên trang và tự thêm vùng bảo vệ">Tự bảo vệ ảnh chân dung (Semantic Vision)</button>',closed.edit)+
- sec('ocr','OCR · đọc chữ và số','<div class="ss-f"><div class="ss-r"><label for="ss_oe">Bộ máy OCR</label></div><select id="ss_oe" data-u="ocrEngine"><option value="auto">Tự động (theo chế độ scan)</option><option value="tesseract">Chữ in · Tesseract (nhanh)</option><option value="vietocr">Chữ viết tay tiếng Việt · VietOCR</option></select></div>'+
+ sec('ocr','OCR · đọc chữ và số','<div class="ss-f"><div class="ss-r"><label for="ss_oe">Bộ máy OCR</label></div><select id="ss_oe" data-u="ocrEngine"><option value="auto">Tự động (theo chế độ scan)</option><option value="tesseract">Chữ in · Tesseract (nhanh)</option><option value="vietocr">Chữ viết tay tiếng Việt · VietOCR</option>'+customOpts()+'</select></div>'+
   '<div class="ss-g2">'+chk('vie','Tiếng Việt','data-lang')+chk('eng','Tiếng Anh / số','data-lang')+'</div><button type="button" class="ss-b pri ss-wide" data-ss="ocr">Nhận dạng chữ (OCR)</button><button type="button" class="ss-b ss-wide" data-ss="ocrCancel" hidden>Dừng OCR</button><div class="ss-info" data-info="ocr"></div>'+chk('showOcr','Hiện khung chữ trên trang (nhấp đúp vào khung để sửa)','data-u')+
   '<div class="ss-rev" data-rev hidden><div class="ss-zoom" data-zoom hidden><canvas></canvas><div class="ss-zi"></div></div>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="ocrNextLow" title="Tới dòng tin cậy thấp kế tiếp chưa xem (N)">Dòng cần xem kế tiếp</button><button type="button" class="ss-b" data-ss="ocrCompare" title="Chạy thêm bộ máy còn lại để so sánh từng dòng. Không tự gộp: bạn chọn bản đúng.">So sánh 2 bộ máy</button></div>'+
@@ -374,20 +374,29 @@ async function renderAt(en,limit,noCache){const pg=page(en),sl=Math.min(natural(
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
 async function planOk(id){const v=window.T17VisionEngine;if(!v||!v.host)return false;try{const r=await v.host.plan(id);return !!(r&&r.ok)}catch(e){return false}}
 // Which engine to use: the user's choice, or by scan mode (handwriting / sketch -> VietOCR when installed).
-async function engineFor(pg,want){want=want||U.ocrEngine;const hand=await planOk('t17.handwriting-vi');
+// Other installed handwriting models (third-party .t17model of type handwriting-ocr, e.g. a fine-tuned VietOCR) are
+// offered as extra engines 'hw:<module id>', next to the built-in ones, so old and new can be compared.
+let customHw=[];
+function customOpts(){return customHw.map(m=>'<option value="hw:'+esc(m.id)+'">Chữ viết tay · '+esc(m.name)+' '+esc(m.version||'')+'</option>').join('')}
+async function refreshCustomHw(){const v=window.T17VisionEngine;if(!v||!v.host||!v.host.list)return;try{const r=await v.host.list();const l=(r&&r.ok?r.value:[]).filter(m=>m.type==='handwriting-ocr'&&m.id!=='t17.handwriting-vi'&&m.state==='enabled');
+ if(JSON.stringify(l.map(m=>m.id+m.version))!==JSON.stringify(customHw.map(m=>m.id+m.version))){customHw=l;if(panel)buildPanel()}}catch(e){}}
+function engineLabel(eid){const m=customHw.find(x=>'hw:'+x.id===eid);return m?'Chữ viết tay · '+m.name:(Doc.ENGINES[eid]||Doc.engineOf(eid)).label}
+async function engineFor(pg,want){want=want||U.ocrEngine;
+ if(/^hw:/.test(want)){if(!await planOk(want.slice(3)))throw new Error('Chưa cài hoặc chưa bật module '+want.slice(3)+' (AI Module Manager)');return want}
+ const hand=await planOk('t17.handwriting-vi');
  if(want==='vietocr'){if(!hand)throw new Error('Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt (VietOCR)". Mở Cài đặt → AI Module Manager → Install (app tự tải ~40 MB, hoặc lấy từ thư mục model-packs cạnh app)');return 'vietocr'}
  if(want==='tesseract')return 'tesseract';
  return hand&&U.langs.includes('vie')&&['handwriting','sketch'].includes(pg.job.mode)?'vietocr':'tesseract'}
-async function runOcr(en,engine,onProgress){const v=V(),pg=page(en);const eid=engine||await engineFor(pg),E=Doc.ENGINES[eid];
+async function runOcr(en,engine,onProgress){const v=V(),pg=page(en);const eid=engine||await engineFor(pg),E=Object.assign({},Doc.engineOf(eid),{label:engineLabel(eid)});
  const r=await renderAt(en,Math.min(OCR_LIMIT,natural(en)*1.2|0),true);const key=(await v.imageKey(en))+':scan:'+hash(JSON.stringify(pg.job))+':'+U.langs.join('+')+':'+eid;
- const options=eid==='vietocr'?{correct:U.langs.includes('vie')}:{mode:'all',languages:U.langs};
+ const options=eid!=='tesseract'?{correct:U.langs.includes('vie')}:{mode:'all',languages:U.langs};
  const out=await v.run(E.module,r.canvas,{imageKey:key,options,onProgress});
- return Doc.fromDetections(out.detections,{engine:eid,module:out.moduleId,version:out.version,languages:out.languages||['vie'],lexicon:out.lexicon,pipeline:out.meta&&out.meta.pipeline,recogniser:out.meta&&out.meta.recogniser,ms:out.ms,sig:geomSig(pg.job)})}
+ return Doc.fromDetections(out.detections,{engine:eid,label:E.label,module:out.moduleId,version:out.version,languages:out.languages||['vie'],lexicon:out.lexicon,pipeline:out.meta&&out.meta.pipeline,recogniser:out.meta&&out.meta.recogniser,ms:out.ms,sig:geomSig(pg.job)})}
 // New reading for the page; the user's edited / confirmed lines are carried over.
 async function readPage(en,engine,onProgress){const pg=page(en),doc=await runOcr(en,engine,onProgress),c=Doc.carryOver(doc,pg.ocr);pg.ocr=doc;U.ocrSel=-1;save(en);return Object.assign(doc,{carried:c})}
 function ocrRunning(on){const b=panel&&panel.querySelector('[data-ss=ocrCancel]'),g=panel&&panel.querySelector('[data-ss=ocr]');if(b)b.hidden=!on;if(g)g.disabled=on;U.ocrBusy=on}
 const progressMsg=label=>p=>{const t=label+' · dòng '+Math.min(p.total,p.done+1)+'/'+p.total;msg(t);if(H.busy)H.busy(true,t)};
-async function ocrNow(){const en=U.entry;if(!en||U.ocrBusy)return;let eid;try{eid=await engineFor(page(en))}catch(e){msg('OCR: '+e.message);return}const E=Doc.ENGINES[eid];
+async function ocrNow(){const en=U.entry;if(!en||U.ocrBusy)return;let eid;try{eid=await engineFor(page(en))}catch(e){msg('OCR: '+e.message);return}const E={label:engineLabel(eid)};
  busy(true,'OCR · '+E.label+'…');ocrRunning(true);msg('OCR đang chạy offline ('+E.label+(eid==='tesseract'?' · '+U.langs.join(' + '):'')+')…');
  try{let o=await readPage(en,eid,progressMsg('OCR · '+E.label)),why='';
   // "Tự động" on a page Tesseract is unsure of (usually handwriting scanned as a document): read it again with
@@ -397,10 +406,11 @@ async function ocrNow(){const en=U.entry;if(!en||U.ocrBusy)return;let eid;try{ei
     o=await readPage(en,'vietocr',progressMsg('OCR · '+Doc.ENGINES.vietocr.label));Doc.attachAlt(o,t);Doc.stats(o);save(en);eid='vietocr'}
    else why=' · Trang có vẻ là chữ viết tay: cài "Handwriting OCR tiếng Việt" (Cài đặt → AI Module Manager → Install) để đọc tốt hơn nhiều'}
   if(U.entry===en){updateInfo();renderOcrList(true);drawOverlay();panel.querySelector('[data-sec=ocr]').classList.remove('closed')}
-  msg('OCR xong ('+Doc.ENGINES[eid].label+'): '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · '+o.review.low+' dòng cần xem lại'+(o.carried.kept?' · giữ '+o.carried.kept+' dòng bạn đã sửa/xác nhận':'')+why)}
+  msg('OCR xong ('+engineLabel(eid)+'): '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · '+o.review.low+' dòng cần xem lại'+(o.carried.kept?' · giữ '+o.carried.kept+' dòng bạn đã sửa/xác nhận':'')+why)}
  catch(e){msg(e.cancelled?'Đã dừng OCR':'OCR: '+e.message)}finally{busy(false);ocrRunning(false)}}
 async function compareNow(){const en=U.entry,pg=en&&page(en),o=pg&&pg.ocr;if(!o||U.ocrBusy){msg('Hãy nhận dạng trước, rồi so sánh');return}
- const other=o.engine.id==='vietocr'?'tesseract':'vietocr';if(other==='vietocr'&&!await planOk('t17.handwriting-vi')){msg('So sánh cần module "Handwriting OCR tiếng Việt (VietOCR)" (AI Module Manager)');return}
+ const other=o.engine.id==='vietocr'?'tesseract':'vietocr'; // a custom handwriting model is compared with VietOCR
+ if(other==='vietocr'&&!await planOk('t17.handwriting-vi')){msg('So sánh cần module "Handwriting OCR tiếng Việt (VietOCR)" (AI Module Manager)');return}
  const E=Doc.ENGINES[other];busy(true,'So sánh · '+E.label+'…');ocrRunning(true);
  try{const d=await runOcr(en,other,progressMsg('So sánh · '+E.label));const n=Doc.attachAlt(o,d);Doc.stats(o);save(en);if(U.entry===en){updateInfo();renderOcrList(true)}
   msg(E.label+' đọc khác ở '+n+' dòng · bấm vào dòng gợi ý dưới ô chữ để dùng bản đó. Không có gì được gộp tự động.')}
@@ -477,7 +487,8 @@ function onKeyUp(e){if(e.key===' '){U.space=false;refreshTools()}}
 
 /* ---------------- public ---------------- */
 function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=stageHTML();hint=stage.querySelector('.ss-hint');panel.classList.add('ss-panel');panel.innerHTML=panelHTML();bindStage();bindPanel();buildPanel();registerKeys(window.T17Keys);
- return {setActive(on){U.active=!!on;if(on){U.zoom='fit';buildPanel();render()}else{setHint('');hideLoupe()}},
+ refreshCustomHw();
+ return {setActive(on){U.active=!!on;if(on){U.zoom='fit';buildPanel();render();refreshCustomHw()}else{setHint('');hideLoupe()}},
   setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel();updateUndo();if(H.onHistory)H.onHistory()}render()},
   forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,undo,redo,
   // Project files: a page's scan job, OCR text and undo history.

@@ -1,10 +1,14 @@
-import torch, math, json
+import torch, math, json, os, sys
+# usage: python export_onnx.py [weights.pth | fine-tuned best.pt] [out_dir]   (defaults: pretrained, current folder)
+W = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../.cache/bench/vietocr/vgg_transformer.pth')
+OUT = sys.argv[2] if len(sys.argv) > 2 else '.'
+os.makedirs(OUT, exist_ok=True)
 import torch.nn.functional as F
 from vietocr.tool.config import Cfg
 from vietocr.tool.translate import build_model
 arch='vgg_transformer'
-cfg=Cfg.load_config_from_name(arch); cfg['weights']='/home/user/t17sketchstudio/.cache/bench/vietocr/%s.pth'%arch; cfg['device']='cpu'; cfg['cnn']['pretrained']=False
-model,vocab=build_model(cfg); model.load_state_dict(torch.load(cfg['weights'],map_location='cpu')); model.eval()
+cfg=Cfg.load_config_from_name(arch); cfg['weights']=W; cfg['device']='cpu'; cfg['cnn']['pretrained']=False
+model,vocab=build_model(cfg); sd=torch.load(cfg['weights'],map_location='cpu',weights_only=False); model.load_state_dict(sd['model'] if isinstance(sd,dict) and 'model' in sd else sd); model.eval()
 for p_ in model.parameters(): p_.requires_grad_(False)
 LT=model.transformer; T=LT.transformer; E=LT.d_model; H=T.encoder.layers[0].self_attn.num_heads; hd=E//H
 def mha(q,k,v,m,mask=None):
@@ -38,7 +42,7 @@ with torch.no_grad():
     # check against the original
     ref=LT.forward_encoder(model.cnn(img)); print('enc diff',float((ref-mem).abs().max()))
     tgt=torch.LongTensor([[1],[50],[60]]); o,_=LT.forward_decoder(tgt,ref); print('dec diff',float((torch.softmax(o[:,-1],-1)-Dec()(tgt,mem)).abs().max()))
-    torch.onnx.export(Enc(),img,'enc.onnx',input_names=['img'],output_names=['memory'],dynamic_axes={'img':{3:'w'},'memory':{0:'s'}},opset_version=17,dynamo=False)
-    torch.onnx.export(Dec(),(tgt,mem),'dec.onnx',input_names=['tgt','memory'],output_names=['prob'],dynamic_axes={'tgt':{0:'t'},'memory':{0:'s'}},opset_version=17,dynamo=False)
-json.dump({'chars':cfg['vocab'],'height':cfg['dataset']['image_height'],'min_w':cfg['dataset']['image_min_width'],'max_w':cfg['dataset']['image_max_width']},open('vocab.json','w'),ensure_ascii=False)
+    torch.onnx.export(Enc(),img,os.path.join(OUT,'enc.onnx'),input_names=['img'],output_names=['memory'],dynamic_axes={'img':{3:'w'},'memory':{0:'s'}},opset_version=17,dynamo=False)
+    torch.onnx.export(Dec(),(tgt,mem),os.path.join(OUT,'dec.onnx'),input_names=['tgt','memory'],output_names=['prob'],dynamic_axes={'tgt':{0:'t'},'memory':{0:'s'}},opset_version=17,dynamo=False)
+json.dump({'chars':cfg['vocab'],'height':cfg['dataset']['image_height'],'min_w':cfg['dataset']['image_min_width'],'max_w':cfg['dataset']['image_max_width']},open(os.path.join(OUT,'vocab.json'),'w'),ensure_ascii=False)
 print('ok')

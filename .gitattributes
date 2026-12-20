@@ -1,0 +1,2 @@
+# Benchmark labels and split lists are data: keep them byte-exact (LF) on Windows checkouts too.
+bench/** text eol=lf
