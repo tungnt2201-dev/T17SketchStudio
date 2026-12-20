@@ -30,3 +30,11 @@ test('toolbar wraps to a second row instead of clipping buttons on narrow or zoo
 test('Ctrl+Shift+L also resets an accidental window zoom in the desktop app',()=>{
   assert.match(read('electron/main.cjs'),/before-input-event[\s\S]*setZoomFactor\(1\)/);
 });
+test('menu bar never clips its drop-down menus (v0.10 regression: Tệp/Chỉnh sửa/Xem did nothing)',()=>{
+  const html=read('index.html');
+  const rule=html.match(/#menubar\{[^}]*\}/)[0];
+  assert.doesNotMatch(rule,/overflow\s*:\s*(hidden|clip|auto|scroll)/,'#menubar must not clip .dd (absolute, below the 38px bar)');
+  assert.match(rule,/position:relative;z-index:\d+/,'menus must stack above the toolbar');
+  const js=read('app.js');
+  assert.match(js,/m\.dataset\.hoverOpen='1'/,'a menu opened by hover must not be closed by the click that follows');
+});
