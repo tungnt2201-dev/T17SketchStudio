@@ -72,6 +72,24 @@ Processing is non-destructive: the original photo is never changed; each image k
 [docs/SMART_SCAN.md](docs/SMART_SCAN.md); measured quality on handwriting and technical-drawing test pages:
 [docs/SMART_SCAN_REPORT.md](docs/SMART_SCAN_REPORT.md); Electron end-to-end run: [docs/SMART_SCAN_E2E.md](docs/SMART_SCAN_E2E.md).
 
+## Ghép văn bản / Doc Compose (F5, new in v0.13)
+
+A fifth mode gathers pieces from several photos onto one page: text lines, headings, stamps, signatures,
+picture details. Each piece becomes a layer, Photoshop style. Classical image processing, all on the computer.
+
+| Step | What it does |
+|---|---|
+| Cut | Pick a photo in the film strip, press `G`, drag a rectangle (`M`) or draw a lasso (`L`), press `Enter`. The piece lands on the page at the same relative place as on its photo. Cut from the original photo or from the Smart Scan-cleaned page |
+| Colour to transparent | On by default: the paper colour (auto-detected near-white, or exactly white) becomes transparent. It works like "Color to Alpha": ink is un-mixed from the paper, so text edges carry no white halo; lighter-than-paper spots (uneven light) count as paper. Pick another colour with the eyedropper (`I`), presets white / black / ivory; tolerance and edge softness sliders |
+| Layers | Move (drag, arrows, Shift = 10×), scale and rotate with handles (Shift = 15° steps), flip, show / hide, lock, rename, duplicate, reorder, delete |
+| Blend modes | Normal, Multiply, Darken, Color Burn, Screen, Lighten, Color Dodge, Overlay, Soft Light, Hard Light, Difference, Exclusion, Hue, Saturation, Color, Luminosity (W3C compositing formulas, same as Photoshop). New cuts use Multiply |
+| Colour | Hue / Saturation / Lightness, R / G / B, brightness / contrast, invert, re-ink (dark strokes take a chosen ink colour: blue, black, stamp red…) |
+| Page | A4 / A5 / A3 / Letter / square / screen at 300 dpi, portrait or landscape, paper colour, transparent, or a photo as background (cover / contain / stretch, or page size = photo size) |
+| Output | PNG (keeps transparency), JPG, PDF, or "add to film strip" to use the page in Studio, Sketch Focus or Smart Scan. Saved with the project (`.t17proj`, pieces + undo history) |
+
+Code: `compose/compose-core.js` (pixel maths, geometry, documents; Node-tested in `tests/compose.test.cjs`),
+`compose/compose-ui.js`, `compose/compose-ui.css`. Electron end-to-end: `xvfb-run -a node scripts/compose-smoke.cjs [shotsDir]`.
+
 ## What changed in v0.3
 
 v0.2 computed every pixel independently from three numbers (darkness, one Sobel edge, a blur difference)

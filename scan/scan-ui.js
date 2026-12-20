@@ -480,6 +480,8 @@ function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=sta
  return {setActive(on){U.active=!!on;if(on){U.zoom='fit';buildPanel();render()}else{setHint('');hideLoupe()}},
   setImage(en){if(U.entry!==en){U.entry=en;U.pendingCrop=null;U.zoom='fit';if(en)page(en);buildPanel();updateUndo();if(H.onHistory)H.onHistory()}render()},
   forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,undo,redo,
+  // Doc Compose: the cleaned page as a source to cut text from (same settings as the Smart Scan export)
+  async cleanCanvas(en){return (await renderAt(en,Math.min(4000,natural(en)),false)).canvas},jobSig(en){return en&&en.scan?JSON.stringify(en.scan.job):'default'},
   // Project files: a page's scan job, OCR text and undo history.
   serializePage(en){const pg=en&&en.scan;if(!pg)return null;return {v:1,job:pg.job,ocr:pg.ocr||null,detected:pg.detected||null,history:pg.hist?pg.hist.serialize():pg.histData||null}},
   loadPage(en,d){if(!en||!d||d.v!==1||!d.job)return false;const job=Object.assign(Scan.defaultJob(d.job.mode||'document'),d.job);
