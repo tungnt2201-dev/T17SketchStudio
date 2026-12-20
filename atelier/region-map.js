@@ -48,6 +48,8 @@ function fillCapsule(a,W,H,p,q,r,val){
 }
 function fillShape(a,W,H,s){
   if(!s)return;
+  if(s.type==='stroke'){paintBrush(a,W,H,[s]);return} // brush / eraser stroke, applied in drawing order
+  if(s.erase){const t=new Float32Array(a.length);fillShape(t,W,H,Object.assign({},s,{erase:false}));for(let i=0;i<a.length;i++)if(t[i]>0)a[i]*=1-t[i];return} // lasso eraser
   if(s.type==='polygon'||s.type==='lasso')fillPoly(a,W,H,s.points);
   else if(s.type==='ellipse')fillEllipse(a,W,H,s.cx,s.cy,s.rx,s.ry);
   else if(s.type==='rect')fillRect(a,W,H,s.x0,s.y0,s.x1,s.y1);
@@ -164,5 +166,20 @@ function keyOf(scene,regions){
   return (hsh>>>0).toString(36)+':'+s.length;
 }
 
-Object.assign(A,{buildRegionMap:build,regionSummary:summary,regionKey:keyOf,_raster:{fillPoly,fillEllipse,fillRect,fillCapsule,paintBrush}});
+/* Regions from a project file / JSON: keep known fields only, clamp numbers, cap sizes. */
+function sanitizeRegions(list){
+  const num=(v,lo,hi,d)=>{v=+v;return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d},pt=p=>Array.isArray(p)?[num(p[0],-.5,1.5,0),num(p[1],-.5,1.5,0)]:[0,0];
+  const out=[];for(const r of Array.isArray(list)?list.slice(0,64):[]){if(!r||typeof r!=='object'||!A.CLASSES.includes(r.cls))continue;
+    const shapes=[];for(const sh of Array.isArray(r.shapes)?r.shapes.slice(0,400):[]){if(!sh||!['lasso','polygon','ellipse','rect','stroke'].includes(sh.type))continue;
+      const o={type:sh.type};if(sh.erase)o.erase=true;
+      if(sh.type==='ellipse')Object.assign(o,{cx:num(sh.cx,-.5,1.5,.5),cy:num(sh.cy,-.5,1.5,.5),rx:num(sh.rx,0,2,.1),ry:num(sh.ry,0,2,.1)});
+      else if(sh.type==='rect')Object.assign(o,{x0:num(sh.x0,-.5,1.5,0),y0:num(sh.y0,-.5,1.5,0),x1:num(sh.x1,-.5,1.5,1),y1:num(sh.y1,-.5,1.5,1)});
+      else{o.points=(Array.isArray(sh.points)?sh.points.slice(0,4000):[]).map(pt);if(sh.type==='stroke')o.r=num(sh.r,.001,.2,.02)}
+      shapes.push(o)}
+    const pol={};if(r.policy&&typeof r.policy==='object')for(const k of A.KEYS)if(r.policy[k]!=null&&Number.isFinite(+r.policy[k]))pol[k]=num(r.policy[k],0,1,0);
+    out.push({id:String(r.id||('r'+out.length)).slice(0,40),name:String(r.name||'').slice(0,60),cls:r.cls,shapes,base:r.base?String(r.base).slice(0,80):null,
+      policy:Object.keys(pol).length?pol:null,artist:typeof r.artist==='string'&&/^[a-z]{2,20}$/.test(r.artist)?r.artist:null,hidden:!!r.hidden,feather:num(r.feather,0,.08,.006)})}
+  return out;
+}
+Object.assign(A,{ANIMAL_LABELS,sanitizeRegions,buildRegionMap:build,regionSummary:summary,regionKey:keyOf,_raster:{fillPoly,fillEllipse,fillRect,fillCapsule,paintBrush}});
 })(typeof globalThis!=='undefined'?globalThis:this);

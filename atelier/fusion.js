@@ -68,7 +68,7 @@ function mix(a,b,m,k,N){const o=new Uint8ClampedArray(a.length);for(let i=0,j=0;
    (2) higher in the frame tends to be farther (ground plane); (3) recognised people, animals, hands, objects and
    text are foreground. Smooth result at working resolution. */
 function estimateDepth(S,map){
-  return S.cache.get('at-depth:'+(map?A.regionKey({objects:[]},[]):'')+(map?map.layers.length:0),()=>{
+  return S.cache.get('at-depth:'+(map?map.layers.map(l=>l.cls+(l.id||'')+l.weight.toFixed(3)).join(','):''),()=>{
     const {w,h,N,u}=S,L=S.lum(),hp=new Float32Array(N),b=E.gaussian(L,w,h,1.2*u);
     for(let i=0;i<N;i++)hp[i]=Math.abs(L[i]-b[i]);
     const tex=E.gaussian(hp,w,h,12*u),hi=E.percentile(tex,.95,true)||1,d=new Float32Array(N);

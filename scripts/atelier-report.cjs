@@ -15,7 +15,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? proces
 const PHOTOS = path.resolve(arg('--photos', path.join(ROOT, '.cache', 'atelier', 'photos')));
 const OUT = path.resolve(arg('--out', path.join(ROOT, '.cache', 'atelier', 'out')));
 const REPORT = arg('--report', null);
-const { F, ctx } = H.load(); const A = ctx.T17Atelier;
+const { F, ctx } = H.load(); const A = ctx.T17Atelier, E = ctx.T17Engine;
 const ARTISTS = (arg('--artists', '') || F.groups.find(g => g.id === 'artist').styles.join(',')).split(',');
 const GROUPS = { 'Khuôn mặt': ['face', 'brows', 'nose', 'eyes', 'lips'], 'Mắt': ['eyes'], 'Môi': ['lips'], 'Bàn tay': ['hand'], 'Cơ thể (pose)': ['person'], 'Động vật': ['animal', 'animalDetail'], 'Chữ / số': ['text'], 'Vật thể': ['object'] };
 fs.mkdirSync(OUT, { recursive: true });
@@ -51,6 +51,35 @@ async function ocrLegibility(results) {
   await w.terminate(); return { gt, out };
 }
 
+/* P3 demonstrations on the comparison photos (same seed / parameters, only the P3 feature differs). */
+function p3Demos() {
+  const load = n => { const f = path.join(PHOTOS, n + '.png'); if (!fs.existsSync(f)) return null; return { img: PNG.decode(fs.readFileSync(f)), scene: JSON.parse(fs.readFileSync(f.replace(/\.png$/, '.scene.json'), 'utf8')) }; };
+  const out = [], save = (key, panels) => { const ph = 420, ps = panels.map(p => resize(p, Math.round(p.width * ph / p.height), ph)), file = path.join(OUT, 'p3_' + key + '.png'); fs.writeFileSync(file, PNG.encode(side(ps, 8))); return file; };
+  let P = load('06_cat');
+  if (P) { const at = { mode: 'assisted', scene: P.scene }, a = F.renderImageData(P.img, 'vangogh', { atelier: at }), m = F.renderImageData(P.img, 'monet', { atelier: at });
+    const f = F.renderImageData(P.img, 'vangogh', { atelier: Object.assign({}, at, { fuse: { artist: 'monet', amount: .45, harmonize: .6 } }) });
+    const d = (x, y) => H.meanAbsDiff(x, y).toFixed(1);
+    out.push({ title: 'Artist Fusion · Van Gogh + 45% Monet (06_cat)', note: 'Van Gogh | pha | Monet. Bức pha khác cả hai bức gốc ít hơn chúng khác nhau: là hai họa sĩ chia nhau từng mảng, không phải phong cách thứ ba.',
+      rows: { head: ['Van Gogh ↔ Monet', 'Pha ↔ Van Gogh', 'Pha ↔ Monet'], body: [['chênh lệch trung bình (0..255)', d(a, m), d(f, a), d(f, m)]] }, file: save('fusion_cat', [a, f, m]), jpg: 'p3_fusion_cat.jpg' }); }
+  P = load('01_portrait');
+  if (P) { const face = P.scene.objects.find(o => o.kind === 'face'); if (face) {
+    const at = { mode: 'directed', scene: P.scene }, base = F.renderImageData(P.img, 'vangogh', { atelier: Object.assign({}, at, { regions: [] }) });
+    const reg = [{ id: 'bg', cls: 'background', name: 'Nền', shapes: [{ type: 'lasso', points: [[0, 0], [1, 0], [1, .45], [0, .45]] }], base: null, artist: 'hokusai', policy: { abstraction: .9 } }];
+    const r = F.renderImageData(P.img, 'vangogh', { atelier: Object.assign({}, at, { regions: reg }) }), w = P.img.width, h = P.img.height;
+    const top = new Float32Array(w * h), low = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (y < h * .4) top[y * w + x] = 1; if (y > h * .55) low[y * w + x] = 1; }
+    out.push({ title: 'Region Directed · nền phía trên vẽ theo Hokusai trong bức Van Gogh (01_portrait)', note: 'Ảnh gốc | Van Gogh | Van Gogh + vùng “Nền” (khoanh Lasso) giao cho Hokusai. Vùng vẽ tay được tin hoàn toàn; nửa dưới gần như không đổi.',
+      rows: { head: ['Δ trong vùng', 'Δ ngoài vùng (nửa dưới)'], body: [['so với bức Van Gogh', Mx.diff(base, r, top).toFixed(1), Mx.diff(base, r, low).toFixed(1)]] }, file: save('region_artist', [P.img, base, r]), jpg: 'p3_region_artist.jpg' }); } }
+  P = load('07_architecture');
+  if (P) { const at = { mode: 'assisted', scene: P.scene }, a = F.renderImageData(P.img, 'monet', { atelier: at }), d = F.renderImageData(P.img, 'monet', { atelier: Object.assign({}, at, { depth: 1 }) }), w = P.img.width, h = P.img.height;
+    const D = A.depth.estimate(E.scene(P.img), null), dv = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+    for (let i = 0; i < w * h; i++) { const v = Math.round(255 * (1 - D[i])); dv.data[4 * i] = dv.data[4 * i + 1] = dv.data[4 * i + 2] = v; dv.data[4 * i + 3] = 255; }
+    const far = new Float32Array(w * h), near = new Float32Array(w * h); for (let i = 0; i < w * h; i++) { if (D[i] > .6) far[i] = 1; if (D[i] < .35) near[i] = 1; }
+    out.push({ title: 'Độ sâu ước lượng · Monet (07_architecture)', note: 'Bản đồ độ sâu ước lượng (sáng = gần) | Monet | Monet + phối cảnh xa gần 100%. Đây là ước lượng từ độ nét và vị trí, không phải model độ sâu.',
+      rows: { head: ['Δ vùng xa', 'Δ vùng gần', 'SSIM xa (không → có)'], body: [['so với Monet', Mx.diff(a, d, far).toFixed(1), Mx.diff(a, d, near).toFixed(1), Mx.ssim(a, P.img, far).toFixed(3) + ' → ' + Mx.ssim(d, P.img, far).toFixed(3)]] }, file: save('depth_arch', [dv, a, d]), jpg: 'p3_depth_arch.jpg' }); }
+  for (const d of out) console.log('P3', d.title, JSON.stringify(d.rows && d.rows.body));
+  return out;
+}
+
 (async () => {
   const files = fs.readdirSync(PHOTOS).filter(f => /\.png$/i.test(f) && fs.existsSync(path.join(PHOTOS, f.replace(/\.png$/, '.scene.json')))).sort();
   const rows = [], timings = [], ocrIn = {}; let textBox = null;
@@ -76,10 +105,15 @@ async function ocrLegibility(results) {
       const ph = 420, pw = Math.round(box.w * ph / box.h), panels = [img, classic, sem].map(x => resize(crop(x, box), pw, ph));
       fs.writeFileSync(path.join(OUT, name + '_' + id + '_compare.png'), PNG.encode(side(panels, 8)));
       if (name === '08_text_menu') { const tb = map.layers.filter(l => l.cls === 'text'); if (tb.length) { textBox = bboxOf(Mx.classMask(map, ['text']), w, h, .25); textBox = { x: 20, y: Math.max(0, textBox.y - 10), w: w - 40, h: Math.min(h - textBox.y + 10, 250) }; }
-        const board = { x: 30, y: h - 240, w: w - 60, h: 210 }; ocrIn.original = crop(img, board); ocrIn[id + ' Classic'] = crop(classic, board); ocrIn[id + ' Semantic'] = crop(sem, board); }
+        const board = { x: 30, y: h - 240, w: w - 60, h: 210 }; ocrIn.original = crop(img, board); ocrIn[id + ' Classic'] = crop(classic, board); ocrIn[id + ' Semantic'] = crop(sem, board);
+        // P3: the user lassos the whole board as a text region (OCR found only the first line)
+        const lb = [[board.x / w, board.y / h], [(board.x + board.w) / w, board.y / h], [(board.x + board.w) / w, (board.y + board.h) / h], [board.x / w, (board.y + board.h) / h]];
+        const dir = F.renderImageData(img, id, { atelier: { mode: 'directed', scene, regions: [{ id: 'board', cls: 'text', name: 'Bảng menu', shapes: [{ type: 'lasso', points: lb }] }] } });
+        ocrIn[id + ' Region Directed'] = crop(dir, board); fs.writeFileSync(path.join(OUT, name + '_' + id + '_directed.png'), PNG.encode(dir)); }
       console.log(name, id, 'classic', t1 - t0, 'ms · semantic', t2 - t1, 'ms ·', Object.entries(reg).map(([g, r]) => g + ' SSIM ' + f3(r.ssimC) + '→' + f3(r.ssimS)).join(' · '), '· ngoài vùng Δ', f3(rows[rows.length - 1].outside));
     }
   }
+  const p3 = p3Demos();
   const ocr = Object.keys(ocrIn).length ? await ocrLegibility(ocrIn) : null;
   if (ocr) for (const [k, v] of Object.entries(ocr.out)) console.log('OCR', k, 'CER', f3(v.cer), '·', v.text);
   fs.writeFileSync(path.join(OUT, 'metrics.json'), JSON.stringify({ rows, timings, ocr }, null, 1));
@@ -101,6 +135,10 @@ async function ocrLegibility(results) {
     for (const [k, v] of Object.entries(ocr.out)) L.push('| ' + k + ' | ' + f3(v.cer) + ' | `' + v.text.replace(/\|/g, '/').slice(0, 90) + '` |'); L.push(''); }
   L.push('## Thời gian dựng (Node, 1 luồng CPU, máy kiểm thử)', '', '| Ảnh | Họa sĩ | MP | Classic | Semantic | Số nét |', '|---|---|---|---|---|---|');
   for (const t of timings) L.push('| ' + t.name + ' | ' + F.info(t.id).label + ' | ' + t.mp + ' | ' + t.classic + ' ms | ' + t.sem + ' ms | ' + t.strokes + ' |');
+  if (p3.length) { L.push('', '## P3: Region Directed, Artist Fusion, độ sâu ước lượng', '');
+    for (const d of p3) { L.push('**' + d.title + '** · ' + d.note, '');
+      if (d.rows) { L.push('| | ' + d.rows.head.join(' | ') + ' |', '|---|' + d.rows.head.map(() => '---').join('|') + '|'); for (const r of d.rows.body) L.push('| ' + r.join(' | ') + ' |'); L.push(''); }
+      if (fs.existsSync(path.join(path.dirname(path.resolve(REPORT)), 'atelier', d.jpg))) L.push('![' + d.jpg + '](atelier/' + d.jpg + ')', ''); else L.push('Ảnh: `' + path.relative(ROOT, d.file) + '`', ''); } }
   const imgDir = path.join(path.dirname(path.resolve(REPORT)), 'atelier'), jpgs = fs.existsSync(imgDir) ? fs.readdirSync(imgDir).filter(f => /^\d\d_.*\.jpg$/.test(f)).sort() : [];
   L.push('', '## Ảnh so sánh', '', 'Mỗi ảnh: **gốc | Classic | Semantic Assisted**, phóng to quanh vùng chính, cùng họa sĩ và tham số. Bản đầy đủ do script ghi vào `' + path.relative(ROOT, OUT) + '`.', '');
   for (const f of jpgs) L.push('**' + f.replace(/\.jpg$/, '') + '**', '', '![' + f + '](atelier/' + f + ')', '');

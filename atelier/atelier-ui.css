@@ -18,3 +18,8 @@ canvas.at-ov{position:absolute;left:0;top:0;pointer-events:none;image-rendering:
 .at-legend span{display:inline-flex;align-items:center;gap:5px}.at-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
 /* four tabs (Phong cách · Điều chỉnh · Semantic · Atelier) must fit the 318 px side panel */
 .tabs button{flex:1 1 auto;min-width:0;gap:4px;padding:0 4px;font-size:12px;white-space:nowrap}.tabs button svg.i{display:none}
+/* Region Directed: drawing layer over the picture and the region editor */
+canvas.at-draw{position:absolute;left:0;top:0;z-index:4;touch-action:none}
+.at-tools{margin-top:8px}.at-tools .ib:disabled{opacity:.45}
+.at-region-edit input.sel,.at-region-edit select,.at-fusion select{width:100%;margin-bottom:6px}
+.at-own{margin-bottom:6px}.at-draw-note{color:#e3c55b}

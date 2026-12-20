@@ -134,3 +134,63 @@ test('P2: Hokusai prints and Qi Baishi ink paintings react to the policy (backgr
   const hk = render('hokusai', { mode: 'assisted', scene: sc }), hk2 = render('hokusai', { mode: 'assisted', scene: sc, policy: { classes: { face: { edge: 0, detail: 0, protect: 0 }, eyes: { edge: 0, detail: 0, protect: 0 } } } });
   assert(Mx.diff(hk, hk2, face) > Mx.diff(hk, hk2, bg), 'face rule changes the face');
 });
+
+/* ---------- P3: Region Directed, Artist Fusion, estimated depth ---------- */
+const lasso = (x0, y0, x1, y1) => ({ type: 'lasso', points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
+const inBox = (x0, y0, x1, y1) => maskOf((x, y) => x / W > x0 && x / W < x1 && y / Hh > y0 && y / Hh < y1);
+
+test('P3: own regions: lasso, brush and eraser apply in drawing order; JSON from a project is sanitised', () => {
+  const r = { id: 'r1', cls: 'text', shapes: [lasso(.1, .1, .5, .5), { type: 'stroke', points: [[.1, .3], [.5, .3]], r: .03, erase: true }, lasso(.2, .2, .3, .4)], feather: 0 };
+  const m = A.buildRegionMap(null, [r], W, Hh), L = m.layers[0];
+  assert.equal(L.cls, 'text'); assert(L.manual); assert.equal(L.weight, 1, 'manual regions are fully trusted');
+  assert(A.meanIn(L.alpha, inBox(.12, .12, .48, .2)) > .9, 'lasso fills');
+  assert(A.meanIn(L.alpha, inBox(.35, .29, .45, .31)) < .1, 'eraser stroke removes');
+  assert(A.meanIn(L.alpha, inBox(.22, .28, .28, .32)) > .9, 'a lasso drawn after the eraser adds back');
+  const s = A.sanitizeRegions([{ id: 'x', cls: 'eyes', name: 'a'.repeat(99), shapes: [{ type: 'stroke', points: [[9, -9]], r: 5 }, { type: 'evil', code: 'x' }], policy: { protect: 3, nope: 1 }, artist: 'monet', hidden: 0 }, { cls: 'nope' }, null]);
+  assert.equal(s.length, 1); assert.equal(s[0].name.length, 60); assert.equal(s[0].shapes.length, 1); assert.deepEqual(s[0].shapes[0].points[0], [1.5, -.5]); assert.equal(s[0].shapes[0].r, .2);
+  assert.deepEqual(s[0].policy, { protect: 1 }); assert.equal(s[0].artist, 'monet'); assert.equal(s[0].hidden, false);
+  const base = A.buildRegionMap(faceScene(.95), [{ id: 'b', cls: 'hair', base: 'f1', shapes: [] }], W, Hh).layers.find(l => l.manual);
+  assert(A.meanIn(base.alpha, face) > .8, 'a region can start from a recognised one');
+});
+
+test('P3: Region Directed: a drawn text region protects letters the recognition missed; nothing else changes', () => {
+  const img = H.makeImage(W, Hh, (x, y) => { const card = x > W * .15 && x < W * .85 && y > Hh * .35 && y < Hh * .65; if (!card) return [90 + (x % 23) * 2, 120, 80 + (y % 17) * 3];
+    const bar = y > Hh * .45 && y < Hh * .55 && (Math.floor(x / 6) % 3 === 0); return bar ? [25, 25, 30] : [235, 230, 220]; });
+  const letters = inBox(.2, .44, .8, .56), outside = inBox(0, 0, .1, .3);
+  const reg = [{ id: 't', cls: 'text', shapes: [lasso(.18, .4, .82, .6)] }];
+  for (const id of ARTISTS) {
+    const cl = F.renderImageData(img, id, { atelier: { mode: 'classic' } }), as = F.renderImageData(img, id, { atelier: { mode: 'assisted', regions: reg } }), dr = F.renderImageData(img, id, { atelier: { mode: 'directed', regions: reg } });
+    assert.equal(H.meanAbsDiff(as, cl), 0, id + ': own regions only count in Region Directed');
+    const sc = Mx.ssim(cl, img, letters), sd = Mx.ssim(dr, img, letters);
+    assert(sd > sc + .05, id + ' letters SSIM ' + sc.toFixed(3) + ' -> ' + sd.toFixed(3));
+    assert(Mx.diff(cl, dr, outside) < 2, id + ' far outside the region unchanged');
+  }
+});
+
+test('P3: Artist Fusion: whole picture and per region, deterministic, amount 0 = off, colours harmonised', () => {
+  const base = { mode: 'assisted', scene: faceScene(.95) }, plain = render('vangogh', base);
+  assert.equal(H.meanAbsDiff(render('vangogh', Object.assign({}, base, { fuse: { artist: 'monet', amount: 0 } })), plain), 0);
+  const f1 = render('vangogh', Object.assign({}, base, { fuse: { artist: 'monet', amount: .5, harmonize: .6 } })), f2 = render('vangogh', Object.assign({}, base, { fuse: { artist: 'monet', amount: .5, harmonize: .6 } }));
+  assert.equal(H.meanAbsDiff(f1, f2), 0, 'deterministic'); assert(H.meanAbsDiff(f1, plain) > 2, 'the second artist shows');
+  assert.deepEqual(A.lastInfo.fusion, ['monet']);
+  const monet = render('monet', base), dP = H.meanAbsDiff(f1, plain), dM = H.meanAbsDiff(f1, monet), dPM = H.meanAbsDiff(plain, monet);
+  assert(dP < dPM && dM < dPM, 'a mix of both paintings, not a third style');
+  // per region: inside the region Hokusai, outside untouched
+  const box = inBox(.05, .7, .45, .98), far = inBox(.6, .05, .95, .3), reg = [{ id: 'h', cls: 'clothes', artist: 'hokusai', shapes: [lasso(.05, .7, .45, .98)] }];
+  const d0 = render('vangogh', { mode: 'directed', scene: faceScene(.95), regions: reg.map(r => Object.assign({}, r, { artist: null })) }), d1 = render('vangogh', { mode: 'directed', scene: faceScene(.95), regions: reg });
+  assert(Mx.diff(d0, d1, box) > 8, 'region painted by the other artist'); assert(Mx.diff(d0, d1, far) < 1, 'rest of the painting unchanged');
+  // harmonize pulls the colour statistics of the other painting towards the main one
+  const N = W * Hh, mean = (im) => { let s = 0; for (let i = 0; i < N; i++) s += im.data[4 * i + 2] - im.data[4 * i]; return s / N; };
+  const h0 = render('vangogh', Object.assign({}, base, { fuse: { artist: 'qibaishi', amount: 1, harmonize: 0 } })), h1 = render('vangogh', Object.assign({}, base, { fuse: { artist: 'qibaishi', amount: 1, harmonize: 1 } }));
+  assert(Math.abs(mean(h1) - mean(plain)) < Math.abs(mean(h0) - mean(plain)), 'harmonised colours are closer to the main painting');
+});
+
+test('P3: estimated depth (heuristic): far / smooth / high areas get softer, recognised subjects stay sharp; 0 = off', () => {
+  const img = H.makeImage(W, Hh, (x, y) => y < Hh * .5 ? [150 + 20 * Math.sin(x / 40), 170, 200] : [80 + ((x * 7 + y * 13) % 50), 110 + ((x * 3) % 40), 60]);
+  const S0 = { atelier: { mode: 'assisted', scene: { objects: [] } } };
+  const a = F.renderImageData(img, 'vangogh', S0), b = F.renderImageData(img, 'vangogh', { atelier: { mode: 'assisted', scene: { objects: [] }, depth: 0 } });
+  assert.equal(H.meanAbsDiff(a, b), 0);
+  const d = F.renderImageData(img, 'vangogh', { atelier: { mode: 'assisted', scene: { objects: [] }, depth: 1 } });
+  const top = inBox(0, 0, 1, .4), bottom = inBox(0, .6, 1, 1);
+  assert(Mx.diff(a, d, top) > Mx.diff(a, d, bottom), 'far (top, smooth) changes more than near (bottom, textured)');
+});

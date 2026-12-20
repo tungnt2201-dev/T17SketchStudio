@@ -127,53 +127,84 @@ Chuỗi đúng: `CÀ PHÊ SỮA ĐÁ 29.000đ Mở cửa 6:30 - 22:00 · ĐT 090
 | original | 0.102 | `/ CÀ PHÊ SUA ĐÁ 29.000đ 1 Mở cửa 6:30 - 22:00 - ĐT 0905 123 456` |
 | vangogh Classic | 0.712 | `/ CA PHE Sữa ĐÁ 29.000đ Hh Mộ cửa 6 30- 33 09- Đ7 9905 123456 q —— _ — SS = = => J` |
 | vangogh Semantic | 0.186 | `CÀ PHÊ SỮA ĐÁ 29.000đ : / MG cửa 6 30 - 22 00 - OT 9905 123456` |
+| vangogh Region Directed | 0.085 | `/ CA PHÊ SUA ĐÁ 29.000đ Mở cửa 6:30 - 22:00 - ĐT 0905 123 456` |
 | monet Classic | 1.000 | `` |
 | monet Semantic | 0.729 | `/ CA PHÊ SUA DA 29.000đ /` |
+| monet Region Directed | 0.068 | `CÀ PHÊ SỮA ĐÁ 29.000đ / Mở cửa 6:30 - 22:00 - DT 0905 123 456` |
 | hokusai Classic | 0.695 | `I CÀ PH S0A ĐÁ 29. ood = / SH ee` |
 | hokusai Semantic | 0.102 | `Í CÀ PHÊ SUA ĐÁ 29.000đ / Mở cửa 6:30 - 22:00 - ĐT 0905 123 456` |
+| hokusai Region Directed | 0.085 | `/ CA PHÊ SUA ĐÁ 29.000đ Mở cửa 6:30 - 22:00 - ĐT 0905 123 456` |
 | qibaishi Classic | 0.305 | `CAPRESUADA 29.0006 > Mở cua 6:30 22:00 DT 0905 123 456` |
 | qibaishi Semantic | 0.169 | `CA PHÊ SUA ĐÁ 29.000đ ay Mở cửa ®30 - 22:00 DT 0905 123 456` |
+| qibaishi Region Directed | 0.068 | `1 CÀ PHÊ SUA ĐÁ 29.000đ Mở cửa 6:30 - 22:00 - ĐT 0905 123 456` |
 
 ## Thời gian dựng (Node, 1 luồng CPU, máy kiểm thử)
 
 | Ảnh | Họa sĩ | MP | Classic | Semantic | Số nét |
 |---|---|---|---|---|---|
-| 01_portrait | Van Gogh | 1.21 | 3267 ms | 3752 ms | 10780 |
-| 01_portrait | Monet | 1.21 | 2639 ms | 4049 ms | 23725 |
-| 01_portrait | Hokusai | 1.21 | 3007 ms | 3928 ms | 0 |
-| 01_portrait | Tề Bạch Thạch | 1.21 | 3224 ms | 4447 ms | 1878 |
-| 02_hand_thumb | Van Gogh | 0.76 | 2628 ms | 2687 ms | 7132 |
-| 02_hand_thumb | Monet | 0.76 | 1574 ms | 2404 ms | 22843 |
-| 02_hand_thumb | Hokusai | 0.76 | 1818 ms | 1973 ms | 0 |
-| 02_hand_thumb | Tề Bạch Thạch | 0.76 | 2053 ms | 2246 ms | 469 |
-| 03_hand_victory | Van Gogh | 0.77 | 2623 ms | 2587 ms | 7697 |
-| 03_hand_victory | Monet | 0.77 | 1585 ms | 2194 ms | 23070 |
-| 03_hand_victory | Hokusai | 0.77 | 1697 ms | 1875 ms | 0 |
-| 03_hand_victory | Tề Bạch Thạch | 0.77 | 2051 ms | 3071 ms | 660 |
-| 04_pose_beach | Van Gogh | 0.96 | 3718 ms | 3054 ms | 5204 |
-| 04_pose_beach | Monet | 0.96 | 1909 ms | 2787 ms | 16395 |
-| 04_pose_beach | Hokusai | 0.96 | 2687 ms | 3229 ms | 0 |
-| 04_pose_beach | Tề Bạch Thạch | 0.96 | 2417 ms | 3234 ms | 523 |
-| 05_animals | Van Gogh | 0.72 | 2096 ms | 3339 ms | 13442 |
-| 05_animals | Monet | 0.72 | 1872 ms | 4118 ms | 19190 |
-| 05_animals | Hokusai | 0.72 | 2001 ms | 3291 ms | 0 |
-| 05_animals | Tề Bạch Thạch | 0.72 | 2044 ms | 2731 ms | 760 |
-| 06_cat | Van Gogh | 0.67 | 1924 ms | 2803 ms | 54680 |
-| 06_cat | Monet | 0.67 | 1507 ms | 2893 ms | 61524 |
-| 06_cat | Hokusai | 0.67 | 1582 ms | 1965 ms | 0 |
-| 06_cat | Tề Bạch Thạch | 0.67 | 1834 ms | 2276 ms | 865 |
-| 07_architecture | Van Gogh | 0.96 | 2882 ms | 2695 ms | 3670 |
-| 07_architecture | Monet | 0.96 | 2005 ms | 2579 ms | 15150 |
-| 07_architecture | Hokusai | 0.96 | 2383 ms | 2397 ms | 0 |
-| 07_architecture | Tề Bạch Thạch | 0.96 | 2399 ms | 2700 ms | 331 |
-| 08_text_menu | Van Gogh | 0.96 | 2862 ms | 3078 ms | 18407 |
-| 08_text_menu | Monet | 0.96 | 2146 ms | 2829 ms | 43074 |
-| 08_text_menu | Hokusai | 0.96 | 2333 ms | 2546 ms | 0 |
-| 08_text_menu | Tề Bạch Thạch | 0.96 | 2691 ms | 3171 ms | 481 |
-| 09_object_motorcycle | Van Gogh | 0.97 | 2741 ms | 2936 ms | 5460 |
-| 09_object_motorcycle | Monet | 0.97 | 2300 ms | 3103 ms | 19087 |
-| 09_object_motorcycle | Hokusai | 0.97 | 2428 ms | 2515 ms | 0 |
-| 09_object_motorcycle | Tề Bạch Thạch | 0.97 | 2938 ms | 2851 ms | 924 |
+| 01_portrait | Van Gogh | 1.21 | 2837 ms | 3518 ms | 10780 |
+| 01_portrait | Monet | 1.21 | 2285 ms | 3586 ms | 23725 |
+| 01_portrait | Hokusai | 1.21 | 2676 ms | 3404 ms | 0 |
+| 01_portrait | Tề Bạch Thạch | 1.21 | 2757 ms | 3654 ms | 1878 |
+| 02_hand_thumb | Van Gogh | 0.76 | 2208 ms | 2390 ms | 7132 |
+| 02_hand_thumb | Monet | 0.76 | 1533 ms | 2103 ms | 22843 |
+| 02_hand_thumb | Hokusai | 0.76 | 1649 ms | 1788 ms | 0 |
+| 02_hand_thumb | Tề Bạch Thạch | 0.76 | 1964 ms | 2035 ms | 469 |
+| 03_hand_victory | Van Gogh | 0.77 | 2035 ms | 2224 ms | 7697 |
+| 03_hand_victory | Monet | 0.77 | 1456 ms | 1995 ms | 23070 |
+| 03_hand_victory | Hokusai | 0.77 | 1574 ms | 1781 ms | 0 |
+| 03_hand_victory | Tề Bạch Thạch | 0.77 | 1909 ms | 2066 ms | 660 |
+| 04_pose_beach | Van Gogh | 0.96 | 2495 ms | 2922 ms | 5204 |
+| 04_pose_beach | Monet | 0.96 | 1902 ms | 2944 ms | 16395 |
+| 04_pose_beach | Hokusai | 0.96 | 2167 ms | 2554 ms | 0 |
+| 04_pose_beach | Tề Bạch Thạch | 0.96 | 2185 ms | 2607 ms | 523 |
+| 05_animals | Van Gogh | 0.72 | 1873 ms | 2741 ms | 13442 |
+| 05_animals | Monet | 0.72 | 1401 ms | 2460 ms | 19190 |
+| 05_animals | Hokusai | 0.72 | 1565 ms | 2358 ms | 0 |
+| 05_animals | Tề Bạch Thạch | 0.72 | 1634 ms | 2429 ms | 760 |
+| 06_cat | Van Gogh | 0.67 | 1827 ms | 2587 ms | 54680 |
+| 06_cat | Monet | 0.67 | 1271 ms | 2300 ms | 61524 |
+| 06_cat | Hokusai | 0.67 | 1475 ms | 1863 ms | 0 |
+| 06_cat | Tề Bạch Thạch | 0.67 | 1713 ms | 2032 ms | 865 |
+| 07_architecture | Van Gogh | 0.96 | 2566 ms | 2670 ms | 3670 |
+| 07_architecture | Monet | 0.96 | 1904 ms | 2482 ms | 15150 |
+| 07_architecture | Hokusai | 0.96 | 2147 ms | 2184 ms | 0 |
+| 07_architecture | Tề Bạch Thạch | 0.96 | 2244 ms | 2407 ms | 331 |
+| 08_text_menu | Van Gogh | 0.96 | 2379 ms | 3185 ms | 18407 |
+| 08_text_menu | Monet | 0.96 | 1735 ms | 2617 ms | 43074 |
+| 08_text_menu | Hokusai | 0.96 | 2073 ms | 2291 ms | 0 |
+| 08_text_menu | Tề Bạch Thạch | 0.96 | 2275 ms | 2540 ms | 481 |
+| 09_object_motorcycle | Van Gogh | 0.97 | 2437 ms | 2619 ms | 5460 |
+| 09_object_motorcycle | Monet | 0.97 | 1891 ms | 2573 ms | 19087 |
+| 09_object_motorcycle | Hokusai | 0.97 | 2173 ms | 2252 ms | 0 |
+| 09_object_motorcycle | Tề Bạch Thạch | 0.97 | 2323 ms | 2527 ms | 924 |
+
+## P3: Region Directed, Artist Fusion, độ sâu ước lượng
+
+**Artist Fusion · Van Gogh + 45% Monet (06_cat)** · Van Gogh | pha | Monet. Bức pha khác cả hai bức gốc ít hơn chúng khác nhau: là hai họa sĩ chia nhau từng mảng, không phải phong cách thứ ba.
+
+| | Van Gogh ↔ Monet | Pha ↔ Van Gogh | Pha ↔ Monet |
+|---|---|---|---|
+| chênh lệch trung bình (0..255) | 22.4 | 4.4 | 18.4 |
+
+![p3_fusion_cat.jpg](atelier/p3_fusion_cat.jpg)
+
+**Region Directed · nền phía trên vẽ theo Hokusai trong bức Van Gogh (01_portrait)** · Ảnh gốc | Van Gogh | Van Gogh + vùng “Nền” (khoanh Lasso) giao cho Hokusai. Vùng vẽ tay được tin hoàn toàn; nửa dưới gần như không đổi.
+
+| | Δ trong vùng | Δ ngoài vùng (nửa dưới) |
+|---|---|---|
+| so với bức Van Gogh | 19.1 | 0.2 |
+
+![p3_region_artist.jpg](atelier/p3_region_artist.jpg)
+
+**Độ sâu ước lượng · Monet (07_architecture)** · Bản đồ độ sâu ước lượng (sáng = gần) | Monet | Monet + phối cảnh xa gần 100%. Đây là ước lượng từ độ nét và vị trí, không phải model độ sâu.
+
+| | Δ vùng xa | Δ vùng gần | SSIM xa (không → có) |
+|---|---|---|---|
+| so với Monet | 26.4 | 2.6 | 0.711 → 0.597 |
+
+![p3_depth_arch.jpg](atelier/p3_depth_arch.jpg)
+
 
 ## Ảnh so sánh
 

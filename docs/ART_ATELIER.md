@@ -2,22 +2,32 @@
 
 Art Atelier chuyển ảnh thành tranh theo phong cách họa sĩ bằng **thuật toán đặt từng nét cọ**, có nhận biết vùng: mặt, mắt, môi, tóc, bàn tay, cơ thể, quần áo, động vật, vật thể, chữ/số và nền. Mỗi vùng được vẽ theo quy tắc riêng thay vì một bộ lọc chung cho cả ảnh. Mọi thứ chạy offline trên máy, không sửa ảnh gốc.
 
-> Trạng thái: **P1 + P2 xong** (Semantic Policy Engine, mặt + chữ, tay / pose / thú, Monet, Van Gogh, Hokusai, Tề Bạch Thạch). P3 (sửa vùng bằng Lasso/Brush, Artist Fusion, Depth/Scene) và P4 (tăng tốc, xuất, lưu dự án, QA) đang làm tiếp. Xem [báo cáo chất lượng](ATELIER_REPORT.md).
+> Trạng thái: **P1 + P2 + P3 xong** (Semantic Policy Engine, mặt + chữ, tay / pose / thú, 4 họa sĩ, Region Directed bằng Lasso / Cọ / Tẩy, Artist Fusion, độ sâu ước lượng). P4 (tăng tốc, xuất, lưu dự án, QA) đang làm tiếp. Xem [báo cáo chất lượng](ATELIER_REPORT.md).
 
 ## 1. Dùng trong ứng dụng
 
-1. Mở ảnh trong **Studio** (F1). Chọn **Van Gogh** hoặc **Monet** trong nhóm *Art Atelier · Họa sĩ* ở tab **Phong cách**.
+1. Mở ảnh trong **Studio** (F1). Chọn **Van Gogh**, **Monet**, **Hokusai** hoặc **Tề Bạch Thạch** trong nhóm *Art Atelier · Họa sĩ* ở tab **Phong cách**.
 2. Tab **Semantic** → **Phân tích ảnh (A)** để Semantic Vision tìm mặt, chữ, tay, người, thú… (cần cài module trong AI Module Manager). Không phân tích thì tranh vẫn vẽ được, chỉ là giống chế độ Classic.
 3. Tab **Atelier**:
    - **Chế độ dựng**
      - *Classic*: một bộ quy tắc cho cả ảnh (giống bộ lọc thường). Dùng để so sánh.
      - *Semantic Assisted* (mặc định): mỗi vùng nhận biết được vẽ theo quy tắc riêng của họa sĩ.
-     - *Region Directed*: vùng do bạn tự khoanh / tô, đổi họa sĩ từng vùng (phase 3, nút đang khóa).
+     - *Region Directed*: như Semantic Assisted, cộng thêm vùng do bạn tự khoanh / tô; mỗi vùng có loại, quy tắc và họa sĩ riêng (xem mục 1b).
    - **Mức áp dụng quy tắc vùng**: 0 = như Classic, 100 = áp dụng đủ.
    - **Vùng đã nhận biết**: danh sách vùng kèm độ tin cậy. Vùng yếu được ghi “yếu · giảm tác dụng” hoặc “quá yếu · bỏ qua”.
    - **Quy tắc vùng của <họa sĩ>**: chọn một loại vùng rồi chỉnh 9 thông số (bảng ở mục 3). Dấu `*` là giá trị đã đổi; nhấp đúp để về mặc định. Mọi thay đổi đều hoàn tác được (Ctrl+Z) và được lưu trong dự án `.t17proj` cùng cấu hình phong cách.
    - **Xem vùng**: tô màu bản đồ vùng lên ảnh (độ đậm = mức áp dụng), có chú thích.
    - **Lưu quy tắc (.json)** / **Nạp quy tắc…**: chia sẻ bộ quy tắc giữa các máy.
+   - **Artist Fusion**: chọn họa sĩ thứ hai, **Tỉ lệ** và **Hòa màu hai bức**. Hai họa sĩ chia nhau từng mảng tranh (mép mảng có nét cọ), màu của họa sĩ thứ hai được kéo về bảng màu của bức chính.
+   - **Độ sâu ước lượng**: phối cảnh xa gần, phần xa vẽ nét to, mềm, nhạt hơn. Ứng dụng **không có model độ sâu**; đây là ước lượng từ độ nét, vị trí trong khung và chủ thể nhận biết được, có thể sai với ảnh chụp từ trên xuống.
+
+### 1b. Region Directed: tự khoanh vùng
+
+1. Chế độ **Region Directed** → **+ Vùng mới** (bật Lasso) hoặc **Từ vùng có sẵn…** (bắt đầu từ một vùng Semantic Vision đã nhận biết, ví dụ khuôn mặt).
+2. Trên ảnh: **Lasso** giữ chuột khoanh quanh vùng (giữ **Alt** khi khoanh để bỏ bớt); **Cọ** tô thêm; **Tẩy** tô để xóa. Cỡ cọ: thanh trượt, phím **[ ]**, hoặc Alt + lăn chuột. **Esc** / **Enter** / nút **Xong** để thôi vẽ. Lúc vẽ, bản đồ vùng tự hiện; thôi vẽ thì trở lại như cũ.
+3. Vùng đang chọn: tên, **Loại** (mặt, mắt, chữ, tay, nền…: quyết định quy tắc gốc), **Họa sĩ** (như cả tranh, hoặc một họa sĩ khác cho riêng vùng này), Bảo vệ cấu trúc / Giữ chi tiết / Độ trừu tượng / Giữ màu riêng (dấu `*`, nhấp đúp để bỏ), **Viền mềm**, Ẩn / Xóa vùng.
+4. Vùng tự vẽ được tin cậy hoàn toàn (không phụ thuộc độ tin cậy nhận diện). Mỗi nét khoanh / tô là một bước Ctrl+Z; vùng được lưu theo từng ảnh trong `.t17proj`.
+5. Ví dụ hay dùng: OCR bỏ sót một dòng chữ → khoanh cả bảng chữ, Loại = Chữ / số; muốn nền theo Hokusai trong bức Van Gogh → khoanh nền, Họa sĩ = Hokusai.
 4. Tab **Điều chỉnh**: Cường độ, Chi tiết, Tương phản, Giữ màu, **Cỡ cọ**, **Nét xoáy / sóng**, **Độ dày sơn**, Nhấn nét viền, Vân giấy, Biến thể nét. Các thanh này dịch toàn bộ quy tắc; vùng vẫn giữ khác biệt của nó so với nền.
 
 Nút **Trước / sau**, **Thư viện**, **Xuất ảnh** và Sketch Focus (vẽ lớp bằng phong cách Studio) đều dùng được với các họa sĩ.
@@ -87,7 +97,7 @@ Tệp nạp vào được làm sạch (`sanitizePolicy`): chỉ nhận khóa đ�
 | vật thể | Object Vision (chỉ khung) | trọng số thấp |
 | chữ / số | Text & Number Vision (khung từng từ) | |
 
-**Chưa có trong ứng dụng, không giả định**: Depth (độ sâu), Animal Face (mắt/tai/mõm thú), Scene Vision (trời/cây/nước). Bảng Atelier ghi rõ điều này; vùng tương ứng dùng quy tắc chung của họa sĩ.
+**Chưa có trong ứng dụng, không giả định**: Depth (độ sâu; Atelier chỉ có ước lượng heuristic, ghi rõ là ước lượng), Animal Face (mắt/tai/mõm thú), Scene Vision (trời/cây/nước). Bảng Atelier ghi rõ điều này; vùng tương ứng dùng quy tắc chung của họa sĩ.
 
 ## 5. Kiến trúc
 
@@ -97,7 +107,7 @@ atelier/region-map.js  Semantic Scene → lớp mask theo loại vùng (+ gợi 
 atelier/brush.js       bộ vẽ nét cọ nhiều lớp, trường hướng (curl, trộn, theo gợi ý), impasto, canvas, bảo vệ cấu trúc
 atelier/artists.js     Van Gogh, Monet (đăng ký như phong cách Studio, nhóm "artist")
 atelier/artists-east.js  Hokusai (tranh khắc gỗ), Tề Bạch Thạch (thủy mặc tả ý)
-atelier/fusion.js      Artist Fusion và độ sâu ước lượng (P3, đang làm)
+atelier/fusion.js      Artist Fusion (cả tranh / từng vùng, hòa màu YIQ, mép nét cọ) và độ sâu ước lượng (heuristic)
 atelier/atelier-ui.js  tab Atelier, xem vùng; atelier-ui.css
 scripts/atelier-scenes.cjs  tạo Semantic Scene của bộ ảnh đối chứng bằng model thật (Electron)
 scripts/atelier-report.cjs  dựng Classic vs Semantic cùng tham số, đo SSIM / tương quan biên / OCR → ATELIER_REPORT.md

@@ -26,9 +26,10 @@ function setup(S,c,artist,def){
   const {w,h,N,u}=S,at=c.atelier&&typeof c.atelier==='object'?c.atelier:null,mode=at&&at.mode?at.mode:'classic';
   const policy=A.policyOf(artist,at&&at.policy);
   let map=null;
-  if(mode!=='classic'&&at&&(at.scene||at.regions&&at.regions.length)){
-    const key='atelier-map:'+A.regionKey(at.scene,at.regions)+':'+w+'x'+h;
-    map=S.cache.get(key,()=>A.buildRegionMap(at.scene,at.regions,w,h,policy));
+  const own=mode==='directed'&&at&&at.regions&&at.regions.length?at.regions:null; // the user's own regions count only in Region Directed
+  if(mode!=='classic'&&at&&(at.scene||own)){
+    const key='atelier-map:'+A.regionKey(at.scene,own)+':'+w+'x'+h;
+    map=S.cache.get(key,()=>A.buildRegionMap(at.scene,own,w,h,policy));
   }
   const F=A.fields(policy,map,mode,at&&at.strength!=null?+at.strength:1,w,h),off=sliderOffsets(c,def);
   for(const k in off){const v=off[k],f=F[k];if(!f||!v)continue;for(let i=0;i<N;i++)f[i]=clamp01(f[i]+v)}

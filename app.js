@@ -75,8 +75,11 @@ const exportLimit=()=>+$('exportSize').value||MAX_EXPORT;
 const base=n=>n.replace(/\.[^.]+$/,'');
 
 /* ---------------- history (multi-step undo / redo of style + settings, see history.js) ---------------- */
-function snapshot(){return JSON.stringify({style:S.style,cfg:cfgFor(S.style)})}
-function restore(str){const o=JSON.parse(str);S.style=o.style;S.settings[o.style]=o.cfg;refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
+// Art Atelier regions belong to the image: the active image's regions ride along so Ctrl+Z covers drawing them
+function snapshot(){const en=entry();return JSON.stringify({style:S.style,cfg:cfgFor(S.style),ar:en?{id:en.id,regions:en.atelier&&en.atelier.regions||[]}:null})}
+function restore(str){const o=JSON.parse(str);S.style=o.style;S.settings[o.style]=o.cfg;
+  if(o.ar){const e=S.images.find(x=>x.id===o.ar.id);if(e)e.atelier=Object.assign(e.atelier||{},{regions:o.ar.regions||[]})}
+  if(window.T17AtelierUI)window.T17AtelierUI.restored();refreshStyles();buildControls();if(S.mode==='gallery'||S.mode==='original')setMode('result');else render()}
 const History=window.T17History.create({capture:snapshot,apply:restore,limit:200,onChange:()=>{updateUndo();markDirty()}});
 // commit(label) is called just BEFORE a change; slider drags merge into one step.
 function commit(label,cfg){History.commit(label,cfg)}
@@ -344,7 +347,7 @@ function newProject(){Proj.path=null;Proj.name='Chưa đặt tên';Proj.savedAt=
 async function collectProject(){
   const SUI=window.T17SemanticUI,images=[],list=[];
   for(const en of S.images){const blob=en.file||await (await fetch(en.url)).blob();images.push({name:en.name,type:blob.type||'image/png',data:new Uint8Array(await blob.arrayBuffer())});
-    list.push({name:en.name,type:blob.type||'image/png',width:en.img.naturalWidth,height:en.img.naturalHeight,key:en.key||null,scene:en.scene?JSON.parse(JSON.stringify(en.scene)):null,scan:ScanUI.serializePage(en)})}
+    list.push({name:en.name,type:blob.type||'image/png',width:en.img.naturalWidth,height:en.img.naturalHeight,key:en.key||null,scene:en.scene?JSON.parse(JSON.stringify(en.scene)):null,scan:ScanUI.serializePage(en),atelier:en.atelier&&en.atelier.regions&&en.atelier.regions.length?{regions:JSON.parse(JSON.stringify(en.atelier.regions))}:null})}
   return {state:{app:APP_VERSION,name:Proj.name,mode:S.app==='harvest'?'studio':S.app,active:S.active,view:S.mode,images:list,
     studio:{style:S.style,settings:S.settings,history:History.serialize()},focus:Focus.serialize(),
     semantic:SUI&&SUI.state&&SUI.state.protect?{protect:Object.assign({},SUI.state.protect)}:null},images};
@@ -383,7 +386,7 @@ async function loadProject(bytes,path,name){
     closeAll();
     for(const im of pk.images){const f=new File([im.data],im.name,{type:im.type||'image/png'}),en=await loadImage(f);
       if(im.key)en.key=im.key;if(im.scene&&SC){try{en.scene=SC.sanitize(im.scene)}catch(e){en.scene=null}en.sceneTried=true}
-      if(im.scan)ScanUI.loadPage(en,im.scan);S.images.push(en)}
+      if(im.scan)ScanUI.loadPage(en,im.scan);if(im.atelier&&Array.isArray(im.atelier.regions)&&window.T17Atelier)en.atelier={regions:window.T17Atelier.sanitizeRegions(im.atelier.regions)};S.images.push(en)}
     if(st.studio){if(st.studio.settings&&typeof st.studio.settings==='object')S.settings=st.studio.settings;if(st.studio.style&&F.styles.some(x=>x[0]===st.studio.style))S.style=st.studio.style;History.load(st.studio.history)}
     if(st.semantic&&st.semantic.protect&&SUI&&SUI.state)Object.assign(SUI.state.protect,st.semantic.protect);
     if(st.focus)Focus.load(st.focus);
