@@ -19,6 +19,14 @@ const PACKS = path.join(ROOT, '.cache', 'packs');
 const packFile = id => path.join(PACKS, id + '-' + catalog.get(id).version + '.t17model');
 const MODS = ['t17.face-vision', 't17.text-vision', 't17.object-vision', 't17.hand-vision', 't17.pose-vision', 't17.segmentation', 't17.animal-vision'];
 
+// --fresh: one app start per photo. Needed today because Hand Vision and Animal Vision return nothing for the
+// second and later photos analysed in the same session (found while building this test set; see docs/ART_ATELIER.md).
+if (process.argv.includes('--fresh')) {
+  const { execFileSync } = require('node:child_process');
+  for (const f of fs.readdirSync(PHOTOS).filter(f => /\.(png|jpe?g)$/i.test(f)).sort())
+    process.stdout.write(execFileSync(process.execPath, [__filename, '--photos', PHOTOS, '--only', f], { encoding: 'utf8', env: process.env, timeout: 300000 }));
+  process.exit(0);
+}
 (async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 't17-atelier-')), exeDir = path.join(base, 'T17SketchStudio');
   fs.mkdirSync(path.join(exeDir, 'Data'), { recursive: true });

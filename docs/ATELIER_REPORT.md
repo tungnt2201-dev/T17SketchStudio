@@ -12,22 +12,26 @@ Một bức tranh tốt **không** cần SSIM = 1 (khi đó chỉ là ảnh ch�
 
 | Ảnh | Vùng | SSIM Classic | SSIM Semantic | Tương quan biên Classic | Tương quan biên Semantic | Δ ngoài vùng |
 |---|---|---|---|---|---|---|
-| 01_portrait | Khuôn mặt | 0.484 | **0.740** | 0.197 | **0.620** | 3.547 |
-|  | Mắt | 0.422 | **0.902** | 0.067 | **0.666** |  |
-|  | Môi | 0.274 | **0.901** | 0.058 | **0.733** |  |
-|  | Cơ thể (pose) | 0.457 | **0.490** | 0.323 | **0.331** |  |
-|  | Vật thể | 0.442 | **0.471** | 0.327 | **0.333** |  |
-| 02_hand_thumb | Vật thể | 0.620 | **0.637** | 0.459 | **0.480** | 8.482 |
-| 03_hand_victory | Vật thể | 0.638 | **0.657** | 0.457 | **0.492** | 7.994 |
-| 04_pose_beach | Khuôn mặt | 0.407 | **0.604** | -0.136 | **0.263** | 4.894 |
-|  | Cơ thể (pose) | 0.386 | **0.462** | 0.198 | **0.238** |  |
-|  | Vật thể | 0.458 | **0.475** | 0.250 | **0.277** |  |
-| 05_animals | Cơ thể (pose) | 0.450 | **0.531** | 0.112 | **0.232** | 5.263 |
-|  | Động vật | 0.438 | **0.517** | 0.082 | **0.217** |  |
-|  | Vật thể | 0.462 | **0.526** | 0.125 | **0.129** |  |
-| 06_cat | Động vật | 0.510 | **0.557** | 0.155 | **0.190** | 6.964 |
-| 07_architecture | (không nhận diện được vùng nào → Semantic = Classic) | | | | | 0.050 |
-| 08_text_menu | Chữ / số | 0.265 | **0.797** | 0.042 | **0.896** | – |
+| 01_portrait | Khuôn mặt | 0.484 | **0.799** | 0.197 | **0.745** | 3.556 |
+|  | Mắt | 0.422 | **0.964** | 0.067 | **0.913** |  |
+|  | Môi | 0.274 | **0.956** | 0.058 | **0.885** |  |
+|  | Cơ thể (pose) | 0.457 | **0.519** | 0.323 | **0.375** |  |
+|  | Vật thể | 0.442 | **0.478** | 0.327 | **0.346** |  |
+| 02_hand_thumb | Bàn tay | 0.599 | **0.856** | 0.379 | **0.782** | 8.716 |
+|  | Vật thể | 0.620 | **0.708** | 0.459 | **0.519** |  |
+| 03_hand_victory | Bàn tay | 0.622 | **0.863** | 0.480 | **0.784** | 7.960 |
+|  | Vật thể | 0.638 | **0.833** | 0.457 | **0.696** |  |
+| 04_pose_beach | Khuôn mặt | 0.377 | **0.615** | 0.116 | **0.467** | 4.881 |
+|  | Cơ thể (pose) | 0.386 | **0.486** | 0.198 | **0.267** |  |
+|  | Vật thể | 0.458 | **0.474** | 0.250 | **0.268** |  |
+| 05_animals | Khuôn mặt | 0.390 | **0.891** | -0.073 | **0.932** | 5.354 |
+|  | Môi | 0.322 | **0.973** | -0.051 | **0.951** |  |
+|  | Cơ thể (pose) | 0.450 | **0.652** | 0.112 | **0.666** |  |
+|  | Động vật | 0.450 | **0.669** | 0.100 | **0.749** |  |
+|  | Vật thể | 0.462 | **0.604** | 0.125 | **0.123** |  |
+| 06_cat | Động vật | 0.540 | **0.764** | 0.183 | **0.702** | 6.227 |
+| 07_architecture | (không nhận diện được vùng nào → Semantic = Classic) | | | | | 0.051 |
+| 08_text_menu | Chữ / số | 0.265 | **0.896** | 0.042 | **0.980** | – |
 |  | Vật thể | 0.544 | **0.557** | 0.250 | **0.258** |  |
 | 09_object_motorcycle | Vật thể | 0.382 | **0.381** | 0.218 | **0.216** | 5.836 |
 
@@ -35,24 +39,82 @@ Một bức tranh tốt **không** cần SSIM = 1 (khi đó chỉ là ảnh ch�
 
 | Ảnh | Vùng | SSIM Classic | SSIM Semantic | Tương quan biên Classic | Tương quan biên Semantic | Δ ngoài vùng |
 |---|---|---|---|---|---|---|
-| 01_portrait | Khuôn mặt | 0.505 | **0.752** | 0.077 | **0.694** | 0.159 |
-|  | Mắt | 0.112 | **0.850** | 0.003 | **0.724** |  |
-|  | Môi | 0.316 | **0.868** | 0.157 | **0.808** |  |
-|  | Cơ thể (pose) | 0.410 | **0.537** | 0.174 | **0.489** |  |
-|  | Vật thể | 0.384 | **0.505** | 0.197 | **0.483** |  |
-| 02_hand_thumb | Vật thể | 0.615 | **0.626** | 0.063 | **0.112** | 0.196 |
-| 03_hand_victory | Vật thể | 0.618 | **0.643** | 0.144 | **0.274** | 0.075 |
-| 04_pose_beach | Khuôn mặt | 0.397 | **0.536** | 0.010 | **0.186** | 0.081 |
-|  | Cơ thể (pose) | 0.267 | **0.464** | 0.098 | **0.424** |  |
-|  | Vật thể | 0.493 | **0.590** | 0.177 | **0.469** |  |
-| 05_animals | Cơ thể (pose) | 0.482 | **0.588** | 0.124 | **0.369** | 0.235 |
-|  | Động vật | 0.489 | **0.596** | 0.129 | **0.388** |  |
-|  | Vật thể | 0.609 | **0.612** | -0.085 | **0.020** |  |
-| 06_cat | Động vật | 0.504 | **0.580** | 0.080 | **0.205** | 0.611 |
-| 07_architecture | (không nhận diện được vùng nào → Semantic = Classic) | | | | | 0.011 |
-| 08_text_menu | Chữ / số | 0.220 | **0.893** | 0.019 | **0.953** | – |
+| 01_portrait | Khuôn mặt | 0.505 | **0.795** | 0.077 | **0.803** | 0.159 |
+|  | Mắt | 0.112 | **0.941** | 0.003 | **0.942** |  |
+|  | Môi | 0.316 | **0.931** | 0.157 | **0.931** |  |
+|  | Cơ thể (pose) | 0.410 | **0.554** | 0.174 | **0.524** |  |
+|  | Vật thể | 0.384 | **0.511** | 0.197 | **0.499** |  |
+| 02_hand_thumb | Bàn tay | 0.665 | **0.874** | 0.265 | **0.857** | 0.196 |
+|  | Vật thể | 0.615 | **0.674** | 0.063 | **0.240** |  |
+| 03_hand_victory | Bàn tay | 0.625 | **0.854** | 0.232 | **0.797** | 0.076 |
+|  | Vật thể | 0.618 | **0.803** | 0.144 | **0.623** |  |
+| 04_pose_beach | Khuôn mặt | 0.270 | **0.565** | -0.009 | **0.511** | 0.081 |
+|  | Cơ thể (pose) | 0.267 | **0.491** | 0.098 | **0.457** |  |
+|  | Vật thể | 0.493 | **0.591** | 0.177 | **0.472** |  |
+| 05_animals | Khuôn mặt | 0.315 | **0.896** | 0.141 | **0.943** | 0.322 |
+|  | Môi | 0.291 | **0.959** | 0.197 | **0.951** |  |
+|  | Cơ thể (pose) | 0.482 | **0.723** | 0.124 | **0.787** |  |
+|  | Động vật | 0.509 | **0.771** | 0.130 | **0.868** |  |
+|  | Vật thể | 0.609 | **0.669** | -0.085 | **0.093** |  |
+| 06_cat | Động vật | 0.555 | **0.844** | 0.090 | **0.845** | 0.755 |
+| 07_architecture | (không nhận diện được vùng nào → Semantic = Classic) | | | | | 0.005 |
+| 08_text_menu | Chữ / số | 0.220 | **0.925** | 0.019 | **0.979** | – |
 |  | Vật thể | 0.551 | **0.581** | 0.132 | **0.296** |  |
 | 09_object_motorcycle | Vật thể | 0.298 | **0.391** | 0.106 | **0.296** | 0.611 |
+
+## Hokusai
+
+| Ảnh | Vùng | SSIM Classic | SSIM Semantic | Tương quan biên Classic | Tương quan biên Semantic | Δ ngoài vùng |
+|---|---|---|---|---|---|---|
+| 01_portrait | Khuôn mặt | 0.568 | **0.736** | 0.377 | **0.697** | 0.023 |
+|  | Mắt | 0.600 | **0.914** | 0.152 | **0.761** |  |
+|  | Môi | 0.491 | **0.826** | 0.280 | **0.717** |  |
+|  | Cơ thể (pose) | 0.545 | **0.623** | 0.563 | **0.656** |  |
+|  | Vật thể | 0.534 | **0.602** | 0.590 | **0.671** |  |
+| 02_hand_thumb | Bàn tay | 0.498 | **0.723** | 0.371 | **0.742** | 0.066 |
+|  | Vật thể | 0.540 | **0.660** | 0.425 | **0.595** |  |
+| 03_hand_victory | Bàn tay | 0.565 | **0.767** | 0.498 | **0.802** | 0.045 |
+|  | Vật thể | 0.600 | **0.774** | 0.487 | **0.765** |  |
+| 04_pose_beach | Khuôn mặt | 0.557 | **0.700** | 0.546 | **0.638** | 0.012 |
+|  | Cơ thể (pose) | 0.469 | **0.571** | 0.548 | **0.671** |  |
+|  | Vật thể | 0.600 | **0.652** | 0.616 | **0.691** |  |
+| 05_animals | Khuôn mặt | 0.480 | **0.759** | 0.173 | **0.842** | 0.015 |
+|  | Môi | 0.392 | **0.838** | 0.173 | **0.905** |  |
+|  | Cơ thể (pose) | 0.488 | **0.643** | 0.288 | **0.598** |  |
+|  | Động vật | 0.510 | **0.667** | 0.278 | **0.661** |  |
+|  | Vật thể | 0.368 | **0.544** | 0.113 | **0.109** |  |
+| 06_cat | Động vật | 0.563 | **0.751** | 0.358 | **0.697** | 0.196 |
+| 07_architecture | (không nhận diện được vùng nào → Semantic = Classic) | | | | | 0.000 |
+| 08_text_menu | Chữ / số | 0.662 | **0.907** | 0.435 | **0.976** | – |
+|  | Vật thể | 0.577 | **0.619** | 0.471 | **0.573** |  |
+| 09_object_motorcycle | Vật thể | 0.539 | **0.578** | 0.533 | **0.578** | 0.126 |
+
+## Tề Bạch Thạch
+
+| Ảnh | Vùng | SSIM Classic | SSIM Semantic | Tương quan biên Classic | Tương quan biên Semantic | Δ ngoài vùng |
+|---|---|---|---|---|---|---|
+| 01_portrait | Khuôn mặt | 0.528 | **0.809** | 0.420 | **0.755** | 0.009 |
+|  | Mắt | 0.485 | **0.931** | 0.163 | **0.860** |  |
+|  | Môi | 0.315 | **0.911** | 0.308 | **0.890** |  |
+|  | Cơ thể (pose) | 0.450 | **0.507** | 0.355 | **0.352** |  |
+|  | Vật thể | 0.444 | **0.494** | 0.381 | **0.377** |  |
+| 02_hand_thumb | Bàn tay | 0.517 | **0.729** | 0.262 | **0.662** | 0.005 |
+|  | Vật thể | 0.514 | **0.571** | 0.155 | **0.342** |  |
+| 03_hand_victory | Bàn tay | 0.510 | **0.721** | 0.349 | **0.692** | 0.072 |
+|  | Vật thể | 0.486 | **0.695** | 0.266 | **0.603** |  |
+| 04_pose_beach | Khuôn mặt | 0.480 | **0.507** | 0.227 | **0.317** | 0.012 |
+|  | Cơ thể (pose) | 0.391 | **0.335** | 0.246 | **0.191** |  |
+|  | Vật thể | 0.546 | **0.507** | 0.301 | **0.194** |  |
+| 05_animals | Khuôn mặt | 0.481 | **0.807** | 0.146 | **0.888** | 0.064 |
+|  | Môi | 0.480 | **0.885** | 0.181 | **0.928** |  |
+|  | Cơ thể (pose) | 0.543 | **0.594** | 0.203 | **0.590** |  |
+|  | Động vật | 0.574 | **0.665** | 0.248 | **0.711** |  |
+|  | Vật thể | 0.637 | **0.465** | 0.164 | **0.049** |  |
+| 06_cat | Động vật | 0.606 | **0.765** | 0.333 | **0.721** | 0.018 |
+| 07_architecture | (không nhận diện được vùng nào → Semantic = Classic) | | | | | 0.001 |
+| 08_text_menu | Chữ / số | 0.423 | **0.898** | 0.264 | **0.977** | – |
+|  | Vật thể | 0.552 | **0.601** | 0.301 | **0.283** |  |
+| 09_object_motorcycle | Vật thể | 0.361 | **0.353** | 0.171 | **0.175** | 0.430 |
 
 ## Chữ / số: đọc lại bằng OCR
 
@@ -64,44 +126,82 @@ Chuỗi đúng: `CÀ PHÊ SỮA ĐÁ 29.000đ Mở cửa 6:30 - 22:00 · ĐT 090
 |---|---|---|
 | original | 0.102 | `/ CÀ PHÊ SUA ĐÁ 29.000đ 1 Mở cửa 6:30 - 22:00 - ĐT 0905 123 456` |
 | vangogh Classic | 0.712 | `/ CA PHE Sữa ĐÁ 29.000đ Hh Mộ cửa 6 30- 33 09- Đ7 9905 123456 q —— _ — SS = = => J` |
-| vangogh Semantic | 0.254 | `' CÀ PHÊ SUA ĐÁ 29.000đ ì Mó cửa 6 3Ô - 22 00 - OT 9905323456` |
+| vangogh Semantic | 0.186 | `CÀ PHÊ SỮA ĐÁ 29.000đ : / MG cửa 6 30 - 22 00 - OT 9905 123456` |
 | monet Classic | 1.000 | `` |
-| monet Semantic | 0.763 | `/ CA PHE SUA DA 29.000d /` |
+| monet Semantic | 0.729 | `/ CA PHÊ SUA DA 29.000đ /` |
+| hokusai Classic | 0.695 | `I CÀ PH S0A ĐÁ 29. ood = / SH ee` |
+| hokusai Semantic | 0.102 | `Í CÀ PHÊ SUA ĐÁ 29.000đ / Mở cửa 6:30 - 22:00 - ĐT 0905 123 456` |
+| qibaishi Classic | 0.305 | `CAPRESUADA 29.0006 > Mở cua 6:30 22:00 DT 0905 123 456` |
+| qibaishi Semantic | 0.169 | `CA PHÊ SUA ĐÁ 29.000đ ay Mở cửa ®30 - 22:00 DT 0905 123 456` |
 
 ## Thời gian dựng (Node, 1 luồng CPU, máy kiểm thử)
 
 | Ảnh | Họa sĩ | MP | Classic | Semantic | Số nét |
 |---|---|---|---|---|---|
-| 01_portrait | Van Gogh | 1.21 | 3351 ms | 4164 ms | 10158 |
-| 01_portrait | Monet | 1.21 | 3321 ms | 4181 ms | 23456 |
-| 02_hand_thumb | Van Gogh | 0.76 | 2321 ms | 2343 ms | 4802 |
-| 02_hand_thumb | Monet | 0.76 | 1665 ms | 2286 ms | 21543 |
-| 03_hand_victory | Van Gogh | 0.77 | 2677 ms | 3552 ms | 4828 |
-| 03_hand_victory | Monet | 0.77 | 2299 ms | 2325 ms | 21601 |
-| 04_pose_beach | Van Gogh | 0.96 | 3904 ms | 3641 ms | 5056 |
-| 04_pose_beach | Monet | 0.96 | 2129 ms | 2899 ms | 16371 |
-| 05_animals | Van Gogh | 0.72 | 2179 ms | 2606 ms | 4212 |
-| 05_animals | Monet | 0.72 | 1629 ms | 2386 ms | 12006 |
-| 06_cat | Van Gogh | 0.67 | 2033 ms | 2122 ms | 3564 |
-| 06_cat | Monet | 0.67 | 1725 ms | 2547 ms | 14128 |
-| 07_architecture | Van Gogh | 0.96 | 3091 ms | 2933 ms | 3676 |
-| 07_architecture | Monet | 0.96 | 2238 ms | 2704 ms | 15150 |
-| 08_text_menu | Van Gogh | 0.96 | 2889 ms | 3656 ms | 18407 |
-| 08_text_menu | Monet | 0.96 | 2473 ms | 3041 ms | 43074 |
-| 09_object_motorcycle | Van Gogh | 0.97 | 2770 ms | 3197 ms | 5460 |
-| 09_object_motorcycle | Monet | 0.97 | 3266 ms | 3210 ms | 19087 |
+| 01_portrait | Van Gogh | 1.21 | 3267 ms | 3752 ms | 10780 |
+| 01_portrait | Monet | 1.21 | 2639 ms | 4049 ms | 23725 |
+| 01_portrait | Hokusai | 1.21 | 3007 ms | 3928 ms | 0 |
+| 01_portrait | Tề Bạch Thạch | 1.21 | 3224 ms | 4447 ms | 1878 |
+| 02_hand_thumb | Van Gogh | 0.76 | 2628 ms | 2687 ms | 7132 |
+| 02_hand_thumb | Monet | 0.76 | 1574 ms | 2404 ms | 22843 |
+| 02_hand_thumb | Hokusai | 0.76 | 1818 ms | 1973 ms | 0 |
+| 02_hand_thumb | Tề Bạch Thạch | 0.76 | 2053 ms | 2246 ms | 469 |
+| 03_hand_victory | Van Gogh | 0.77 | 2623 ms | 2587 ms | 7697 |
+| 03_hand_victory | Monet | 0.77 | 1585 ms | 2194 ms | 23070 |
+| 03_hand_victory | Hokusai | 0.77 | 1697 ms | 1875 ms | 0 |
+| 03_hand_victory | Tề Bạch Thạch | 0.77 | 2051 ms | 3071 ms | 660 |
+| 04_pose_beach | Van Gogh | 0.96 | 3718 ms | 3054 ms | 5204 |
+| 04_pose_beach | Monet | 0.96 | 1909 ms | 2787 ms | 16395 |
+| 04_pose_beach | Hokusai | 0.96 | 2687 ms | 3229 ms | 0 |
+| 04_pose_beach | Tề Bạch Thạch | 0.96 | 2417 ms | 3234 ms | 523 |
+| 05_animals | Van Gogh | 0.72 | 2096 ms | 3339 ms | 13442 |
+| 05_animals | Monet | 0.72 | 1872 ms | 4118 ms | 19190 |
+| 05_animals | Hokusai | 0.72 | 2001 ms | 3291 ms | 0 |
+| 05_animals | Tề Bạch Thạch | 0.72 | 2044 ms | 2731 ms | 760 |
+| 06_cat | Van Gogh | 0.67 | 1924 ms | 2803 ms | 54680 |
+| 06_cat | Monet | 0.67 | 1507 ms | 2893 ms | 61524 |
+| 06_cat | Hokusai | 0.67 | 1582 ms | 1965 ms | 0 |
+| 06_cat | Tề Bạch Thạch | 0.67 | 1834 ms | 2276 ms | 865 |
+| 07_architecture | Van Gogh | 0.96 | 2882 ms | 2695 ms | 3670 |
+| 07_architecture | Monet | 0.96 | 2005 ms | 2579 ms | 15150 |
+| 07_architecture | Hokusai | 0.96 | 2383 ms | 2397 ms | 0 |
+| 07_architecture | Tề Bạch Thạch | 0.96 | 2399 ms | 2700 ms | 331 |
+| 08_text_menu | Van Gogh | 0.96 | 2862 ms | 3078 ms | 18407 |
+| 08_text_menu | Monet | 0.96 | 2146 ms | 2829 ms | 43074 |
+| 08_text_menu | Hokusai | 0.96 | 2333 ms | 2546 ms | 0 |
+| 08_text_menu | Tề Bạch Thạch | 0.96 | 2691 ms | 3171 ms | 481 |
+| 09_object_motorcycle | Van Gogh | 0.97 | 2741 ms | 2936 ms | 5460 |
+| 09_object_motorcycle | Monet | 0.97 | 2300 ms | 3103 ms | 19087 |
+| 09_object_motorcycle | Hokusai | 0.97 | 2428 ms | 2515 ms | 0 |
+| 09_object_motorcycle | Tề Bạch Thạch | 0.97 | 2938 ms | 2851 ms | 924 |
 
 ## Ảnh so sánh
 
 Mỗi ảnh: **gốc | Classic | Semantic Assisted**, phóng to quanh vùng chính, cùng họa sĩ và tham số. Bản đầy đủ do script ghi vào `.cache/atelier/out`.
 
+**01_portrait_hokusai**
+
+![01_portrait_hokusai.jpg](atelier/01_portrait_hokusai.jpg)
+
 **01_portrait_monet**
 
 ![01_portrait_monet.jpg](atelier/01_portrait_monet.jpg)
 
+**01_portrait_qibaishi**
+
+![01_portrait_qibaishi.jpg](atelier/01_portrait_qibaishi.jpg)
+
 **01_portrait_vangogh**
 
 ![01_portrait_vangogh.jpg](atelier/01_portrait_vangogh.jpg)
+
+**02_hand_thumb_hokusai**
+
+![02_hand_thumb_hokusai.jpg](atelier/02_hand_thumb_hokusai.jpg)
+
+**02_hand_thumb_qibaishi**
+
+![02_hand_thumb_qibaishi.jpg](atelier/02_hand_thumb_qibaishi.jpg)
 
 **04_pose_beach_monet**
 
@@ -115,9 +215,21 @@ Mỗi ảnh: **gốc | Classic | Semantic Assisted**, phóng to quanh vùng chí
 
 ![06_cat_monet.jpg](atelier/06_cat_monet.jpg)
 
+**06_cat_vangogh**
+
+![06_cat_vangogh.jpg](atelier/06_cat_vangogh.jpg)
+
+**08_text_menu_hokusai**
+
+![08_text_menu_hokusai.jpg](atelier/08_text_menu_hokusai.jpg)
+
 **08_text_menu_monet**
 
 ![08_text_menu_monet.jpg](atelier/08_text_menu_monet.jpg)
+
+**08_text_menu_qibaishi**
+
+![08_text_menu_qibaishi.jpg](atelier/08_text_menu_qibaishi.jpg)
 
 **08_text_menu_vangogh**
 

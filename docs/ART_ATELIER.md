@@ -2,7 +2,7 @@
 
 Art Atelier chuyển ảnh thành tranh theo phong cách họa sĩ bằng **thuật toán đặt từng nét cọ**, có nhận biết vùng: mặt, mắt, môi, tóc, bàn tay, cơ thể, quần áo, động vật, vật thể, chữ/số và nền. Mỗi vùng được vẽ theo quy tắc riêng thay vì một bộ lọc chung cho cả ảnh. Mọi thứ chạy offline trên máy, không sửa ảnh gốc.
 
-> Trạng thái: **P1 xong** (Semantic Policy Engine, mặt + chữ, Monet, Van Gogh). P2 (tay / pose / thú, Hokusai, Tề Bạch Thạch), P3 (sửa vùng bằng Lasso/Brush, Artist Fusion, Depth/Scene) và P4 (tăng tốc, xuất, lưu dự án, QA) đang làm tiếp. Xem [báo cáo chất lượng](ATELIER_REPORT.md).
+> Trạng thái: **P1 + P2 xong** (Semantic Policy Engine, mặt + chữ, tay / pose / thú, Monet, Van Gogh, Hokusai, Tề Bạch Thạch). P3 (sửa vùng bằng Lasso/Brush, Artist Fusion, Depth/Scene) và P4 (tăng tốc, xuất, lưu dự án, QA) đang làm tiếp. Xem [báo cáo chất lượng](ATELIER_REPORT.md).
 
 ## 1. Dùng trong ứng dụng
 
@@ -24,14 +24,14 @@ Nút **Trước / sau**, **Thư viện**, **Xuất ảnh** và Sketch Focus (v�
 
 ## 2. Bốn họa sĩ (thuật toán riêng, không phải đổi màu)
 
-Cả bốn dùng chung bộ vẽ nét cọ (`atelier/brush.js`): vẽ từ cọ to đến cọ nhỏ; mỗi lớp so bức tranh hiện tại với ảnh tham chiếu đã làm mờ, đặt nét ở chỗ sai khác nhiều nhất trong từng ô lưới, lấy màu tại đó và kéo nét theo trường hướng cho tới khi màu không còn khớp (ý tưởng vẽ nhiều lớp của Hertzmann 1998, mã viết mới). Mỗi nét có vệt lông cọ, đầu nét khô, độ dày sơn.
+Van Gogh, Monet và nét bút của Tề Bạch Thạch dùng chung bộ vẽ nét cọ (`atelier/brush.js`): vẽ từ cọ to đến cọ nhỏ; mỗi lớp so bức tranh hiện tại với ảnh tham chiếu đã làm mờ, đặt nét ở chỗ sai khác nhiều nhất trong từng ô lưới, lấy màu tại đó và kéo nét theo trường hướng cho tới khi màu không còn khớp (ý tưởng vẽ nhiều lớp của Hertzmann 1998, mã viết mới). Mỗi nét có vệt lông cọ, đầu nét khô, độ dày sơn.
 
 | Họa sĩ | Dựng hình | Nét cọ | Màu | Chất liệu |
 |---|---|---|---|---|
 | **Van Gogh** | nét theo hình khối; ở nền và vùng phẳng nét **xoáy** theo trường curl-noise | dài, đầy sơn, song song, đường viền vẽ bằng nét xanh Phổ | tăng độ bão hòa, bóng ngả **cobalt / ultramarine**, sáng ngả **vàng chrome**, xanh lá về viridian, mỗi nét lệch sắc nhẹ | impasto chiếu sáng từ trên trái, vân canvas |
 | **Monet** | không viền (lost edges), dáng bằng mảng màu | chấm/nét ngắn dẹt, hướng lỏng quanh hình khối | high-key (không có đen), bóng **tím**, sáng **ấm**; **màu vỡ**: thỉnh thoảng một nét màu kế cận để mắt tự trộn | sơn mỏng, canvas lộ ra |
-| **Hokusai** | P2 | | | |
-| **Tề Bạch Thạch** | P2 | | | |
+| **Hokusai** | tranh khắc gỗ: **mảng phẳng** theo vùng màu, chia 3–7 bậc sáng tối theo độ chi tiết; nền và vùng phẳng có **đường sóng** (đường đồng mức của trường nhiễu kéo theo dòng curl) | không có nét cọ: **đường bản khắc** (key block) màu chàm đậm, dày mỏng không đều như dao khắc | bảng màu in giới hạn (xanh Phổ, chàm, son, nâu, kem), dải **bokashi** xanh Phổ chuyển dần ở trời | vân gỗ, giấy |
+| **Tề Bạch Thạch** | tả ý: chỉ vẽ chủ thể và mảng tối lớn, phần còn lại để **giấy trắng (lưu bạch)** | 4–5 bậc mực (mặc phân ngũ sắc), mực **loang** ở mép, vài nét bút dài đầu nét **phi bạch** (khô) | điểm màu son / thổ hoàng / chàm ở chỗ ảnh có màu bão hòa | giấy Tuyên, con dấu đỏ trừu tượng (không có chữ thật) |
 
 Đây là diễn giải kỹ thuật vẽ của các họa sĩ bằng thuật toán, không sao chép một bức tranh cụ thể nào.
 
@@ -96,6 +96,8 @@ atelier/policy.js      Semantic Policy Engine: bảng quy tắc mặc định, J
 atelier/region-map.js  Semantic Scene → lớp mask theo loại vùng (+ gợi ý hướng: đốt ngón, chi, dòng chữ)
 atelier/brush.js       bộ vẽ nét cọ nhiều lớp, trường hướng (curl, trộn, theo gợi ý), impasto, canvas, bảo vệ cấu trúc
 atelier/artists.js     Van Gogh, Monet (đăng ký như phong cách Studio, nhóm "artist")
+atelier/artists-east.js  Hokusai (tranh khắc gỗ), Tề Bạch Thạch (thủy mặc tả ý)
+atelier/fusion.js      Artist Fusion và độ sâu ước lượng (P3, đang làm)
 atelier/atelier-ui.js  tab Atelier, xem vùng; atelier-ui.css
 scripts/atelier-scenes.cjs  tạo Semantic Scene của bộ ảnh đối chứng bằng model thật (Electron)
 scripts/atelier-report.cjs  dựng Classic vs Semantic cùng tham số, đo SSIM / tương quan biên / OCR → ATELIER_REPORT.md
@@ -121,11 +123,13 @@ xvfb-run -a node scripts/atelier-smoke.cjs    # giao diện trong app thật
 
 Bộ ảnh đối chứng (không commit ảnh gốc): ảnh mẫu trong wheel scikit-image (`astronaut`, `chelsea`, `coffee`, `rocket`, `motorcycle_left`) và ảnh thử nghiệm của MediaPipe trên storage.googleapis.com/mediapipe-assets (`thumb_up`, `victory`, `pose`, `cats_and_dogs`); bảng menu chữ tiếng Việt được vẽ lên ảnh `coffee`.
 
-## 7. Phát hiện khi đối chứng P1 (về Semantic Vision, không sửa trong P1)
+## 7. Phát hiện khi đối chứng P1–P2 (về Semantic Vision, không sửa trong Atelier)
 
 Chạy bộ ảnh đối chứng với model thật cho thấy vài hạn chế của nhận diện mà Atelier phải chịu đựng an toàn:
 
-- **Hand Vision** chạy theo lô ảnh không tìm ra bàn tay trong `thumb_up` / `victory` (chạy riêng `thumb_up` thì tìm được). Không có vùng tay thì tay được vẽ theo quy tắc chung. P2 sẽ xem lại.
+- **Hand Vision** và **Animal Vision** chỉ tìm được ở ảnh **đầu tiên** của một phiên: chạy nhiều ảnh liên tiếp thì từ ảnh thứ hai trở đi trả 0 kết quả (chạy riêng từng ảnh thì tìm được). Script đối chứng dùng `--fresh` (mở lại app cho từng ảnh) để tránh lỗi này; người dùng mở ảnh mới trong cùng phiên sẽ gặp lỗi đó. Đây là lỗi của Semantic Vision, cần sửa ở module đó.
 - **Animal Vision** trả 0 kết quả trên ảnh chó mèo, trong khi Object Vision nhận ra đúng `cat` / `dog`. Atelier dùng nhãn thú của Object Vision làm vùng động vật (chỉ khung, giảm trọng số).
-- **Human Pose** báo “người” trên ảnh chó mèo (0,65) và ảnh tên lửa (0,82). P2 sẽ đối chiếu pose với bằng chứng khác (segmentation, mặt, Object Vision `person`) trước khi tin.
+- **Human Pose** báo “người” trên ảnh chó mèo (0,65) và ảnh kiến trúc / tên lửa (0,82). Từ P2, pose chỉ được tin đủ khi có bằng chứng khác chồng lên (mặt, segmentation người/da, Object Vision `person`, bàn tay); nếu không, trọng số chỉ còn 0,3.
+- **Face Vision** báo 2 “mặt” trên ảnh chó mèo; Person Segmentation cũng báo người ở đó. Atelier vẫn vẽ các vùng này theo quy tắc mặt (chỉ ảnh hưởng ảnh đó).
+- **Object Vision**: khung vật thể to (bàn, cốc) có thể trùm lên dòng chữ chưa được OCR nhận ra; trong Tề Bạch Thạch, vùng vật thể được vẽ mực nên dòng chữ thứ hai của bảng menu bị chấm màu đè lên.
 - **OCR** chỉ tìm thấy dòng chữ đầu của bảng menu; dòng thứ hai (chữ đỏ nhỏ) không được bảo vệ nên vẫn bị nét cọ làm nhòe. Vùng chữ tự vẽ tay (Region Directed, P3) sẽ khắc phục trường hợp này.

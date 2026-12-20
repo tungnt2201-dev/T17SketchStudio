@@ -14,8 +14,8 @@ const Math=G.Math,Float32Array=G.Float32Array,Uint8Array=G.Uint8Array;
 const A=G.T17Atelier=G.T17Atelier||{};
 
 /* Region classes, lowest priority first: a higher class wins where they overlap. */
-const CLASSES=['background','object','animal','person','clothes','skin','hair','hand','animalDetail','face','brows','nose','eyes','lips','text'];
-const CLASS_VI={background:'Nền',object:'Vật thể',animal:'Động vật',person:'Cơ thể',clothes:'Quần áo',skin:'Da (cơ thể)',hair:'Tóc',hand:'Bàn tay',
+const CLASSES=['background','object','animal','person','clothes','skin','hair','joint','hand','handDetail','animalDetail','face','brows','nose','eyes','lips','text'];
+const CLASS_VI={background:'Nền',object:'Vật thể',animal:'Động vật',person:'Cơ thể',clothes:'Quần áo',skin:'Da (cơ thể)',hair:'Tóc',joint:'Khớp cơ thể',hand:'Bàn tay',handDetail:'Khớp / đầu ngón tay',
   animalDetail:'Mắt / tai / mõm thú',face:'Khuôn mặt',brows:'Lông mày',nose:'Mũi',eyes:'Mắt',lips:'Môi / miệng',text:'Chữ / số'};
 /* Policy keys, all 0..1:
    detail      fine brushes allowed + lower repaint threshold (1 = finest brush, every small change repainted)
@@ -30,7 +30,7 @@ const CLASS_VI={background:'Nền',object:'Vật thể',animal:'Động vật',p
 const KEYS=['detail','stroke','length','abstraction','color','texture','edge','protect','swirl'];
 const KEY_VI={detail:'Giữ chi tiết',stroke:'Cường độ nét cọ',length:'Độ dài nét',abstraction:'Độ trừu tượng',color:'Giữ màu gốc',texture:'Texture / chất liệu',edge:'Nét viền',protect:'Bảo vệ cấu trúc',swirl:'Nét theo phong cách'};
 /* Minimum confidence of a detection before it may change the painting (weight ramps up over +0.25). */
-const MIN_CONF={face:.5,eyes:.5,lips:.5,nose:.5,brows:.5,text:.45,hand:.5,person:.4,skin:.35,hair:.35,clothes:.35,animal:.45,animalDetail:.5,object:.45,background:0};
+const MIN_CONF={joint:.45,handDetail:.5,face:.5,eyes:.5,lips:.5,nose:.5,brows:.5,text:.45,hand:.5,person:.4,skin:.35,hair:.35,clothes:.35,animal:.45,animalDetail:.5,object:.45,background:0};
 
 const base=(o)=>Object.assign({detail:.4,stroke:.8,length:.7,abstraction:.5,color:.35,texture:.7,edge:.4,protect:0,swirl:.5},o);
 /* Shared region rules; each artist below only states what differs. Values are absolute, not offsets. */
@@ -43,7 +43,9 @@ const COMMON={
   clothes:{detail:.5,abstraction:.45,edge:.5,swirl:.2},
   skin:{detail:.55,stroke:.75,length:.5,abstraction:.35,color:.5,texture:.6,edge:.35,protect:.08,swirl:.05},
   hair:{detail:.6,length:.85,abstraction:.35,color:.55,edge:.3,swirl:.25,protect:.1},
+  joint:{detail:.6,stroke:.7,length:.4,abstraction:.3,color:.5,texture:.55,edge:.55,protect:.2,swirl:0},
   hand:{detail:.75,stroke:.7,length:.4,abstraction:.25,color:.55,texture:.5,edge:.6,protect:.3,swirl:0},
+  handDetail:{detail:.95,stroke:.6,length:.25,abstraction:.1,color:.6,texture:.35,edge:.65,protect:.6,swirl:0},
   face:{detail:.62,stroke:.75,length:.45,abstraction:.3,color:.55,texture:.6,edge:.3,protect:.15,swirl:0},
   brows:{detail:.85,stroke:.65,length:.35,abstraction:.15,color:.6,texture:.45,edge:.5,protect:.45,swirl:0},
   nose:{detail:.8,stroke:.65,length:.35,abstraction:.2,color:.6,texture:.45,edge:.4,protect:.35,swirl:0},
@@ -57,9 +59,9 @@ const ARTISTS={
   monet:{label:'Monet',global:base({detail:.3,stroke:.75,length:.25,abstraction:.6,color:.4,texture:.6,edge:.05,swirl:.1}),
     classes:{background:{detail:.2,abstraction:.7},face:{detail:.48,protect:.12,edge:.15},skin:{detail:.42},hair:{detail:.42},eyes:{detail:.92,edge:.35,protect:.6},lips:{detail:.8},nose:{detail:.68},text:{edge:.4},hand:{detail:.62,edge:.3}}},
   hokusai:{label:'Hokusai',global:base({detail:.45,stroke:.8,length:.8,abstraction:.55,color:.25,texture:.45,edge:.8,swirl:.6}),
-    classes:{background:{swirl:.8},face:{edge:.7},hand:{edge:.8}}},
+    classes:{background:{swirl:.85,detail:.3},face:{edge:.65,abstraction:.35},hand:{edge:.8},handDetail:{edge:.85},text:{edge:.5}}},
   qibaishi:{label:'Tề Bạch Thạch',global:base({detail:.3,stroke:.85,length:.7,abstraction:.75,color:.3,texture:.6,edge:.55,swirl:.2}),
-    classes:{background:{detail:.1,abstraction:.95,stroke:.2},face:{abstraction:.45},animal:{abstraction:.5,detail:.55}}}
+    classes:{background:{detail:.1,abstraction:.95,stroke:.15,texture:.4},object:{abstraction:.6},face:{abstraction:.45,detail:.6},animal:{abstraction:.5,detail:.55,stroke:.95},animalDetail:{abstraction:.15,stroke:.9},hair:{abstraction:.6,stroke:.95},text:{abstraction:0}}}
 };
 
 const clamp01=v=>v<0?0:v>1?1:v;

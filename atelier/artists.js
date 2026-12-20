@@ -32,7 +32,18 @@ function setup(S,c,artist,def){
   }
   const F=A.fields(policy,map,mode,at&&at.strength!=null?+at.strength:1,w,h),off=sliderOffsets(c,def);
   for(const k in off){const v=off[k],f=F[k];if(!f||!v)continue;for(let i=0;i<N;i++)f[i]=clamp01(f[i]+v)}
-  return {mode,policy,map,F,hints:map?map.hints:[]};
+  if(map&&map.present.includes('animal'))animalDetail(S,F,map,c);
+  const dp=mode!=='classic'&&at&&at.depth>0&&A.depth?A.depth.apply(S,F,map,+at.depth):null;
+  return {mode,policy,map,F,hints:map?map.hints:[],haze:dp?dp.haze:null};
+}
+/* No Animal Face module yet: inside an animal, the places with the strongest local structure (eyes, nose,
+   ear edges are usually the highest-contrast details) get more detail and protection. This is an image
+   measure, not a claim that they are eyes; it is labelled as such in the UI. */
+function animalDetail(S,F,map,c){
+  const {w,h,N,u}=S,g=S.cache.get('at-sal',()=>{const A0=S.abstract(.5,.25),gr=E.sobel(A0,w,h),m=new Float32Array(N);for(let i=0;i<N;i++)m[i]=Math.hypot(gr.gx[i],gr.gy[i]);
+    const b=E.gaussian(m,w,h,Math.max(1.5,4*u)),hi=E.percentile(b,.97,true)||1;for(let i=0;i<N;i++)b[i]=clamp01(b[i]/hi);return b});
+  for(const L of map.layers){if(L.cls!=='animal')continue;const k=L.weight;
+    for(let i=0;i<N;i++){const a=L.alpha[i]*k*smoothstep(.35,.9,g[i]);if(a<=.01)continue;F.detail[i]=clamp01(F.detail[i]+.35*a);F.protect[i]=clamp01(F.protect[i]+.4*a);F.length[i]*=1-.4*a}}
 }
 /* Brush radii coarse -> fine (px), and per-pixel limits derived from the policy fields. */
 function brushPlan(S,F,big,fine){
@@ -42,9 +53,11 @@ function brushPlan(S,F,big,fine){
   return {radii,rmin,thr};
 }
 /* Palette transform of every pixel, mixed with the photo's colour by the colour-fidelity field. */
-function transform(S,F,fn){
+const HAZE_RGB=[.8,.83,.88];
+function transform(S,F,fn,haze){
   const {N}=S,{R:r0,G:g0,B:b0}=S.rgb(),T={R:new Float32Array(N),G:new Float32Array(N),B:new Float32Array(N)},o=[0,0,0];
-  for(let i=0;i<N;i++){const c=[r0[i],g0[i],b0[i]],p=fn(c,i,o),k=F.color[i];T.R[i]=p[0]+(c[0]-p[0])*k;T.G[i]=p[1]+(c[1]-p[1])*k;T.B[i]=p[2]+(c[2]-p[2])*k}
+  for(let i=0;i<N;i++){const c=[r0[i],g0[i],b0[i]],p=fn(c,i,o),k=F.color[i];T.R[i]=p[0]+(c[0]-p[0])*k;T.G[i]=p[1]+(c[1]-p[1])*k;T.B[i]=p[2]+(c[2]-p[2])*k;
+    if(haze&&haze[i]>0){const t=haze[i];T.R[i]+=(HAZE_RGB[0]-T.R[i])*t;T.G[i]+=(HAZE_RGB[1]-T.G[i])*t;T.B[i]+=(HAZE_RGB[2]-T.B[i])*t}}
   return T;
 }
 function paintLayers(S,P,T,plan,F,flow,o){
@@ -72,7 +85,7 @@ function vgPalette(c,i,o){
 }
 function vangogh(S,c){
   const {w,h,N,u}=S,st=setup(S,c,'vangogh',VG.defaults),F=st.F;
-  const T=transform(S,F,vgPalette);
+  const T=transform(S,F,vgPalette,st.haze);
   const big=Math.max(3,(7+15*c.brush)*u),fine=Math.max(1.05,1.25*u),plan=brushPlan(S,F,big,fine);
   // flow: the photo's structure, swirling (curl noise) where it is weak and the policy allows it
   const base=S.flow(c.contrast,.45,35,.85),curl=S.cache.get('vg-curl:'+Math.round(c.brush*10)+':'+c.seed,()=>B.curlFlow(w,h,u,70+90*c.brush,c.seed+3));
@@ -90,7 +103,7 @@ function vangogh(S,c){
   B.impasto(P,.55*c.impasto,u);B.canvasWeave(P,c.paperTexture,u,c.seed);
   if(st.mode!=='classic')B.restore(P,S.lum(),F.protect,u,1);
   A.lastInfo=info(S,st,strokes);
-  return B.toRGBA(P);
+  return A.fusion?A.fusion.apply(S,c,'vangogh',B.toRGBA(P)):B.toRGBA(P);
 }
 
 /* ---------- Monet ---------- */
@@ -106,7 +119,7 @@ function monetPalette(c,i,o){
 }
 function monet(S,c){
   const {w,h,N,u}=S,st=setup(S,c,'monet',MO.defaults),F=st.F;
-  const T=transform(S,F,monetPalette);
+  const T=transform(S,F,monetPalette,st.haze);
   const big=Math.max(2.5,(5+11*c.brush)*u),fine=Math.max(1,1.15*u),plan=brushPlan(S,F,big,fine);
   const base=S.flow(c.contrast,.5,20,.6),flow=B.hintFlow(base,w,h,st.hints,.6);
   const under=B.blurred(T,w,h,big*2),P=B.painter(w,h,null);
@@ -123,7 +136,7 @@ function monet(S,c){
   B.impasto(P,.3*c.impasto,u);B.canvasWeave(P,c.paperTexture,u,c.seed);
   if(st.mode!=='classic')B.restore(P,S.lum(),F.protect,u,.85);
   A.lastInfo=info(S,st,strokes);
-  return B.toRGBA(P);
+  return A.fusion?A.fusion.apply(S,c,'monet',B.toRGBA(P)):B.toRGBA(P);
 }
 
 const PARAMS=['strength','detail','contrast','color','brush','swirl','impasto','edge','paperTexture','seed'];
@@ -133,5 +146,5 @@ const MO={id:'monet',label:'Monet',group:'artist',params:PARAMS.filter(k=>k!=='s
   defaults:{strength:.6,detail:.3,contrast:.4,color:.4,brush:.45,swirl:.1,impasto:.4,edge:.05,paperTexture:.45,seed:7,amode:'assisted',astrength:1,apolicy:null},run:monet};
 R.push(VG,MO);
 A.artists=Object.assign(A.artists||{},{vangogh:VG,monet:MO});
-A.pipeline={setup,brushPlan,transform,paintLayers};
+A.pipeline={setup,brushPlan,transform,paintLayers,info};
 })(typeof globalThis!=='undefined'?globalThis:this);

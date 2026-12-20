@@ -159,9 +159,14 @@ function canvasWeave(P,amount,u,seed){
 /* Structure protection: put the photo's own fine luminance structure (eyes, lips, letters, finger creases)
    back over the paint, scaled by the per-pixel protect field. Colour stays the painting's. */
 function restore(P,L0,protect,u,gain){
-  const {w,h,N,R,G:Gc,B}=P,b1=E.gaussian(L0,w,h,Math.max(.5,.55*u)),b2=E.gaussian(L0,w,h,Math.max(2,3.2*u)),g=gain==null?1:gain;
+  // Replaces the painting's local detail (painting minus its own blur) by the photo's local detail, keeping the
+  // painting's local tone: eyes, letters and finger creases come back without grey halos where the artist's
+  // overall tone differs from the photo (light paper, high key).
+  const {w,h,N,R,G:Gc,B}=P,s1=Math.max(.5,.55*u),s2=Math.max(2,3.2*u),b1=E.gaussian(L0,w,h,s1),b2=E.gaussian(L0,w,h,s2),g=gain==null?1:gain;
+  const Lp=new Float32Array(N);for(let i=0;i<N;i++)Lp[i]=.2126*R[i]+.7152*Gc[i]+.0722*B[i];
+  const bp=E.gaussian(Lp,w,h,s2);
   for(let i=0;i<N;i++){const p=protect[i];if(p<=.01)continue;
-    const Lp=.2126*R[i]+.7152*Gc[i]+.0722*B[i],d=((b2[i]-Lp)*.55+(b1[i]-b2[i])*(.7+.6*g))*p*.62;
+    const d=((b1[i]-b2[i])*(.9+.5*g)-(Lp[i]-bp[i]))*Math.min(1,p*1.15);
     R[i]=clamp01(R[i]+d);Gc[i]=clamp01(Gc[i]+d);B[i]=clamp01(B[i]+d)}
 }
 /* Dark contour strokes along the image's major lines; edgeF scales them per pixel. */
