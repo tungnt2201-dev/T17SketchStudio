@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Semantic Vision
 const callV = ch => (...args) => ipcRenderer.invoke('vision:' + ch, ...args);
 const V = {};
-for (const ch of ['list', 'location', 'install', 'update', 'installFile', 'setEnabled', 'uninstall', 'uninstallAll', 'verify', 'clearCache', 'plan', 'saveScene', 'loadScene', 'exportJson', 'importJson', 'moveStorage', 'resetStorage', 'openFolder', 'netStats', 'memory']) V[ch] = callV(ch);
+for (const ch of ['list', 'location', 'install', 'update', 'installFile', 'setEnabled', 'uninstall', 'uninstallAll', 'verify', 'clearCache', 'plan', 'saveScene', 'loadScene', 'exportJson', 'importJson', 'moveStorage', 'resetStorage', 'openFolder', 'netStats', 'memory', 'nativeOcr', 'nativeCancel']) V[ch] = callV(ch);
 V.onEvent = fn => { const h = (_e, ev) => fn(ev); ipcRenderer.on('vision:event', h); return () => ipcRenderer.removeListener('vision:event', h); };
 contextBridge.exposeInMainWorld('T17VisionHost', Object.freeze(V));
 

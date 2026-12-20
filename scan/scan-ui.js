@@ -56,6 +56,7 @@ const U={active:false,entry:null,view:'result',tool:'move',lassoOp:'protect',bru
  ocrEngine:ls('ocrEngine','auto'),ocrOnlyLow:false,ocrOnlyReviewed:ls('ocrOnlyReviewed',false),ocrSel:-1,fmt:ls('fmt','pdf'),exportSize:ls('exportSize','0'),pdfSize:ls('pdfSize','auto'),pdfOcr:ls('pdfOcr',true),zoom:'fit',scale:1,panX:0,panY:0,split:.5,token:0,busy:0,cancel:false,space:false};
 const msg=t=>H.setStatus(t);
 function busy(on,t){U.busy+=on?1:-1;if(U.busy<0)U.busy=0;if(H.busy)H.busy(U.busy>0,t)}
+function busyText(t){if(U.busy>0&&H.busy)H.busy(true,t)} // new text for the running task (the busy count stays)
 function natural(en){return Math.max(en.img.naturalWidth,en.img.naturalHeight)}
 function pixels(en,limit){return ()=>{const im=en.img,s=Math.min(1,limit/natural(en)),w=Math.max(1,Math.round(im.naturalWidth*s)),h=Math.max(1,Math.round(im.naturalHeight*s)),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(im,0,0,w,h);return {width:w,height:h,data:x.getImageData(0,0,w,h).data}}}
 function canvasOf(r){const c=document.createElement('canvas');c.width=r.width;c.height=r.height;const x=c.getContext('2d'),d=x.createImageData(r.width,r.height);d.data.set(new Uint8ClampedArray(r.buffer||r.data.buffer));x.putImageData(d,0,0);return c}
@@ -227,7 +228,7 @@ function panelHTML(){
   '<div class="ss-f"><div class="ss-r"><label for="ss_bs">Cỡ cọ</label><output data-out="brush"></output></div><input id="ss_bs" type="range" min="3" max="80" data-brush></div>'+
   '<div class="ss-info" data-info="edits"></div><div class="ss-g2"><button type="button" class="ss-b" data-ss="popEdit">Bỏ thao tác cuối</button><button type="button" class="ss-b dng" data-ss="clearEdits">Xóa mọi chỉnh tay</button></div>'+
   '<button type="button" class="ss-b ss-wide" data-ss="autoProtect" title="Dùng Semantic Vision (Human Face Vision) tìm ảnh chân dung trên trang và tự thêm vùng bảo vệ">Tự bảo vệ ảnh chân dung (Semantic Vision)</button>',closed.edit)+
- sec('ocr','OCR · đọc chữ và số','<div class="ss-f"><div class="ss-r"><label for="ss_oe">Bộ máy OCR</label></div><select id="ss_oe" data-u="ocrEngine"><option value="auto">Tự động (theo chế độ scan)</option><option value="tesseract">Chữ in · Tesseract (nhanh)</option><option value="vietocr">Chữ viết tay tiếng Việt · VietOCR</option></select></div>'+
+ sec('ocr','OCR · đọc chữ và số','<div class="ss-f"><div class="ss-r"><label for="ss_oe">Bộ máy OCR</label></div><select id="ss_oe" data-u="ocrEngine"><option value="auto">Tự động (theo chế độ scan)</option><option value="tesseract">Chữ in · Tesseract (nhanh)</option><option value="vietocr">Chữ viết tay tiếng Việt · VietOCR</option><option value="senocr">Chữ viết tay tiếng Việt · SenOCR-Vi (chính xác hơn, chậm hơn)</option></select></div>'+
   '<div class="ss-g2">'+chk('vie','Tiếng Việt','data-lang')+chk('eng','Tiếng Anh / số','data-lang')+'</div><button type="button" class="ss-b pri ss-wide" data-ss="ocr">Nhận dạng chữ (OCR)</button><button type="button" class="ss-b ss-wide" data-ss="ocrCancel" hidden>Dừng OCR</button><div class="ss-info" data-info="ocr"></div>'+chk('showOcr','Hiện khung chữ trên trang (nhấp đúp vào khung để sửa)','data-u')+
   '<div class="ss-rev" data-rev hidden><div class="ss-zoom" data-zoom hidden><canvas></canvas><div class="ss-zi"></div></div>'+
   '<div class="ss-g2"><button type="button" class="ss-b" data-ss="ocrNextLow" title="Tới dòng tin cậy thấp kế tiếp chưa xem (N)">Dòng cần xem kế tiếp</button><button type="button" class="ss-b" data-ss="ocrCompare" title="Chạy thêm bộ máy còn lại để so sánh từng dòng. Không tự gộp: bạn chọn bản đúng.">So sánh 2 bộ máy</button></div>'+
@@ -373,14 +374,19 @@ function V(){const v=window.T17VisionEngine;if(!v||!v.available)throw new Error(
 async function renderAt(en,limit,noCache){const pg=page(en),sl=Math.min(natural(en),SRC_MAX),m=await Eng.run('process',en.id+'@'+sl,pixels(en,sl),{scanJob:exportJob(pg),limit,noCache:!!noCache});absorb(pg,m.meta);return {canvas:canvasOf(m),meta:m.meta}}
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
 async function planOk(id){const v=window.T17VisionEngine;if(!v||!v.host)return false;try{const r=await v.host.plan(id);return !!(r&&r.ok)}catch(e){return false}}
-// Which engine to use: the user's choice, or by scan mode (handwriting / sketch -> VietOCR when installed).
-async function engineFor(pg,want){want=want||U.ocrEngine;const hand=await planOk('t17.handwriting-vi');
- if(want==='vietocr'){if(!hand)throw new Error('Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt (VietOCR)". Mở Cài đặt → AI Module Manager → Install (app tự tải ~40 MB, hoặc lấy từ thư mục model-packs cạnh app)');return 'vietocr'}
+// Which engine to use: the user's choice, or by scan mode (handwriting / sketch -> the best installed handwriting
+// engine: SenOCR-Vi, else VietOCR). Nothing is merged between engines; "So sánh" only adds alternatives.
+const NEED={vietocr:'Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt (VietOCR)". Mở Cài đặt → AI Module Manager → Install (app tự tải ~40 MB, hoặc lấy từ thư mục model-packs cạnh app)',
+ senocr:'Chưa cài hoặc chưa bật module "Handwriting OCR tiếng Việt · SenOCR-Vi". Mở Cài đặt → AI Module Manager → Install (tải ~1 GB một lần, hoặc lấy từ thư mục model-packs cạnh app)'};
+async function hasEngine(id){return id==='tesseract'||planOk(Doc.ENGINES[id].module)}
+async function handEngine(){return await planOk('t17.handwriting-vl')?'senocr':await planOk('t17.handwriting-vi')?'vietocr':null}
+async function engineFor(pg,want){want=want||U.ocrEngine;
+ if(want==='vietocr'||want==='senocr'){if(!await hasEngine(want))throw new Error(NEED[want]);return want}
  if(want==='tesseract')return 'tesseract';
- return hand&&U.langs.includes('vie')&&['handwriting','sketch'].includes(pg.job.mode)?'vietocr':'tesseract'}
+ const hand=U.langs.includes('vie')&&['handwriting','sketch'].includes(pg.job.mode)?await handEngine():null;return hand||'tesseract'}
 async function runOcr(en,engine,onProgress){const v=V(),pg=page(en);const eid=engine||await engineFor(pg),E=Doc.ENGINES[eid];
  const r=await renderAt(en,Math.min(OCR_LIMIT,natural(en)*1.2|0),true);const key=(await v.imageKey(en))+':scan:'+hash(JSON.stringify(pg.job))+':'+U.langs.join('+')+':'+eid;
- const options=eid==='vietocr'?{correct:U.langs.includes('vie')}:{mode:'all',languages:U.langs};
+ const options=eid==='vietocr'?{correct:U.langs.includes('vie')}:eid==='senocr'?{}:{mode:'all',languages:U.langs};
  const out=await v.run(E.module,r.canvas,{imageKey:key,options,onProgress});
  return Doc.fromDetections(out.detections,{engine:eid,module:out.moduleId,version:out.version,languages:out.languages||['vie'],lexicon:out.lexicon,pipeline:out.meta&&out.meta.pipeline,recogniser:out.meta&&out.meta.recogniser,ms:out.ms,sig:geomSig(pg.job)})}
 // New reading for the page; the user's edited / confirmed lines are carried over.
@@ -393,17 +399,21 @@ async function ocrNow(){const en=U.entry;if(!en||U.ocrBusy)return;let eid;try{ei
   // "Tự động" on a page Tesseract is unsure of (usually handwriting scanned as a document): read it again with
   // VietOCR when that pack is installed, else say how to get it. The Tesseract reading stays as the alternative.
   if(U.ocrEngine==='auto'&&eid==='tesseract'&&Doc.handwritingLikely(o)){
-   if(await planOk('t17.handwriting-vi')){const t=o;why=' · Tesseract không chắc ('+Math.round(t.conf*100)+'%) nên đã đọc lại bằng VietOCR';busy(true,'OCR · '+Doc.ENGINES.vietocr.label+'…');
-    o=await readPage(en,'vietocr',progressMsg('OCR · '+Doc.ENGINES.vietocr.label));Doc.attachAlt(o,t);Doc.stats(o);save(en);eid='vietocr'}
+   const he=await handEngine();
+   if(he){const t=o,HE=Doc.ENGINES[he];why=' · Tesseract không chắc ('+Math.round(t.conf*100)+'%) nên đã đọc lại bằng '+HE.label.replace(/^.*· /,'');busyText('OCR · '+HE.label+'…');
+    o=await readPage(en,he,progressMsg('OCR · '+HE.label));Doc.attachAlt(o,t);Doc.stats(o);save(en);eid=he}
    else why=' · Trang có vẻ là chữ viết tay: cài "Handwriting OCR tiếng Việt" (Cài đặt → AI Module Manager → Install) để đọc tốt hơn nhiều'}
   if(U.entry===en){updateInfo();renderOcrList(true);drawOverlay();panel.querySelector('[data-sec=ocr]').classList.remove('closed')}
   msg('OCR xong ('+Doc.ENGINES[eid].label+'): '+o.lines.length+' dòng, '+o.words+' từ trong '+(o.ms/1000).toFixed(1)+' giây · '+o.review.low+' dòng cần xem lại'+(o.carried.kept?' · giữ '+o.carried.kept+' dòng bạn đã sửa/xác nhận':'')+why)}
  catch(e){msg(e.cancelled?'Đã dừng OCR':'OCR: '+e.message)}finally{busy(false);ocrRunning(false)}}
 async function compareNow(){const en=U.entry,pg=en&&page(en),o=pg&&pg.ocr;if(!o||U.ocrBusy){msg('Hãy nhận dạng trước, rồi so sánh');return}
- const other=o.engine.id==='vietocr'?'tesseract':'vietocr';if(other==='vietocr'&&!await planOk('t17.handwriting-vi')){msg('So sánh cần module "Handwriting OCR tiếng Việt (VietOCR)" (AI Module Manager)');return}
- const E=Doc.ENGINES[other];busy(true,'So sánh · '+E.label+'…');ocrRunning(true);
- try{const d=await runOcr(en,other,progressMsg('So sánh · '+E.label));const n=Doc.attachAlt(o,d);Doc.stats(o);save(en);if(U.entry===en){updateInfo();renderOcrList(true)}
-  msg(E.label+' đọc khác ở '+n+' dòng · bấm vào dòng gợi ý dưới ô chữ để dùng bản đó. Không có gì được gộp tự động.')}
+ // every other installed engine reads the page; their readings become per-line alternatives (never merged)
+ const others=[];for(const id of ['senocr','vietocr','tesseract'])if(id!==o.engine.id&&await hasEngine(id))others.push(id);
+ if(!others.some(id=>id!=='tesseract')&&o.engine.id==='tesseract'){msg('So sánh cần một module chữ viết tay (VietOCR hoặc SenOCR-Vi) trong AI Module Manager');return}
+ busy(true,'So sánh…');ocrRunning(true);const said=[];
+ try{for(const other of others){const E=Doc.ENGINES[other];busyText('So sánh · '+E.label+'…');
+   const d=await runOcr(en,other,progressMsg('So sánh · '+E.label));const n=Doc.attachAlt(o,d);Doc.stats(o);save(en);said.push(E.label.replace(/^.*· /,'')+' khác ở '+n+' dòng');if(U.entry===en){updateInfo();renderOcrList(true)}}
+  msg(said.join(' · ')+' · bấm vào dòng gợi ý dưới ô chữ để dùng bản đó. Không có gì được gộp tự động.')}
  catch(e){msg(e.cancelled?'Đã dừng':'So sánh: '+e.message)}finally{busy(false);ocrRunning(false)}}
 async function autoProtect(){const en=U.entry;if(!en)return;const pg=page(en);busy(true,'Semantic Vision · tìm ảnh chân dung…');
  try{const v=V(),c=pg.result&&pg.result.canvas;if(!c)throw new Error('Chưa có kết quả scan');const out=await v.run('t17.face-vision',c,{imageKey:(await v.imageKey(en))+':scanface:'+hash(geomSig(pg.job)),options:{smallFaces:true}});

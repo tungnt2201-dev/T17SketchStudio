@@ -3,13 +3,15 @@
 // TXT / JSON / searchable PDF export, module disable -> fallback, speed and memory.
 //   npm run packs   (+ scripts/vietocr for the handwriting pack)
 //   NODE_PATH=$(npm root -g) xvfb-run -a node scripts/ocr-smoke.cjs [--shots DIR] [--report docs/OCR_E2E.md] [--real DIR]
+// --vl-packs DIR: SenOCR-Vi packs (node scripts/build-packs.cjs --modules t17.runtime.onnx-native,t17.handwriting-vl --out DIR);
+//   when present, the third engine is installed through the app and tested in its native host process.
 // --real DIR: extra photos (png + .gt.txt) to time and score; they are read locally and never copied into the repo.
 'use strict';
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
 const { _electron } = require('playwright');
 const ROOT = path.join(__dirname, '..'), PACKS = path.join(ROOT, '.cache', 'packs'), SAMPLES = path.join(ROOT, '.cache', 'bench', 'samples');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const SHOTS = arg('--shots', null), REPORT = arg('--report', null), REAL = arg('--real', null);
+const SHOTS = arg('--shots', null), REPORT = arg('--report', null), REAL = arg('--real', null), VLPACKS = path.resolve(arg('--vl-packs', path.join(ROOT, '.cache', 'packs-vl')));
 const results = [], timings = []; const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: detail || '' }); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : '')); };
 const norm = s => s.normalize('NFC').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
 function cer(hyp, gt) { const a = [...norm(gt)], b = [...norm(hyp)]; let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length] / Math.max(1, a.length); }
@@ -121,10 +123,38 @@ async function main() {
   await page.selectOption('[data-u=ocrEngine]', 'vietocr'); await page.click('[data-ss=ocr]'); await page.waitForTimeout(400);
   const why = await page.evaluate(() => document.getElementById('msg').textContent);
   check('18. Tắt module chữ viết tay: Tự động dùng Tesseract; chọn VietOCR thì báo cách cài', dis && fb === 'tesseract' && /AI Module Manager/.test(why), fb + ' · ' + why.slice(0, 120));
-  check('19. Không có lỗi JavaScript', errors.length === 0, errors.slice(0, 3).join(' | '));
+  // SenOCR-Vi: installed through the app (runtime + model packs), runs in the native utility process
+  const P = require('../electron/vision/pack.cjs'), plat = P.platformKey();
+  const vlFiles = ['t17.runtime.onnx-native-' + catalog.get('t17.runtime.onnx-native').version + '-' + plat + '.t17model', 't17.handwriting-vl-' + catalog.get('t17.handwriting-vl').version + '.t17model'].map(f => path.join(VLPACKS, f));
+  if (vlFiles.every(f => fs.existsSync(f))) {
+    await page.evaluate(() => T17VisionHost.setEnabled('t17.handwriting-vi', true));
+    t0 = Date.now(); const inst = await page.evaluate(async fs_ => { const out = []; for (const file of fs_) { const r = await T17VisionHost.installFile({ file }); out.push(r.ok ? r.value.id + '@' + r.value.version : 'ERR ' + r.error); } return out; }, vlFiles);
+    check('19. Cài SenOCR-Vi (runtime native + model ~0,9 GB) từ tệp .t17model, khớp danh mục', inst.every(x => !/^ERR/.test(x)), inst.join(', ') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+    await page.evaluate(() => T17App.activate(0)); await idle(page); await page.evaluate(() => T17App.scan.setMode('handwriting')); await idle(page);
+    await page.selectOption('[data-u=ocrEngine]', 'auto'); const np = await page.evaluate(() => window.__progs.length);
+    t0 = Date.now(); await page.click('[data-ss=ocr]'); await page.waitForFunction(() => T17App.entry().scan.ocr && T17App.entry().scan.ocr.engine.id === 'senocr', null, { timeout: 900000 }).catch(() => { }); await idle(page); ms = Date.now() - t0;
+    o = await page.evaluate(() => { const o = T17App.entry().scan.ocr; return { engine: o.engine, n: o.lines.length, text: o.lines.map(l => l.text).join('\n'), ms: o.ms }; });
+    const c3 = cer(o.text, gt0), memVl = await mem(), procs = await app.evaluate(({ app }) => app.getAppMetrics().filter(m => m.type === 'Utility').map(m => (m.serviceName || m.name || 'utility') + ' ' + Math.round(m.memory.workingSetSize / 1024) + ' MB'));
+    const np2 = await page.evaluate(() => window.__progs.length);
+    check('20. Tự động chọn SenOCR-Vi khi đã cài (chế độ Viết tay), chạy trong tiến trình riêng, có tiến độ', o.engine.id === 'senocr' && o.n >= 8 && np2 > np, o.engine.label + ' · ' + o.n + ' dòng · CER ' + (c3 * 100).toFixed(1) + '% · ' + (ms / 1000).toFixed(1) + ' s · ' + (np2 - np) + ' cập nhật tiến độ · ' + procs.join(', ') + ' · app ' + memVl + ' MB');
+    timings.push({ name: path.basename(samples[0]), engine: 'senocr', lines: o.n, ms: o.ms, wall: ms, cer: c3 });
+    await shot('ocr-senocr');
+    await page.click('[data-ss=ocrCompare]'); await page.waitForFunction(() => { const o = T17App.entry().scan.ocr; return o.compared && o.compared.vietocr && o.compared.tesseract; }, null, { timeout: 900000 }).catch(() => { }); await idle(page);
+    const cmp3 = await page.evaluate(() => { const o = T17App.entry().scan.ocr, by = {}; for (const l of o.lines) for (const a of l.alt || []) by[a.engine] = (by[a.engine] || 0) + 1; return { by, engine: o.engine.id, compared: Object.keys(o.compared || {}) }; });
+    check('21. So sánh 3 bộ máy: VietOCR + Tesseract thành gợi ý từng dòng, không tự gộp', cmp3.engine === 'senocr' && cmp3.compared.includes('vietocr') && cmp3.compared.includes('tesseract'), JSON.stringify(cmp3));
+    await page.evaluate(() => T17App.activate(1)); await idle(page); await page.evaluate(() => T17App.scan.setMode('handwriting')); await idle(page);
+    await page.click('[data-ss=ocr]'); await page.waitForTimeout(4000); await page.click('[data-ss=ocrCancel]').catch(() => { }); await idle(page);
+    const cancelled = await page.evaluate(() => ({ msg: document.getElementById('msg').textContent }));
+    t0 = Date.now(); await page.click('[data-ss=ocr]'); await page.waitForFunction(() => T17App.entry().scan.ocr, null, { timeout: 900000 }); await idle(page); ms = Date.now() - t0;
+    o = await page.evaluate(() => { const o = T17App.entry().scan.ocr; return { n: o.lines.length, text: o.lines.map(l => l.text).join('\n'), ms: o.ms, engine: o.engine.id }; });
+    const c4 = cer(o.text, fs.readFileSync(samples[1].replace(/\.png$/, '.gt.txt'), 'utf8'));
+    check('22. Dừng SenOCR giữa chừng (tắt tiến trình), chạy lại được', /Đã dừng/.test(cancelled.msg) && o.engine === 'senocr' && o.n > 3, cancelled.msg.slice(0, 40) + ' · ' + o.n + ' dòng · CER ' + (c4 * 100).toFixed(1) + '% · ' + (ms / 1000).toFixed(1) + ' s (gồm nạp lại model)');
+    timings.push({ name: path.basename(samples[1]), engine: 'senocr', lines: o.n, ms: o.ms, wall: ms, cer: c4 });
+  } else console.log('skip SenOCR-Vi checks: packs not found in ' + VLPACKS);
+  check('23. Không có lỗi JavaScript', errors.length === 0, errors.slice(0, 3).join(' | '));
   const net = await page.evaluate(async () => { const r = await T17VisionHost.netStats(); return r.ok ? r.value : null; }).catch(() => null);
-  check('20. Không có request mạng nào từ cửa sổ app (offline)', net && net.blocked === 0, JSON.stringify(net));
-  await app.close();
+  check('24. Không có request mạng nào từ cửa sổ app (offline)', net && net.blocked === 0, JSON.stringify(net));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(w => w.destroy())).catch(() => { }); await app.close(); // skips the unsaved-project dialog
   const ok = results.filter(r => r.ok).length; console.log(ok + '/' + results.length + ' passed');
   if (REPORT) {
     let s = '# OCR upgrade — kiểm thử end-to-end trong app Electron\n\nChạy bằng `scripts/ocr-smoke.cjs` (Electron ' + require('electron/package.json').version + ', xvfb, CPU ' + os.cpus().length + ' nhân: ' + os.cpus()[0].model + '). Kết quả: **' + ok + '/' + results.length + '**.\n\n| # | Kiểm tra | Kết quả | Chi tiết |\n|---|---|---|---|\n';

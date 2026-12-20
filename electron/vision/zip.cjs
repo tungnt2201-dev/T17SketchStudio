@@ -5,11 +5,11 @@ const zlib = require('node:zlib');
 
 const LIMITS = Object.freeze({
   maxEntries: 64,             // a model pack has a handful of files
-  maxEntryBytes: 400 * 2 ** 20,
-  maxTotalBytes: 800 * 2 ** 20,
+  maxEntryBytes: 512 * 2 ** 20,   // SenOCR-Vi vision tower is 426 MiB
+  maxTotalBytes: 1280 * 2 ** 20,
   maxRatio: 120,              // deflate ratio above this on a >1 MiB entry = decompression bomb
   maxPathLength: 160,
-  maxDepth: 4
+  maxDepth: 8                 // native runtime keeps the npm layout (node_modules/x/bin/napi-v6/os/arch/file)
 });
 
 class PackError extends Error { constructor(code, message) { super(message); this.code = code; } }

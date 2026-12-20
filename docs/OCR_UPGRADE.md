@@ -1,4 +1,4 @@
-# OCR tiếng Việt v0.11.1 — chữ viết tay, xem lại & sửa chữ
+# OCR tiếng Việt v0.14.0 — chữ viết tay, xem lại & sửa chữ
 
 Giai đoạn C của [OCR_UPGRADE_ASSESSMENT.md](OCR_UPGRADE_ASSESSMENT.md) (phương án P0 đã được duyệt).
 Tất cả chạy trên máy, không gửi ảnh hay chữ lên mạng.
@@ -31,6 +31,37 @@ Tất cả chạy trên máy, không gửi ảnh hay chữ lên mạng.
 Model VietOCR không có bản ONNX chính thức nên T17 tự chuyển đổi (`scripts/vietocr/`, cách làm và SHA-256 của trọng
 số gốc ghi trong README ở đó). Bản đã chuyển đổi được đặt ở nhánh `model-packs` (không nằm trong lịch sử nhánh
 `main`, nên clone mã nguồn không nặng thêm).
+
+## v0.14.0: bộ máy thứ ba SenOCR-Vi (gói tùy chọn ~0,9 GB)
+
+**SenOCR-Vi** (VietAlphaLabs, Apache-2.0) là bản tinh chỉnh tiếng Việt của PaddleOCR-VL-1.6 (model thị giác–ngôn
+ngữ 0,9 tỉ tham số). T17 chuyển nó sang ONNX int8 (`scripts/senocr/`, giữ đủ dấu tiếng Việt) và cho đọc **từng
+vùng dòng** do bộ tìm dòng của app tách ra (đọc cả trang có hình vẽ thì model bịa chữ, đọc từng dòng thì tốt).
+
+| Đo (CER, càng thấp càng tốt) | VietOCR (v0.11.1) | **SenOCR-Vi** | ScanRead.ai (dịch vụ mạng) |
+|---|---|---|---|
+| 8 khối ghi chú thật (cắt sẵn) | 42,8% | **25,0%** | — |
+| 8 ảnh thật nguyên trang (94 dòng) | 43,8% | **28,1%** | — |
+| 13 dòng ảnh "HNI 0004" | 45,4% | **33,3%** | 34,5% |
+| Ảnh "Đây là bản viết tay" | "Đây là ban việt tay" | "Đây là bạn viết tay" | — |
+| Trang mẫu tổng hợp (font viết tay) | **6,2%** | 8,5% | — |
+
+- Cài: AI Module Manager → **SenOCR-Vi** → Install. App tải 3 tệp model (~918 MB, chia phần 90 MB trên nhánh
+  `model-packs`, kiểm SHA-256 từng phần và cả tệp) và runtime **ONNX Runtime native** (gói npm onnxruntime-node
+  1.31.1, MIT, tải 115 MB, giữ lại 65 MB cho Windows x64). Bản EXE không nặng thêm.
+- Chạy: trong **tiến trình riêng** (utility process của Electron, không có cửa sổ, không dùng mạng), vì bản
+  WebAssembly chậm ~25 lần với model này. Nạp model ~3 giây, mỗi dòng 1–3 giây trên CPU 4 nhân, trang 10 dòng
+  ~25 giây. RAM tiến trình này ~1,6 GB khi đang nạp model; tự tắt sau 3 phút không dùng, khi bấm Dừng OCR hoặc khi
+  Disable/Uninstall.
+- Tự động: chế độ Viết tay / Bản vẽ kỹ thuật dùng SenOCR-Vi nếu đã cài, nếu không thì VietOCR, nếu không nữa thì
+  Tesseract. Chọn tay được cả 3 trong *Bộ máy OCR*.
+- **So sánh** chạy mọi bộ máy còn lại đã cài: bản đọc khác của VietOCR và Tesseract hiện dưới từng dòng, bấm để
+  dùng. Vẫn **không tự gộp**.
+- Hệ điều hành: Windows x64 và Linux x64 (gói runtime có thư viện native theo từng nền tảng, đều ghim SHA-256;
+  app không cài thư viện native nào không có trong danh mục).
+- Giới hạn: SenOCR-Vi đọc ra nhiều chữ thừa hơn VietOCR ở nét vẽ (773 so với 409 ký tự trên 8 trang): vẫn phải
+  xem lại. Ký hiệu kỹ thuật và bảng kẻ ô chưa tốt. Gói lớn nên không nằm trong `model-packs/` của bản phát hành;
+  gói offline dựng bằng `node scripts/build-packs.cjs --modules t17.runtime.onnx-native,t17.handwriting-vl --platform win-x64`.
 
 ## v0.11.1: đọc cả trang ảnh chụp (P1)
 
