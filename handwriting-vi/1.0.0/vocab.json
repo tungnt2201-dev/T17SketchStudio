@@ -1,0 +1,15 @@
+{
+ "chars": "aAàÀảẢãÃáÁạẠăĂằẰẳẲẵẴắẮặẶâÂầẦẩẨẫẪấẤậẬbBcCdDđĐeEèÈẻẺẽẼéÉẹẸêÊềỀểỂễỄếẾệỆfFgGhHiIìÌỉỈĩĨíÍịỊjJkKlLmMnNoOòÒỏỎõÕóÓọỌôÔồỒổỔỗỖốỐộỘơƠờỜởỞỡỠớỚợỢpPqQrRsStTuUùÙủỦũŨúÚụỤưƯừỪửỬữỮứỨựỰvVwWxXyYỳỲỷỶỹỸýÝỵỴzZ0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ ",
+ "height": 32,
+ "min_w": 32,
+ "max_w": 512,
+ "model": "vietocr vgg_transformer",
+ "weights_sha256": "380512193a8b6cbf6fad80deacdc9b6939d10d473d199892fc6408d13775ea59",
+ "pad": 0,
+ "sos": 1,
+ "eos": 2,
+ "mask": 3,
+ "offset": 4,
+ "max_steps": 128,
+ "input": "RGB float 0..1, NCHW, height 32"
+}
