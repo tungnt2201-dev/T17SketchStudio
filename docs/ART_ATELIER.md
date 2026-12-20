@@ -2,7 +2,7 @@
 
 Art Atelier chuyển ảnh thành tranh theo phong cách họa sĩ bằng **thuật toán đặt từng nét cọ**, có nhận biết vùng: mặt, mắt, môi, tóc, bàn tay, cơ thể, quần áo, động vật, vật thể, chữ/số và nền. Mỗi vùng được vẽ theo quy tắc riêng thay vì một bộ lọc chung cho cả ảnh. Mọi thứ chạy offline trên máy, không sửa ảnh gốc.
 
-> Trạng thái: **P1 + P2 + P3 xong** (Semantic Policy Engine, mặt + chữ, tay / pose / thú, 4 họa sĩ, Region Directed bằng Lasso / Cọ / Tẩy, Artist Fusion, độ sâu ước lượng). P4 (tăng tốc, xuất, lưu dự án, QA) đang làm tiếp. Xem [báo cáo chất lượng](ATELIER_REPORT.md).
+> Trạng thái: **P1–P4 xong** (v0.12.0): Semantic Policy Engine, mặt / chữ / tay / pose / thú, 4 họa sĩ, Region Directed bằng Lasso / Cọ / Tẩy, Artist Fusion, độ sâu ước lượng, bản nháp xem trước nhanh, lưu trong `.t17proj`. Xem [báo cáo chất lượng](ATELIER_REPORT.md).
 
 ## 1. Dùng trong ứng dụng
 
@@ -29,6 +29,8 @@ Art Atelier chuyển ảnh thành tranh theo phong cách họa sĩ bằng **thu�
 4. Vùng tự vẽ được tin cậy hoàn toàn (không phụ thuộc độ tin cậy nhận diện). Mỗi nét khoanh / tô là một bước Ctrl+Z; vùng được lưu theo từng ảnh trong `.t17proj`.
 5. Ví dụ hay dùng: OCR bỏ sót một dòng chữ → khoanh cả bảng chữ, Loại = Chữ / số; muốn nền theo Hokusai trong bức Van Gogh → khoanh nền, Họa sĩ = Hokusai.
 4. Tab **Điều chỉnh**: Cường độ, Chi tiết, Tương phản, Giữ màu, **Cỡ cọ**, **Nét xoáy / sóng**, **Độ dày sơn**, Nhấn nét viền, Vân giấy, Biến thể nét. Các thanh này dịch toàn bộ quy tắc; vùng vẫn giữ khác biệt của nó so với nền.
+
+Họa sĩ vẽ chậm hơn bộ lọc thường (vài giây cho ảnh xem trước 1200 px): Studio hiện ngay một **bản nháp** độ phân giải thấp rồi thay bằng bản chi tiết.
 
 Nút **Trước / sau**, **Thư viện**, **Xuất ảnh** và Sketch Focus (vẽ lớp bằng phong cách Studio) đều dùng được với các họa sĩ.
 
