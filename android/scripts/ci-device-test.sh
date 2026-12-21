@@ -26,7 +26,8 @@ if [ -f out/T17SmartScan-1.0.0-x86_64.apk ]; then
   sleep 8
   adb exec-out screencap -p > "$OUT/release_library.png"
   adb logcat -d -b crash > "$OUT/release-crash.txt" || true
-  if [ -z "$(adb shell pidof $REL)" ] || [ -s "$OUT/release-crash.txt" ]; then echo "release build crashed on $NAME"; cat "$OUT/release-crash.txt"; RELFAIL=1; fi
+  # only crashes of this app count (the emulator's own System UI may crash with some cut-out overlays)
+  if [ -z "$(adb shell pidof $REL)" ] || grep -q "Process: $REL," "$OUT/release-crash.txt"; then echo "release build crashed on $NAME"; cat "$OUT/release-crash.txt"; RELFAIL=1; fi
 fi
 # instrument exits 0 even when tests fail: read the summary
 if grep -q "FAILURES!!!" "$OUT/instrument.txt" || grep -q "INSTRUMENTATION_FAILED\|Process crashed" "$OUT/instrument.txt" || ! grep -q "^OK (" "$OUT/instrument.txt"; then

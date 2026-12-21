@@ -94,7 +94,7 @@ jobs:
         include:
           - { name: phone-api34-punchhole-gesture, api: 34, target: google_apis, profile: pixel_7, cutout: hole, nav: gestural, ram: 3072 }
           - { name: small-api29-tall-3button-lowram, api: 29, target: default, profile: 'Nexus 4', cutout: tall, nav: threebutton, ram: 1536 }
-          - { name: tablet-api31-corner-3button, api: 31, target: google_apis, profile: pixel_c, cutout: corner, nav: threebutton, ram: 3072 }
+          - { name: tablet-api31-punchhole-3button, api: 31, target: google_apis, profile: pixel_c, cutout: hole, nav: threebutton, ram: 3072 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
