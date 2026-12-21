@@ -1,0 +1,109 @@
+name: Android Smart Scan
+on:
+  push:
+    branches: [main, 'claude/project-thread-rk8g08']
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  RELEASE_TAG: android-ci
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Parity fixtures (desktop Smart Scan output to compare with)
+        run: node scripts/make-parity-fixtures.cjs
+      - name: Unit tests (Smart Scan core parity, OCR engine, model packs)
+        run: ./gradlew --no-daemon :core-imaging:test :ocr-engine:test
+      - name: Release signing key
+        env:
+          KS: ${{ secrets.T17_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "T17_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::notice::no T17_KEYSTORE_B64 secret: release APKs are unsigned (sign them with scripts/sign-apk)"
+          fi
+      - name: Build APKs (release + debug + device tests)
+        env:
+          T17_KEYSTORE_PASSWORD: ${{ secrets.T17_KEYSTORE_PASSWORD }}
+          T17_KEY_ALIAS: t17smartscan
+        run: ./gradlew --no-daemon assembleRelease assembleDebug assembleDebugAndroidTest lintRelease
+      - name: Collect
+        run: |
+          mkdir -p ../out
+          for f in app/build/outputs/apk/release/*.apk; do cp "$f" "../out/T17SmartScan-1.0.0-$(basename "$f" | sed -e 's/app-//' -e 's/-release//')"; done
+          cp app/build/outputs/mapping/release/mapping.txt ../out/mapping-release.txt || true
+          cp app/build/outputs/apk/debug/app-x86_64-debug.apk ../out/test-app-x86_64-debug.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../out/test-androidTest.apk
+          cp app/build/reports/lint-results-release.html ../out/lint-release.html || true
+          ls -la ../out
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: out, if-no-files-found: error }
+      - name: Publish to the draft release (APK download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "T17 Smart Scan Android (CI build)" --notes "Built by CI from ${GITHUB_SHA}."
+          gh release edit "$RELEASE_TAG" --draft --notes "Built by CI from ${GITHUB_SHA} (run ${GITHUB_RUN_ID})."
+          gh release upload "$RELEASE_TAG" ../out/* --clobber
+
+  device-tests:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone-api34-punchhole-gesture, api: 34, target: google_apis, profile: pixel_7, cutout: hole, nav: gestural, ram: 3072 }
+          - { name: small-api29-tall-3button-lowram, api: 29, target: default, profile: 'Nexus 4', cutout: tall, nav: threebutton, ram: 1536 }
+          - { name: tablet-api31-corner-3button, api: 31, target: google_apis, profile: pixel_c, cutout: corner, nav: threebutton, ram: 3072 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: out }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Run device tests on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          ram-size: ${{ matrix.ram }}M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: true
+          script: bash android/scripts/ci-device-test.sh "${{ matrix.name }}" "${{ matrix.cutout }}" "${{ matrix.nav }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'device-${{ matrix.name }}', path: device-out }
+      - name: Publish screenshots to the draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd device-out && zip -qr "../device-${{ matrix.name }}.zip" . && cd ..
+          gh release upload "$RELEASE_TAG" "device-${{ matrix.name }}.zip" --clobber || true

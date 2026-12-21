@@ -1,0 +1,238 @@
+package vn.t17.smartscan.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoMode
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.NoPhotography
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import vn.t17.scan.camera.CameraPreview
+import vn.t17.scan.camera.LiveQuad
+import vn.t17.scan.camera.PageAnalyzer
+import vn.t17.scan.camera.ScanCamera
+import vn.t17.scan.export.Exporter
+import vn.t17.smartscan.App
+import vn.t17.smartscan.data.newId
+import vn.t17.smartscan.ui.ConfirmDialog
+import vn.t17.smartscan.ui.FileImage
+import java.io.File
+
+/**
+ * Scanning camera: live page outline, shutter, optional auto-capture when the page holds still, several
+ * pages in a row. Full screen, but every control stays inside the safe area (status bar, cut-out, gesture bar).
+ */
+@Composable
+fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val app = App.instance
+    val scope = rememberCoroutineScope()
+    var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    var asked by remember { mutableStateOf(false) }
+    val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
+    LaunchedEffect(Unit) { if (!granted) perm.launch(Manifest.permission.CAMERA) }
+
+    val shots = remember { mutableStateListOf<File>() }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    fun finish() {
+        if (shots.isEmpty()) { back(); return }
+        if (saving) return
+        saving = true
+        scope.launch {
+            val id = docId ?: app.store.create(Exporter.defaultName("Tài liệu")).id
+            app.store.addPhotos(id, shots.toList())
+            shots.clear()
+            done(id)
+        }
+    }
+    BackHandler { if (shots.isNotEmpty()) confirmDiscard = true else back() }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (!granted) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Default.NoPhotography, null, Modifier.size(64.dp), tint = Color.White)
+                Text("Cần quyền dùng camera để quét giấy tờ. Ảnh chỉ được lưu trong app, không gửi đi đâu.", color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
+                Button({ if (asked) ctx.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) else perm.launch(Manifest.permission.CAMERA) }) {
+                    Text(if (asked) "Mở cài đặt quyền" else "Cho phép camera")
+                }
+                FilledTonalButton(back, Modifier.padding(top = 8.dp)) { Text("Quay lại") }
+            }
+            return@Box
+        }
+        CameraBody(shots = shots, saving = saving, close = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish)
+    }
+    if (confirmDiscard) ConfirmDialog("Bỏ ${shots.size} ảnh vừa chụp?", "Các trang vừa chụp chưa được lưu vào tài liệu.", "Bỏ ảnh",
+        onConfirm = { shots.forEach { it.delete() }; shots.clear(); back() }, onDismiss = { confirmDiscard = false })
+}
+
+@Composable
+private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> Unit, finish: () -> Unit) {
+    val app = App.instance
+    val scope = rememberCoroutineScope()
+    var live by remember { mutableStateOf<LiveQuad?>(null) }
+    val analyzer = remember { PageAnalyzer { live = it } }
+    var camera by remember { mutableStateOf<ScanCamera?>(null) }
+    var torch by remember { mutableStateOf(false) }
+    val auto by app.settings.autoCapture.state.collectAsStateWithLifecycle()
+    var busy by remember { mutableStateOf(false) }
+    var lastShot by remember { mutableStateOf(0L) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val flash = remember { Animatable(0f) }
+
+    fun shoot() {
+        val cam = camera ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val f = File(File(app.cacheDir, "capture").apply { mkdirs() }, "shot_${newId()}.jpg")
+                launch { flash.snapTo(.8f); flash.animateTo(0f, tween(250)) }
+                cam.takePicture(f)
+                shots.add(f)
+                lastShot = System.currentTimeMillis()
+            } catch (e: Exception) {
+                error = "Không chụp được: ${e.message}"
+            } finally { busy = false }
+        }
+    }
+    // auto-capture: a confident outline that holds still ~1.2 s, at most one shot every 2.5 s
+    LaunchedEffect(live, auto) {
+        val l = live ?: return@LaunchedEffect
+        if (auto && !busy && l.confidence >= .6 && l.steadyMs > 1200 && System.currentTimeMillis() - lastShot > 2500) shoot()
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        // top controls, below the status bar and any cut-out
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout)).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(close, Modifier.testTag("cameraClose")) { Icon(Icons.Default.Close, "Đóng", tint = Color.White) }
+            Spacer(Modifier.weight(1f))
+            IconButton({ app.settings.autoCapture.set(!auto) }, colors = IconButtonDefaults.iconButtonColors(containerColor = if (auto) MaterialTheme.colorScheme.primary else Color.Transparent)) {
+                Icon(Icons.Default.AutoMode, if (auto) "Tắt tự chụp" else "Bật tự chụp", tint = Color.White)
+            }
+            IconButton({ torch = !torch; camera?.setTorch(torch) }) { Icon(if (torch) Icons.Default.FlashOn else Icons.Default.FlashOff, if (torch) "Tắt đèn" else "Bật đèn", tint = Color.White) }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val aspect = live?.frameAspect ?: .75f
+            // the preview is shown whole (FIT_CENTER), so the outline maps 1:1 onto the fitted 3:4 box
+            Box(Modifier.aspectRatio(aspect, matchHeightConstraintsFirst = maxWidth / maxHeight > aspect)) {
+                CameraPreview(Modifier.fillMaxSize(), analyzer, onCamera = { camera = it }, onError = { error = "Không mở được camera: ${it.message}" })
+                Canvas(Modifier.fillMaxSize()) {
+                    val q = live?.quad ?: return@Canvas
+                    val p = Path().apply {
+                        moveTo((q[0][0] * size.width).toFloat(), (q[0][1] * size.height).toFloat())
+                        for (i in 1..3) lineTo((q[i][0] * size.width).toFloat(), (q[i][1] * size.height).toFloat())
+                        close()
+                    }
+                    val good = (live?.confidence ?: 0.0) >= .6
+                    val c = if (good) Color(0xFF4CAF50) else Color(0xFFFFC94D)
+                    drawPath(p, c.copy(alpha = .18f))
+                    drawPath(p, c, style = Stroke(width = 3.dp.toPx()))
+                    for (pt in q) drawCircle(c, 6.dp.toPx(), Offset((pt[0] * size.width).toFloat(), (pt[1] * size.height).toFloat()))
+                }
+                Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
+            }
+            val hint = when {
+                error != null -> error!!
+                live == null -> "Đưa cả trang giấy vào khung hình"
+                (live?.confidence ?: 0.0) < .6 -> "Giữ máy thẳng, đủ sáng"
+                auto -> "Giữ yên để tự chụp…"
+                else -> "Đã thấy trang giấy"
+            }
+            Text(hint, color = Color.White, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 14.dp, vertical = 6.dp))
+        }
+        // bottom controls, above the navigation / gesture bar
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout)).padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                if (shots.isNotEmpty()) BadgedBox(badge = { Badge { Text("${shots.size}") } }) {
+                    FileImage(shots.last(), 200, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, Color.White, RoundedCornerShape(8.dp)), ContentScale.Crop, "Ảnh vừa chụp")
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(7.dp).clip(CircleShape)
+                    .background(if (busy) Color.Gray else Color.White).clickable(enabled = camera != null && !busy) { shoot() }.testTag("shutter"),
+            )
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.width(64.dp).height(48.dp), contentAlignment = Alignment.Center) {
+                if (shots.isNotEmpty()) IconButton(finish, enabled = !saving, modifier = Modifier.size(56.dp).testTag("cameraDone"),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Check, "Xong", tint = MaterialTheme.colorScheme.onPrimary) }
+            }
+        }
+    }
+}

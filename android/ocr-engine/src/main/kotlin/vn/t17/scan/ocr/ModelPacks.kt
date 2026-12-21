@@ -46,6 +46,7 @@ class ModelPacks(private val root: File) {
                 ),
             ),
         )
+        private val OPEN = Regex("apache|\\bmit\\b|bsd|cc[- ]by(?![- ]nc)|mpl|cc0", RegexOption.IGNORE_CASE)
         private val PERSONAL = Regex("personal|internal|do not redistribute|cá nhân|nội bộ|không phát hành", RegexOption.IGNORE_CASE)
 
         fun sha256(f: File): String = f.inputStream().use { sha256(it) }
@@ -153,7 +154,9 @@ class ModelPacks(private val root: File) {
             VietOcrVocab.parse(voc.readText()) // must parse
             val id = m.getString("id"); val version = m.optString("version", "0")
             val license = m.optString("license")
-            val personal = PERSONAL.containsMatchIn(license) || PERSONAL.containsMatchIn(m.optString("description"))
+            // unknown or restricted licence (e.g. models trained on HAT2023) = personal / internal use only
+            val personal = PERSONAL.containsMatchIn(license) || PERSONAL.containsMatchIn(m.optString("description")) ||
+                id.contains("hat2023", ignoreCase = true) || !OPEN.containsMatchIn(license)
             val dest = File(packsDir, id).apply { deleteRecursively(); mkdirs() }
             check(enc.renameTo(File(dest, "encoder.onnx")) && dec.renameTo(File(dest, "decoder.onnx")) && voc.renameTo(File(dest, "vocab.json"))) { "rename" }
             writeMeta(dest, id, m.optString("name", id), version, license, personal)
