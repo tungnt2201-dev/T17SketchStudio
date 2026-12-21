@@ -67,7 +67,8 @@ class CameraTest {
         if (rule.onAllNodesWithTag("cropDone").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("cropDone").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("reviewSave").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("reviewSave").performClick()
-        rule.waitUntil(20_000) { rule.onAllNodesWithTag("scrollPage").fetchSemanticsNodes().size == 2 }
+        // (a page fills a tablet screen: only the first is composed, so check the screen + the document)
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("scrollPages").fetchSemanticsNodes().isNotEmpty() && rule.onAllNodesWithTag("reviewSave").fetchSemanticsNodes().isEmpty() }
         TestKit.screenshot(rule, "33_camera_document")
         runBlocking { app.store.delete(listOf(d.id)) }
     }

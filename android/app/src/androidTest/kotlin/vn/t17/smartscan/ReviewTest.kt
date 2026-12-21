@@ -82,7 +82,8 @@ class ReviewTest {
         rule.onNodeWithTag("reviewSave").performClick()
 
         // document, scroll view
-        rule.waitUntil(20_000) { rule.onAllNodesWithTag("scrollPage").fetchSemanticsNodes().size == 2 }
+        rule.waitUntil(20_000) { has("scrollPages") && !has("reviewSave") }
+        assertEquals(2, app.store.doc(d.id)!!.pages.size)
         val pages = app.store.doc(d.id)!!.pages
         Log.i("T17Test", "review result: " + pages.map { it.job.mode to it.job.quad?.map { p -> "%.2f,%.2f".format(p[0], p[1]) } })
         assertEquals(listOf("bw", "bw"), pages.map { it.job.mode })
