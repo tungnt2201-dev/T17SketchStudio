@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
@@ -40,11 +43,11 @@ val fetchTessdata by tasks.registering {
         val cache = rootProject.file(".cache/tessdata")
         for ((name, sha) in tessdata) {
             val f = File(dir, name)
-            fun hash(x: File) = java.security.MessageDigest.getInstance("SHA-256").digest(x.readBytes()).joinToString("") { "%02x".format(it) }
+            fun hash(x: File) = MessageDigest.getInstance("SHA-256").digest(x.readBytes()).joinToString("") { "%02x".format(it) }
             if (f.isFile && hash(f) == sha) continue
             val local = File(cache, name)
             if (local.isFile && hash(local) == sha) local.copyTo(f, overwrite = true)
-            else java.net.URI("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$name").toURL().openStream().use { i -> f.outputStream().use { i.copyTo(it) } }
+            else URI("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$name").toURL().openStream().use { i -> f.outputStream().use { i.copyTo(it) } }
             check(hash(f) == sha) { "SHA-256 mismatch for $name" }
         }
     }
