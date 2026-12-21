@@ -154,7 +154,7 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
         }
         if (systemMode) SystemCameraBody(shots, saving, systemError, shoot = ::systemShot, inApp = { systemMode = false; systemError = null },
             close = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish)
-        else CameraBody(shots = shots, saving = saving, close = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish,
+        else CameraBody(shots = shots, saving = saving, onClose = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish,
             useSystem = { systemMode = true })
     }
     if (confirmDiscard) ConfirmDialog("Bỏ ${shots.size} ảnh vừa chụp?", "Các trang vừa chụp chưa được lưu vào tài liệu.", "Bỏ ảnh",
@@ -162,7 +162,7 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
 }
 
 @Composable
-private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> Unit, finish: () -> Unit, useSystem: () -> Unit) {
+private fun CameraBody(shots: MutableList<File>, saving: Boolean, onClose: () -> Unit, finish: () -> Unit, useSystem: () -> Unit) {
     val app = App.instance
     val scope = rememberCoroutineScope()
     var live by remember { mutableStateOf<LiveQuad?>(null) }
@@ -207,7 +207,7 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout)).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(close, Modifier.testTag("cameraClose")) { Icon(Icons.Default.Close, "Đóng", tint = Color.White) }
+            IconButton(onClose, Modifier.testTag("cameraClose")) { Icon(Icons.Default.Close, "Đóng", tint = Color.White) }
             Spacer(Modifier.weight(1f))
             IconButton(useSystem) { Icon(Icons.Default.PhotoCamera, "Chụp bằng app Camera của máy", tint = Color.White) }
             IconButton({ app.settings.autoCapture.set(!auto) }, colors = IconButtonDefaults.iconButtonColors(containerColor = if (auto) MaterialTheme.colorScheme.primary else Color.Transparent)) {
@@ -229,7 +229,8 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
                     val p = Path().apply {
                         moveTo((q[0][0] * size.width).toFloat(), (q[0][1] * size.height).toFloat())
                         for (i in 1..3) lineTo((q[i][0] * size.width).toFloat(), (q[i][1] * size.height).toFloat())
-                        close()
+                        // this.close(): a bare close() here would call the screen's close callback and leave the camera
+                        this.close()
                     }
                     val good = (live?.confidence ?: 0.0) >= .6
                     val c = if (good) Color(0xFF4CAF50) else Color(0xFFFFC94D)
