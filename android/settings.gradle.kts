@@ -5,6 +5,8 @@ pluginManagement {
     repositories {
         if (providers.gradleProperty("jvmOnly").orNull != "true") google()
         maven("https://repo1.maven.org/maven2")
+        // Google's mirror of Maven Central: used when Central answers 429 (rate limit) on shared CI runners
+        maven("https://maven-central.storage-download.googleapis.com/maven2")
         gradlePluginPortal()
     }
     plugins {
@@ -21,6 +23,8 @@ dependencyResolutionManagement {
     repositories {
         if (providers.gradleProperty("jvmOnly").orNull != "true") google()
         maven("https://repo1.maven.org/maven2")
+        // Google's mirror of Maven Central: used when Central answers 429 (rate limit) on shared CI runners
+        maven("https://maven-central.storage-download.googleapis.com/maven2")
         maven("https://jitpack.io") { content { includeGroup("cz.adaptech.tesseract4android") } }
     }
 }
