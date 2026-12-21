@@ -43,7 +43,10 @@ class FlowTest {
         PDDocument().use { d ->
             val page = com.tom_roush.pdfbox.pdmodel.PDPage(com.tom_roush.pdfbox.pdmodel.common.PDRectangle.A4)
             d.addPage(page)
-            val img = com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d, TestKit.pagePhoto(TestKit.PAGE_TEXT[2], 0f, 1240, 1754))
+            // JPEG like a real scanned PDF (and light enough for a low-memory device)
+            val bmp = TestKit.pagePhoto(TestKit.PAGE_TEXT[2], 0f, 1240, 1754)
+            val img = com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory.createFromImage(d, bmp, .85f)
+            bmp.recycle()
             com.tom_roush.pdfbox.pdmodel.PDPageContentStream(d, page).use { it.drawImage(img, 0f, 0f, page.mediaBox.width, page.mediaBox.height) }
             d.save(pdf)
         }
