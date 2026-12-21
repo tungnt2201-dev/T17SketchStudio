@@ -47,7 +47,9 @@ class ReviewTest {
         // move the top-left corner a little by hand
         rule.onNodeWithTag("cropCanvas").performTouchInput {
             val w = width.toFloat(); val h = height.toFloat()
-            swipe(androidx.compose.ui.geometry.Offset(w * .16f, h * .12f), androidx.compose.ui.geometry.Offset(w * .2f, h * .15f), 400)
+            down(androidx.compose.ui.geometry.Offset(w * .16f, h * .12f))
+            for (i in 1..10) { moveBy(androidx.compose.ui.geometry.Offset(w * .004f, h * .003f)); advanceEventTime(30) }
+            up()
         }
         rule.onNodeWithTag("reviewToFilter").performClick()
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("preview").fetchSemanticsNodes().isNotEmpty() }
