@@ -15,9 +15,21 @@ adb install -r -g out/test-app-x86_64-debug.apk
 adb install -r out/test-androidTest.apk
 adb logcat -c
 adb shell am instrument -w -r -e device "$NAME" -e clearPackageData false "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/instrument.txt"
-adb logcat -d -s T17Test:I AndroidRuntime:E TestRunner:* > "$OUT/logcat.txt" || true
+adb logcat -d -s T17Test:I AndroidRuntime:E TestRunner:* CameraX:* Camera2CameraImpl:* ImageCapture:* > "$OUT/logcat.txt" || true
 adb exec-out run-as "$PKG" tar c files/shots > "$OUT/shots.tar" 2>/dev/null && (cd "$OUT" && tar xf shots.tar && rm shots.tar) || echo "no screenshots"
+# release build (R8-minified): installs, starts, shows the library without crashing
+REL=vn.t17.smartscan
+if [ -f out/T17SmartScan-1.0.0-x86_64.apk ]; then
+  adb install -r -g out/T17SmartScan-1.0.0-x86_64.apk
+  adb logcat -b all -c
+  adb shell am start -W -n "$REL/.MainActivity" | tee "$OUT/release-start.txt"
+  sleep 8
+  adb exec-out screencap -p > "$OUT/release_library.png"
+  adb logcat -d -b crash > "$OUT/release-crash.txt" || true
+  if [ -z "$(adb shell pidof $REL)" ] || [ -s "$OUT/release-crash.txt" ]; then echo "release build crashed on $NAME"; cat "$OUT/release-crash.txt"; RELFAIL=1; fi
+fi
 # instrument exits 0 even when tests fail: read the summary
 if grep -q "FAILURES!!!" "$OUT/instrument.txt" || grep -q "INSTRUMENTATION_FAILED\|Process crashed" "$OUT/instrument.txt" || ! grep -q "^OK (" "$OUT/instrument.txt"; then
   echo "device tests failed on $NAME"; exit 1
 fi
+[ -z "${RELFAIL:-}" ] || exit 1

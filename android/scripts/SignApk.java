@@ -1,4 +1,4 @@
-// Signs release APKs with the owner's keystore (APK Signature Scheme v1 + v2) and verifies them.
+// Signs release APKs with the owner's keystore (APK Signature Scheme v2; minSdk 29 needs no v1) and verifies them.
 // Usage: java -cp apksig-2.3.0.jar SignApk.java <keystore.jks> <password> <alias> <in.apk> <out.apk> [...more in/out pairs]
 // apksig comes from Maven Central (com.android.tools.build:apksig:2.3.0); see sign-apk.sh.
 import com.android.apksig.ApkSigner;
@@ -22,7 +22,7 @@ public class SignApk {
         for (int i = 3; i + 1 < a.length; i += 2) {
             File in = new File(a[i]), out = new File(a[i + 1]);
             new ApkSigner.Builder(Collections.singletonList(sc)).setInputApk(in).setOutputApk(out)
-                .setMinSdkVersion(29).setV1SigningEnabled(true).setV2SigningEnabled(true).build().sign();
+                .setMinSdkVersion(29).setV1SigningEnabled(false).setV2SigningEnabled(true).build().sign();
             ApkVerifier.Result r = new ApkVerifier.Builder(out).build().verify();
             if (!r.isVerified()) throw new IllegalStateException("verification failed for " + out + ": " + r.getErrors());
             checkAlignment(out);

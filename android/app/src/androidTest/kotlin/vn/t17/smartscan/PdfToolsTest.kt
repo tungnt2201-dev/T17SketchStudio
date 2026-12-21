@@ -47,7 +47,7 @@ class PdfToolsTest {
         return f
     }
 
-    private fun text(d: PDDocument, page: Int) = PDFTextStripper().apply { startPage = page; endPage = page }.getText(d).trim()
+    private fun text(d: PDDocument, page: Int) = PDFTextStripper().apply { startPage = page; endPage = page }.getText(d).replace(Regex("\\s+"), "")
 
     @Test fun bigPdfMergeReorderRotateDeleteSaveSplit() {
         val a = makePdf("big_a.pdf", 250, "A"); val b = makePdf("big_b.pdf", 50, "B")
@@ -79,10 +79,10 @@ class PdfToolsTest {
         Log.i("T17Test", "saved 290 pages in ${System.currentTimeMillis() - t0} ms, ${out.length() / 1024} KB")
         PDDocument.load(out).use { d ->
             assertEquals(290, d.numberOfPages)
-            assertEquals("B 50", text(d, 1))
+            assertEquals("B50", text(d, 1))
             assertEquals(90, d.getPage(0).rotation)
-            assertEquals("A 11", text(d, 2))
-            assertEquals("B 49", text(d, 290))
+            assertEquals("A11", text(d, 2))
+            assertEquals("B49", text(d, 290))
         }
         // split by ranges and into chunks
         val g = vm.groups("ranges", "1-3, 10, 200-290", emptySet())

@@ -123,15 +123,18 @@ fun PdfToolsScreen(back: () -> Unit, openDoc: (String) -> Unit) {
     val reorder = rememberReorderableLazyGridState(gridState) { from, to -> order = order.toMutableList().apply { add(to.index, removeAt(from.index)) } }
 
     Scaffold(
+        contentWindowInsets = vn.t17.smartscan.ui.Safe.all,
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
             if (selecting) TopAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
                 title = { Text(if (selected.isEmpty()) "Chọn trang" else "Đã chọn ${selected.size}") },
                 navigationIcon = { IconButton({ selecting = false; selected = emptySet() }) { Icon(Icons.Default.Close, "Thoát chọn") } },
                 actions = {
                     TextButton({ selected = if (selected.size == vm.pages.size) emptySet() else vm.pages.map { it.key }.toSet() }) { Text(if (selected.size == vm.pages.size) "Bỏ chọn" else "Chọn hết") }
                 },
             ) else TopAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
                 title = { Column { Text(vm.title, maxLines = 1); if (vm.pages.isNotEmpty()) Text("${vm.pages.size} trang", style = MaterialTheme.typography.labelMedium) } },
                 navigationIcon = { IconButton(leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
                 actions = {
@@ -154,6 +157,7 @@ fun PdfToolsScreen(back: () -> Unit, openDoc: (String) -> Unit) {
         },
         bottomBar = {
             if (vm.pages.isNotEmpty()) BottomAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.bottom,
                 actions = {
                     if (selecting) {
                         val none = selected.isEmpty()

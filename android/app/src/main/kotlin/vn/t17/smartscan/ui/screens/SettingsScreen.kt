@@ -127,8 +127,9 @@ fun SettingsScreen(back: () -> Unit) {
     LaunchedEffect(vm.message) { vm.message?.let { snack.showSnackbar(it); vm.message = null } }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::import) }
     Scaffold(
+        contentWindowInsets = vn.t17.smartscan.ui.Safe.all,
         snackbarHost = { SnackbarHost(snack) },
-        topBar = { TopAppBar(title = { Text("Cài đặt") }, navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } }) },
+        topBar = { TopAppBar(windowInsets = vn.t17.smartscan.ui.Safe.top, title = { Text("Cài đặt") }, navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } }) },
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().testTag("settingsList"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -110,10 +110,12 @@ fun OcrScreen(docId: String, pageId: String, back: () -> Unit) {
     // first visit: read the page right away
     LaunchedEffect(page?.ready) { if (page?.ready == true && page?.ocr == null && vm.busy == null) vm.run() }
     Scaffold(
+        contentWindowInsets = vn.t17.smartscan.ui.Safe.all,
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
             TopAppBar(
-                title = { Text("Nhận dạng chữ (OCR)") },
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
+                title = { Text("Nhận dạng chữ", maxLines = 1) },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
                 actions = {
                     if (ocr != null) {

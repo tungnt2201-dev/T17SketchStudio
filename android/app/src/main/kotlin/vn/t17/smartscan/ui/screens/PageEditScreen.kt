@@ -90,8 +90,10 @@ fun PageEditScreen(docId: String, pageId: String, back: () -> Unit, openOcr: (St
     val leave = { if (vm.changed) askDiscard = true else back() }
     BackHandler(onBack = leave)
     Scaffold(
+        contentWindowInsets = vn.t17.smartscan.ui.Safe.all,
         topBar = {
             TopAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
                 title = { Text("Sửa trang", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
                 actions = {

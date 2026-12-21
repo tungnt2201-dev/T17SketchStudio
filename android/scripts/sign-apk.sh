@@ -13,4 +13,4 @@ fi
 echo "6ef7a58375aa68fb492b58edd97607bee8ee5c5c  $JAR" | sha1sum -c - >/dev/null
 ARGS=()
 for f in "$@"; do ARGS+=("$f" "${f/-unsigned/}"); done
-java -cp "$JAR" "$DIR/SignApk.java" "$KS" "$PW" t17smartscan "${ARGS[@]}"
+java --add-exports java.base/sun.security.x509=ALL-UNNAMED --add-exports java.base/sun.security.pkcs=ALL-UNNAMED --add-exports java.base/sun.security.util=ALL-UNNAMED -cp "$JAR" "$DIR/SignApk.java" "$KS" "$PW" t17smartscan "${ARGS[@]}"

@@ -99,6 +99,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: apks, path: out }
+      - name: Sign the release APK with a throwaway key (release start-up check)
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -storetype PKCS12 -alias t17smartscan -keyalg RSA -keysize 2048 -validity 2 -storepass testtest -keypass testtest -dname CN=ci
+          bash android/scripts/sign-apk.sh "$RUNNER_TEMP/t.jks" testtest out/T17SmartScan-1.0.0-x86_64-unsigned.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -112,7 +116,7 @@ jobs:
           profile: ${{ matrix.profile }}
           ram-size: ${{ matrix.ram }}M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
           disable-animations: true
           script: bash android/scripts/ci-device-test.sh "${{ matrix.name }}" "${{ matrix.cutout }}" "${{ matrix.nav }}"
       - uses: actions/upload-artifact@v4

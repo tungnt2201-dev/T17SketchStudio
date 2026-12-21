@@ -123,14 +123,17 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
     val target = if (selecting && selected.isNotEmpty()) selected else d.pages.map { it.id }.toSet()
 
     Scaffold(
+        contentWindowInsets = vn.t17.smartscan.ui.Safe.all,
         topBar = {
             if (selecting) TopAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
                 title = { Text(if (selected.isEmpty()) "Chọn trang" else "Đã chọn ${selected.size}") },
                 navigationIcon = { IconButton({ selecting = false; selected = emptySet() }) { Icon(Icons.Default.Close, "Thoát chọn") } },
                 actions = {
                     TextButton({ selected = if (selected.size == d.pages.size) emptySet() else d.pages.map { it.id }.toSet() }) { Text(if (selected.size == d.pages.size) "Bỏ chọn" else "Chọn hết") }
                 },
             ) else TopAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
                 title = { Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { renaming = true }) },
                 navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
                 actions = {
@@ -150,6 +153,7 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
         },
         bottomBar = {
             BottomAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.bottom,
                 actions = {
                     if (selecting) {
                         val none = selected.isEmpty()

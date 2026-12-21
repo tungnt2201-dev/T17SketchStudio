@@ -124,8 +124,11 @@ class FlowTest {
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("ocrLines").fetchSemanticsNodes().isNotEmpty() }
         TestKit.screenshot(rule, "07_ocr")
         TestKit.checkInsets(rule, "ocr")
-        TestKit.device.pressBack(); rule.waitForIdle()
-        TestKit.device.pressBack(); rule.waitForIdle()
+        TestKit.device.pressBack(); rule.waitForIdle()   // OCR -> page editor
+        TestKit.device.pressBack(); rule.waitForIdle()   // page editor -> document
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("ocrAll").fetchSemanticsNodes().isNotEmpty() }
+        TestKit.device.pressBack(); rule.waitForIdle()   // document -> library
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("pdfTools").fetchSemanticsNodes().isNotEmpty() }
 
         // export: searchable PDF with the same code the export sheet uses, then read its text layer back
         val out = File(app.cacheDir, "export_test.pdf")

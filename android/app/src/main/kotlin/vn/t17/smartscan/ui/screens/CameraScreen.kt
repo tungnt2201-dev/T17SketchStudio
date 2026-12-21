@@ -110,8 +110,7 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
         scope.launch {
             val id = docId ?: app.store.create(Exporter.defaultName("Tài liệu")).id
             app.store.addPhotos(id, shots.toList())
-            shots.clear()
-            done(id)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { shots.clear(); done(id) }
         }
     }
     BackHandler { if (shots.isNotEmpty()) confirmDiscard = true else back() }
@@ -211,7 +210,7 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
                 else -> "Đã thấy trang giấy"
             }
             Text(hint, color = Color.White, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 14.dp, vertical = 6.dp))
+                modifier = Modifier.testTag("cameraHint").align(Alignment.TopCenter).padding(top = 12.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 14.dp, vertical = 6.dp))
         }
         // bottom controls, above the navigation / gesture bar
         Row(

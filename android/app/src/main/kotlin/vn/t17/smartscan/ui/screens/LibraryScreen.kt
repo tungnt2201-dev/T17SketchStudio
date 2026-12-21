@@ -114,10 +114,12 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
     val shown = docs.filter { query.isBlank() || it.name.contains(query.trim(), true) || it.ocrText.contains(query.trim(), true) }
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        contentWindowInsets = vn.t17.smartscan.ui.Safe.all,
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             when {
                 selecting -> TopAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
                     title = { Text("Đã chọn ${selected.size}") },
                     navigationIcon = { IconButton({ selected = emptySet() }) { Icon(Icons.Default.Close, "Bỏ chọn") } },
                     actions = {
@@ -144,6 +146,7 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
                     scrollBehavior = scroll,
                 )
                 searching -> TopAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
                     title = {
                         TextField(query, { query = it }, placeholder = { Text("Tìm theo tên hoặc chữ đã OCR") }, singleLine = true,
                             colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
@@ -153,6 +156,7 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
                     scrollBehavior = scroll,
                 )
                 else -> TopAppBar(
+                windowInsets = vn.t17.smartscan.ui.Safe.top,
                     title = { Text("T17 Smart Scan") },
                     actions = {
                         IconButton({ searching = true }) { Icon(Icons.Default.Search, "Tìm kiếm") }

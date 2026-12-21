@@ -45,7 +45,7 @@ APK được tách theo ABI: `arm64-v8a` (hầu hết điện thoại hiện nay
 
 - Trong CI: đặt secret `T17_KEYSTORE_B64` (keystore mã hóa base64) và `T17_KEYSTORE_PASSWORD`; alias `t17smartscan`.
 - Hoặc ký APK chưa ký sau khi build: `scripts/sign-apk.sh my-release.jks <mật khẩu> app-arm64-v8a-release-unsigned.apk`
-  (dùng `apksig` từ Maven Central, ký v1 + v2 và kiểm tra lại chữ ký).
+  (dùng `apksig` từ Maven Central, ký v2 và kiểm tra lại chữ ký).
 - Mọi bản cập nhật phải ký bằng cùng một khóa; mất khóa thì phải gỡ app cũ rồi cài lại.
 
 ### CI
