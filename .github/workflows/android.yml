@@ -76,7 +76,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "T17 Smart Scan Android (CI build)" --notes "CI"
-          cd ../logs 2>/dev/null && tail -c 3000000 build.txt > build-log.txt 2>/dev/null; cat unit-tests.txt >> build-log.txt 2>/dev/null
+          set +e
+          mkdir -p ../logs && cd ../logs
+          : > build-log.txt
+          for f in unit-tests.txt build.txt; do [ -f "$f" ] && { echo "==== $f"; tail -c 2000000 "$f"; } >> build-log.txt; done
+          for f in ../android/*/build/test-results/test/*.xml; do grep -l "<failure" "$f" >/dev/null 2>&1 && { echo "==== $f"; head -c 200000 "$f"; } >> build-log.txt; done
           echo "commit $GITHUB_SHA run $GITHUB_RUN_ID" >> build-log.txt
           gh release upload "$RELEASE_TAG" build-log.txt --clobber || true
 
