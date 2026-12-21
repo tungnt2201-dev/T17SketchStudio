@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.NoPhotography
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -92,7 +94,7 @@ import java.io.File
  * pages in a row. Full screen, but every control stays inside the safe area (status bar, cut-out, gesture bar).
  */
 @Composable
-fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
+fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit, replacePage: String? = null) {
     val ctx = LocalContext.current
     val app = App.instance
     val scope = rememberCoroutineScope()
@@ -109,6 +111,12 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
         if (saving) return
         saving = true
         scope.launch {
+            if (replacePage != null && docId != null) {
+                app.store.replaceSource(docId, replacePage, shots.first())
+                shots.drop(1).forEach { it.delete() }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { shots.clear(); done(docId) }
+                return@launch
+            }
             val id = docId ?: app.store.create(Exporter.defaultName("Tài liệu")).id
             val before = vn.t17.smartscan.data.Review.pageIds(id)
             app.store.addPhotos(id, shots.toList())
@@ -116,6 +124,31 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { shots.clear(); done(id) }
         }
     }
+    // pictures and PDFs from the phone, right from the camera screen (shots taken so far go first)
+    var importing by remember { mutableStateOf(false) }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty() || importing) return@rememberLauncherForActivityResult
+        importing = true
+        scope.launch {
+            try {
+                val id = docId ?: app.store.create(Exporter.defaultName("Tài liệu")).id
+                if (shots.isNotEmpty()) {
+                    val b0 = vn.t17.smartscan.data.Review.pageIds(id)
+                    app.store.addPhotos(id, shots.toList())
+                    vn.t17.smartscan.data.Review.queueNew(id, b0)
+                }
+                val before = vn.t17.smartscan.data.Review.pageIds(id)
+                app.store.import(id, uris)
+                vn.t17.smartscan.data.Review.queueNew(id, before, fromPhone = true)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { shots.clear(); done(id) }
+            } catch (e: Exception) {
+                vn.t17.smartscan.data.CrashLog.write("import from camera", e)
+                android.widget.Toast.makeText(ctx, e.message ?: "Không nhập được tệp", android.widget.Toast.LENGTH_LONG).show()
+            } finally { importing = false }
+        }
+    }
+    val batchPref by app.settings.captureBatch.state.collectAsStateWithLifecycle()
+    val batch = batchPref && replacePage == null
     BackHandler { if (shots.isNotEmpty()) confirmDiscard = true else back() }
 
     // fallback: the phone's own camera app (Settings, or when the in-app camera does not run on this phone)
@@ -154,15 +187,25 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
         }
         if (systemMode) SystemCameraBody(shots, saving, systemError, shoot = ::systemShot, inApp = { systemMode = false; systemError = null },
             close = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish)
-        else CameraBody(shots = shots, saving = saving, onClose = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish,
-            useSystem = { systemMode = true })
+        else CameraBody(shots = shots, saving = saving || importing, onClose = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish,
+            useSystem = { systemMode = true }, batch = batch, canBatch = replacePage == null, setBatch = { app.settings.captureBatch.set(it) },
+            import = if (replacePage == null) { types -> importer.launch(types) } else null)
+        if (importing) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+                Text("Đang nhập tệp…", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+            }
+        }
     }
     if (confirmDiscard) ConfirmDialog("Bỏ ${shots.size} ảnh vừa chụp?", "Các trang vừa chụp chưa được lưu vào tài liệu.", "Bỏ ảnh",
         onConfirm = { shots.forEach { it.delete() }; shots.clear(); back() }, onDismiss = { confirmDiscard = false })
 }
 
 @Composable
-private fun CameraBody(shots: MutableList<File>, saving: Boolean, onClose: () -> Unit, finish: () -> Unit, useSystem: () -> Unit) {
+private fun CameraBody(
+    shots: MutableList<File>, saving: Boolean, onClose: () -> Unit, finish: () -> Unit, useSystem: () -> Unit,
+    batch: Boolean, canBatch: Boolean, setBatch: (Boolean) -> Unit, import: ((Array<String>) -> Unit)?,
+) {
     val app = App.instance
     val scope = rememberCoroutineScope()
     var live by remember { mutableStateOf<LiveQuad?>(null) }
@@ -189,6 +232,8 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, onClose: () ->
                 cam.takePicture(f)
                 shots.add(f)
                 lastShot = System.currentTimeMillis()
+                // "Đơn": one page, then straight to the review screen
+                if (!batch) finish()
             } catch (e: Exception) {
                 error = "Không chụp được: ${e.message}"
                 vn.t17.smartscan.data.CrashLog.write("capture", e)
@@ -261,27 +306,51 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, onClose: () ->
                 }
             }
         }
-        // bottom controls, above the navigation / gesture bar
-        Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout)).padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // single / batch switch with the last shot and "Xong" beside it
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                 if (shots.isNotEmpty()) BadgedBox(badge = { Badge { Text("${shots.size}") } }) {
                     FileImage(shots.last(), 200, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, Color.White, RoundedCornerShape(8.dp)), ContentScale.Crop, "Ảnh vừa chụp")
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(7.dp).clip(CircleShape)
-                    .background(if (busy || !ready) Color.Gray else Color.White).clickable(enabled = camera != null && ready && !busy) { shoot() }.testTag("shutter"),
-            )
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.width(64.dp).height(48.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (canBatch) Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .16f)).padding(3.dp)) {
+                    listOf(false to "Đơn", true to "Hàng loạt").forEach { (b, t) ->
+                        Text(t, color = if (batch == b) Color.Black else Color.White, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (batch == b) Color.White else Color.Transparent)
+                                .clickable { setBatch(b) }.padding(horizontal = 16.dp, vertical = 8.dp).testTag(if (b) "modeBatch" else "modeSingle"))
+                    }
+                } else Text("Chụp lại trang này", color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+            Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                 if (shots.isNotEmpty()) IconButton(finish, enabled = !saving, modifier = Modifier.size(56.dp).testTag("cameraDone"),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Check, "Xong", tint = MaterialTheme.colorScheme.onPrimary) }
             }
         }
+        // bottom controls, above the navigation / gesture bar
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout)).padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (import != null) CamAction(Icons.Default.Image, "Nhập ảnh", "importImages") { import(arrayOf("image/*")) }
+            }
+            Box(
+                Modifier.size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(7.dp).clip(CircleShape)
+                    .background(if (busy || !ready) Color.Gray else Color.White).clickable(enabled = camera != null && ready && !busy && !saving) { shoot() }.testTag("shutter"),
+            )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (import != null) CamAction(Icons.Default.PictureAsPdf, "Nhập PDF", "importPdf") { import(arrayOf("application/pdf")) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CamAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp).testTag(tag), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = Color.White)
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

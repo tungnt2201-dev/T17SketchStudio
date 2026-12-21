@@ -113,7 +113,7 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
             importing = 0 to uris.size
             try {
                 store.import(d.id, uris) { a, b -> importing = a to b }
-                vn.t17.smartscan.data.Review.queueNew(d.id, emptySet())
+                vn.t17.smartscan.data.Review.queueNew(d.id, emptySet(), fromPhone = true)
                 openDoc(d.id)
             } catch (e: Exception) {
                 snack.showSnackbar(e.message ?: "Không nhập được tệp")

@@ -38,6 +38,7 @@ class FlowTest {
 
     @Test fun scanCleanOcrReorderExport() {
         runBlocking { app.store.delete(app.store.docs.value.map { it.id }) }
+        rule.runOnUiThread { app.settings.docView.set("grid") }
         // a PDF made of one sample photo goes through the import path too
         val pdf = File(app.cacheDir, "import_test.pdf")
         PDDocument().use { d ->

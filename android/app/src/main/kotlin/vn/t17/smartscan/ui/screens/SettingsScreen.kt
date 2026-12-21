@@ -142,7 +142,12 @@ fun SettingsScreen(back: () -> Unit) {
                 Choice(s.defaultMode, ScanCore.MODES.map { it.id to it.vi })
             }
             item { Toggle("Tự chụp khi khung trang đứng yên", s.autoCapture) }
-            item { Toggle("Smart Cut: chọn 4 góc ngay sau khi chụp / nhập ảnh, rồi mới chọn bộ lọc", s.reviewCorners) }
+            item { Toggle("Mở màn Xem lại (bộ lọc, Smart Cut) ngay sau khi chụp / nhập", s.reviewCorners) }
+            item {
+                Toggle("Smart Cut bắt buộc: luôn mở khung 4 góc cho mọi ảnh", s.alwaysCorners)
+                Text("Tắt (mặc định): khung 4 góc chỉ tự mở với ảnh nhập từ máy, hoặc khi app không chắc mép trang lúc chụp.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             item { Toggle("Chụp bằng app Camera của máy (khi camera trong app không chạy trên máy này)", s.systemCamera) }
             item { Header("Nhận dạng chữ (OCR)") }
             item {

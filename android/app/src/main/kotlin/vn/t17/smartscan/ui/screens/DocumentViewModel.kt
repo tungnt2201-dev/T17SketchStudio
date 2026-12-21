@@ -87,7 +87,7 @@ class DocumentViewModel(val docId: String) : ViewModel() {
         task = viewModelScope.launch {
             busy = Busy("Đang nhập tệp", 0, uris.size)
             val before = vn.t17.smartscan.data.Review.pageIds(docId)
-            try { store.import(docId, uris) { a, b -> busy = Busy("Đang nhập tệp", a, b) }; vn.t17.smartscan.data.Review.queueNew(docId, before) }
+            try { store.import(docId, uris) { a, b -> busy = Busy("Đang nhập tệp", a, b) }; vn.t17.smartscan.data.Review.queueNew(docId, before, fromPhone = true) }
             catch (e: Exception) { message = e.message ?: "Không nhập được tệp" }
             finally { busy = null }
         }

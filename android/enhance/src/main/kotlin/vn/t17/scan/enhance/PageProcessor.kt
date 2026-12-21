@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 class PageProcessor(private val fullSide: Int, parallel: Int = 1) {
     private val gate = Semaphore(parallel)
     private val sources = object : LinkedHashMap<String, Raster>(4, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Raster>?) = size > 2
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Raster>?) = size > 3
     }
     private val caches = object : LinkedHashMap<String, ScanCache>(4, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ScanCache>?) = size > 3
@@ -48,6 +48,13 @@ class PageProcessor(private val fullSide: Int, parallel: Int = 1) {
         val cache = synchronized(caches) { caches.getOrPut(pageId) { ScanCache() } }
         val ctx = currentCoroutineContext()
         synchronized(cache) { ScanCore.processPage(src, job, side, cache) { ctx.ensureActive() } }
+    }
+
+    /** A small rendering of [job] (filter strip thumbnails): no cache, about [side] px on the long side. */
+    suspend fun thumb(file: File, job: ScanJob, side: Int = 220): ScanResult = withContext(Dispatchers.Default) {
+        val src = previewSource(file, (side * 1.25).roundToInt())
+        val ctx = currentCoroutineContext()
+        ScanCore.processPage(src, job, side, null) { ctx.ensureActive() }
     }
 
     /** Full quality page; retries smaller on out-of-memory. */

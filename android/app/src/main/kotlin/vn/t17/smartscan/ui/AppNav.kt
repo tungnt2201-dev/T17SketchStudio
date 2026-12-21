@@ -21,18 +21,20 @@ import vn.t17.smartscan.ui.screens.OcrScreen
 import vn.t17.smartscan.ui.screens.PageEditScreen
 import vn.t17.smartscan.ui.screens.PdfToolsScreen
 import vn.t17.smartscan.ui.screens.PdfToolsViewModel
+import vn.t17.smartscan.ui.screens.ReviewScreen
 import vn.t17.smartscan.ui.screens.SettingsScreen
 
 object Routes {
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
     const val PDF = "pdf"
-    fun camera(docId: String?) = "camera?doc=" + (docId ?: "")
+    fun camera(docId: String?, replace: String? = null) = "camera?doc=" + (docId ?: "") + "&replace=" + (replace ?: "")
     fun doc(id: String) = "doc/$id"
     fun page(docId: String, pageId: String) = "page/$docId/$pageId"
     fun ocr(docId: String, pageId: String) = "ocr/$docId/$pageId"
     /** Smart Cut review of new pages: corners first, then the filter, page after page */
-    fun review(docId: String, pages: List<String>) = "review/$docId?pages=" + pages.joinToString(",")
+    fun review(docId: String, pages: List<String>, fresh: Boolean = true, start: Int = 0) =
+        "review/$docId?pages=" + pages.joinToString(",") + "&fresh=$fresh&start=$start"
 }
 
 @Composable
@@ -53,7 +55,7 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
                     scope.launch {
                         val d = app.store.create(Exporter.defaultName("Tài liệu"))
                         runCatching { app.store.import(d.id, list) }
-                        vn.t17.smartscan.data.Review.queueNew(d.id, emptySet())
+                        vn.t17.smartscan.data.Review.queueNew(d.id, emptySet(), fromPhone = true)
                         nav.navigate(Routes.doc(d.id))
                     }
                 }) { Text("Vào thư viện") }
@@ -77,33 +79,39 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
         composable(Routes.PDF) {
             PdfToolsScreen(back = { nav.popBackStack() }, openDoc = { id -> nav.navigate(Routes.doc(id)) { popUpTo(Routes.LIBRARY) } })
         }
-        composable("camera?doc={doc}", arguments = listOf(navArgument("doc") { type = NavType.StringType; defaultValue = "" })) { e ->
+        composable("camera?doc={doc}&replace={replace}", arguments = listOf(
+            navArgument("doc") { type = NavType.StringType; defaultValue = "" },
+            navArgument("replace") { type = NavType.StringType; defaultValue = "" },
+        )) { e ->
             val docId = e.arguments?.getString("doc").orEmpty().ifEmpty { null }
-            CameraScreen(docId = docId, back = { vn.t17.smartscan.data.CrashLog.write("camera: back"); nav.popBackStack() }, done = { id ->
+            val replace = e.arguments?.getString("replace").orEmpty().ifEmpty { null }
+            CameraScreen(docId = docId, replacePage = replace, back = { vn.t17.smartscan.data.CrashLog.write("camera: back"); nav.popBackStack() }, done = { id ->
                 if (docId != null) nav.popBackStack() else nav.navigate(Routes.doc(id)) { popUpTo(Routes.LIBRARY) }
             })
         }
         composable("doc/{id}") { e ->
             val id = e.arguments?.getString("id")!!
             DocumentScreen(docId = id, back = { nav.popBackStack() }, openPage = { p -> nav.navigate(Routes.page(id, p)) },
-                openReview = { ids -> nav.navigate(Routes.review(id, ids)) },
+                openReview = { ids, fresh, start -> nav.navigate(Routes.review(id, ids, fresh, start)) },
                 openOcr = { p -> nav.navigate(Routes.ocr(id, p)) }, openCamera = { nav.navigate(Routes.camera(id)) })
         }
         composable("page/{doc}/{page}") { e ->
             PageEditScreen(docId = e.arguments?.getString("doc")!!, pageId = e.arguments?.getString("page")!!, back = { nav.popBackStack() },
                 openOcr = { d, p -> nav.navigate(Routes.ocr(d, p)) })
         }
-        composable("review/{doc}?pages={pages}", arguments = listOf(navArgument("pages") { type = NavType.StringType; defaultValue = "" })) { e ->
+        composable("review/{doc}?pages={pages}&fresh={fresh}&start={start}", arguments = listOf(
+            navArgument("pages") { type = NavType.StringType; defaultValue = "" },
+            navArgument("fresh") { type = NavType.BoolType; defaultValue = true },
+            navArgument("start") { type = NavType.IntType; defaultValue = 0 },
+        )) { e ->
             val docId = e.arguments?.getString("doc")!!
-            val queue = e.arguments?.getString("pages").orEmpty().split(',').filter { it.isNotEmpty() }
-            if (queue.isEmpty()) { androidx.compose.runtime.LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
-            PageEditScreen(docId = docId, pageId = queue.first(), back = { nav.popBackStack() },
-                openOcr = { d, p -> nav.navigate(Routes.ocr(d, p)) },
-                queue = queue,
-                next = { rest ->
-                    if (rest.isEmpty()) nav.popBackStack()
-                    else nav.navigate(Routes.review(docId, rest)) { popUpTo(e.destination.id) { inclusive = true } }
-                })
+            val ids = e.arguments?.getString("pages").orEmpty().split(',').filter { it.isNotEmpty() }
+            if (ids.isEmpty()) { androidx.compose.runtime.LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+            ReviewScreen(docId = docId, ids = ids, fresh = e.arguments?.getBoolean("fresh") ?: true, start = e.arguments?.getInt("start") ?: 0,
+                back = { nav.popBackStack() },
+                retake = { p -> nav.navigate(Routes.camera(docId, p)) },
+                addPages = { nav.navigate(Routes.camera(docId)) },
+                openOcr = { p -> nav.navigate(Routes.ocr(docId, p)) })
         }
         composable("ocr/{doc}/{page}") { e ->
             OcrScreen(docId = e.arguments?.getString("doc")!!, pageId = e.arguments?.getString("page")!!, back = { nav.popBackStack() })

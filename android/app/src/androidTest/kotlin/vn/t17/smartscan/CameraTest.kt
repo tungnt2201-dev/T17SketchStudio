@@ -28,6 +28,7 @@ class CameraTest {
     @Test fun captureTwoPages() {
         assumeTrue("no camera", app.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
         runBlocking { app.store.delete(app.store.docs.value.map { it.id }) }
+        rule.runOnUiThread { app.settings.captureBatch.set(true); app.settings.docView.set("scroll"); app.settings.reviewCorners.set(true) }
         rule.waitForIdle()
         rule.onNodeWithTag("scan").performClick()
         val ready = runCatching { rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("shutter").and(androidx.compose.ui.test.isEnabled())).fetchSemanticsNodes().isNotEmpty() } }.isSuccess
@@ -60,11 +61,13 @@ class CameraTest {
         TestKit.waitCleaned(d.id)
         Log.i("T17Test", "camera doc ${d.name}: " + app.store.doc(d.id)!!.pages.map { it.ready to it.error })
         assertEquals(2, app.store.doc(d.id)!!.pages.count { it.ready })
-        // Smart Cut review of the two new pages opens first
-        rule.waitUntil(20_000) { rule.onAllNodesWithTag("reviewToFilter").fetchSemanticsNodes().isNotEmpty() }
+        // the review screen of the two new pages opens first (corner frame only if the edges were uncertain)
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("reviewSave").fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithTag("cropDone").fetchSemanticsNodes().isNotEmpty() }
         TestKit.screenshot(rule, "32_camera_review")
-        rule.onNodeWithTag("reviewSkip").performClick()
-        rule.waitUntil(20_000) { rule.onAllNodesWithTag("page").fetchSemanticsNodes().size == 2 }
+        if (rule.onAllNodesWithTag("cropDone").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("cropDone").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("reviewSave").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("reviewSave").performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("scrollPage").fetchSemanticsNodes().size == 2 }
         TestKit.screenshot(rule, "33_camera_document")
         runBlocking { app.store.delete(listOf(d.id)) }
     }

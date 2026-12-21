@@ -149,6 +149,19 @@ class DocumentStore(private val context: Context, private val processor: PagePro
 
     suspend fun setJob(docId: String, pageId: String, job: ScanJob) = update(docId) { d -> d.copy(pages = d.pages.map { if (it.id == pageId) it.copy(job = job, error = null) else it }) }
 
+    /** Retake: the page keeps its place and filter, gets the new photo and finds its corners again. */
+    suspend fun replaceSource(docId: String, pageId: String, photo: File) {
+        val name = withContext(Dispatchers.IO) {
+            val n = "src_${newId()}.jpg"
+            val dest = File(dir(docId), n)
+            if (!photo.renameTo(dest)) { photo.copyTo(dest, true); photo.delete() }
+            n
+        }
+        update(docId) { d -> d.copy(pages = d.pages.map { if (it.id == pageId) it.copy(source = name, job = it.job.copy(quad = null, autoCrop = true, skew = null, crop = null), out = null, thumb = null, outSig = null, ocr = null, error = null) else it }) }
+        processor.forget(pageId)
+        kick()
+    }
+
     suspend fun setOcr(docId: String, pageId: String, ocr: OcrPage?) = update(docId) { d -> d.copy(pages = d.pages.map { if (it.id == pageId) it.copy(ocr = ocr) else it }) }
 
     suspend fun setPages(docId: String, pages: List<ScanPage>) = update(docId) { it.copy(pages = pages) }

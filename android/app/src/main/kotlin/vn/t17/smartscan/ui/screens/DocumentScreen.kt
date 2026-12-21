@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Checklist
@@ -72,6 +74,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -95,7 +103,7 @@ import vn.t17.smartscan.ui.TextInputDialog
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, openOcr: (String) -> Unit, openCamera: () -> Unit, openReview: (List<String>) -> Unit = {}) {
+fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, openOcr: (String) -> Unit, openCamera: () -> Unit, openReview: (List<String>, Boolean, Int) -> Unit = { _, _, _ -> }) {
     val vm: DocumentViewModel = viewModel(key = "doc-$docId") { DocumentViewModel(docId) }
     val doc by vm.doc.collectAsStateWithLifecycle()
     val work by App.instance.store.work.collectAsStateWithLifecycle()
@@ -110,7 +118,10 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
     var modePick by remember { mutableStateOf(false) }
     // new photos: Smart Cut corner frame (then the filter) for each of them first
     val review by vn.t17.smartscan.data.Review.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(review) { vn.t17.smartscan.data.Review.take(docId)?.let { PageEditViewModel.carry = null; openReview(it) } }
+    LaunchedEffect(review) { vn.t17.smartscan.data.Review.take(docId)?.let { PageEditViewModel.carry = null; openReview(it, true, 0) } }
+    val view by App.instance.settings.docView.state.collectAsStateWithLifecycle()
+    var addMenu by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(0) }
     LaunchedEffect(vm.message) { vm.message?.let { snack.showSnackbar(it); vm.message = null } }
     BackHandler(selecting) { selecting = false; selected = emptySet() }
 
@@ -142,6 +153,9 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
                 actions = {
                     IconButton(vm::undo, enabled = vm.canUndo, modifier = Modifier.testTag("undo")) { Icon(Icons.AutoMirrored.Filled.Undo, "Hoàn tác") }
                     IconButton(vm::redo, enabled = vm.canRedo, modifier = Modifier.testTag("redo")) { Icon(Icons.AutoMirrored.Filled.Redo, "Làm lại") }
+                    IconButton({ App.instance.settings.docView.set(if (view == "grid") "scroll" else "grid") }, modifier = Modifier.testTag("viewToggle")) {
+                        Icon(if (view == "grid") Icons.Default.ViewAgenda else Icons.Default.GridView, if (view == "grid") "Xem kiểu cuộn" else "Xem kiểu lưới (sắp xếp trang)")
+                    }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Thêm") }
                         DropdownMenu(menu, { menu = false }) {
@@ -166,13 +180,20 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
                         IconButton({ vm.duplicate(selected) }, enabled = !none) { Icon(Icons.Default.ContentCopy, "Nhân bản") }
                         IconButton({ confirmDelete = true }, enabled = !none, modifier = Modifier.testTag("deletePages")) { Icon(Icons.Default.Delete, "Xóa trang") }
                     } else {
-                        IconButton(openCamera, modifier = Modifier.testTag("addCamera")) { Icon(Icons.Default.AddAPhoto, "Chụp thêm trang") }
-                        IconButton({ vm.ocrAll(null) }, modifier = Modifier.testTag("ocrAll")) { Icon(Icons.Default.TextFields, "OCR tất cả trang") }
-                        IconButton({ selecting = true }) { Icon(Icons.Default.Checklist, "Chọn trang") }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            Box {
+                                DocAction(Icons.Default.AddAPhoto, "Thêm", "addPages") { addMenu = true }
+                                DropdownMenu(addMenu, { addMenu = false }) {
+                                    DropdownMenuItem({ Text("Chụp thêm trang") }, { addMenu = false; openCamera() }, leadingIcon = { Icon(Icons.Default.AddAPhoto, null) }, modifier = Modifier.testTag("addCamera"))
+                                    DropdownMenuItem({ Text("Nhập ảnh / PDF") }, { addMenu = false; picker.launch(IMPORT_TYPES) }, leadingIcon = { Icon(Icons.Default.FileOpen, null) })
+                                }
+                            }
+                            DocAction(Icons.Default.Edit, "Sửa", "editPages") { if (d.pages.isNotEmpty()) openReview(d.pages.map { it.id }, false, visible.coerceIn(0, d.pages.size - 1)) }
+                            DocAction(Icons.Default.TextFields, "Đọc chữ", "ocrAll") { vm.ocrAll(null) }
+                            DocAction(Icons.Default.Checklist, "Chọn", "selectPages") { selecting = true }
+                            DocAction(Icons.Default.IosShare, "Xuất", "export") { exporting = true }
+                        }
                     }
-                },
-                floatingActionButton = {
-                    FloatingActionButton({ exporting = true }, modifier = Modifier.testTag("export")) { Icon(Icons.Default.IosShare, "Xuất / chia sẻ") }
                 },
             )
         },
@@ -181,11 +202,13 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
         Column(Modifier.fillMaxSize().padding(pad)) {
             work?.let { ProgressBanner(it.label, it.done, it.total, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) }
             if (d.pages.isEmpty()) EmptyState(Icons.Default.AddAPhoto, "Tài liệu trống", "Chụp hoặc nhập trang để bắt đầu.")
-            else Text(
+            else if (view == "grid" || selecting) Text(
                 if (selecting) "Chạm để chọn trang" else "Chạm trang để chỉnh · giữ và kéo để đổi thứ tự",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            LazyVerticalGrid(
+            if (view != "grid" && !selecting) ScrollPages(docId, d.pages, onVisible = { visible = it }, onAdd = openCamera,
+                onOpen = { i -> openReview(d.pages.map { it.id }, false, i) })
+            else LazyVerticalGrid(
                 columns = GridCells.Adaptive(140.dp), state = gridState,
                 contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize().testTag("pages"),
@@ -255,6 +278,81 @@ private fun PageTile(docId: String, p: ScanPage, number: Int, dragging: Boolean,
                 IconButton(onOcr, Modifier.size(36.dp)) {
                     Icon(Icons.Default.TextFields, if (p.ocr != null) "Xem chữ OCR" else "OCR trang này", Modifier.size(18.dp),
                         tint = if (p.ocr != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp).testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null)
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/**
+ * The pages one under another, as they will print: pinch with two fingers to zoom (1-5x, then move with two
+ * fingers), double tap to zoom in or out, tap a page to edit it, "+ Thêm trang" at the end.
+ */
+@Composable
+private fun ScrollPages(docId: String, pages: List<ScanPage>, onVisible: (Int) -> Unit, onAdd: () -> Unit, onOpen: (Int) -> Unit) {
+    val store = App.instance.store
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    var scale by remember { mutableStateOf(1f) }
+    var ox by remember { mutableStateOf(0f) }
+    var oy by remember { mutableStateOf(0f) }
+    LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.firstVisibleItemIndex }.collect { onVisible(it.coerceAtMost(pages.size - 1)) } }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        fun clamp() { ox = ox.coerceIn(-w * (scale - 1) / 2, w * (scale - 1) / 2); oy = oy.coerceIn(-h * (scale - 1) / 2, h * (scale - 1) / 2) }
+        androidx.compose.foundation.lazy.LazyColumn(
+            state = list,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().testTag("scrollPages")
+                .pointerInput(Unit) {
+                    // two fingers: zoom + move; one finger stays with the list (scroll)
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            if (ev.changes.count { it.pressed } >= 2) {
+                                val z = ev.calculateZoom(); val p = ev.calculatePan()
+                                scale = (scale * z).coerceIn(1f, 5f); ox += p.x; oy += p.y; clamp()
+                                ev.changes.forEach { it.consume() }
+                            }
+                        } while (ev.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { o ->
+                        if (scale > 1.05f) { scale = 1f; ox = 0f; oy = 0f } else { scale = 2.5f; ox = (w / 2 - o.x) * (scale - 1); oy = (h / 2 - o.y) * (scale - 1); clamp() }
+                    })
+                }
+                .graphicsLayer { scaleX = scale; scaleY = scale; translationX = ox; translationY = oy },
+        ) {
+            items(pages.size, key = { pages[it].id }) { i ->
+                val p = pages[i]
+                val f = store.file(docId, if (p.ready) p.out else null) ?: store.file(docId, p.source)
+                val aspect = remember(f?.name) { f?.let { runCatching { vn.t17.scan.enhance.Bitmaps.size(it) }.getOrNull() }?.let { (a, b) -> if (a > 0 && b > 0) a.toFloat() / b else null } ?: .72f }
+                Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(6.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
+                    .testTag("scrollPage").semantics { contentDescription = "Trang ${i + 1}" }) {
+                    FileImage(f, 1600, Modifier.fillMaxSize(), ContentScale.Fit)
+                    if (!p.ready && p.error == null) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp), strokeWidth = 2.dp)
+                    Text("${i + 1}/${pages.size}", style = MaterialTheme.typography.labelMedium, color = Color.White,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                }
+            }
+            item(key = "add") {
+                Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp))
+                    .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).clickable(onClick = onAdd).padding(vertical = 28.dp).testTag("addPageTile"),
+                    contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AddAPhoto, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Thêm trang", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+                    }
                 }
             }
         }
