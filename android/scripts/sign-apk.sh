@@ -8,7 +8,10 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 JAR="$DIR/../.cache/sign/apksig-2.3.0.jar"
 if [ ! -f "$JAR" ]; then
   mkdir -p "$(dirname "$JAR")"
-  curl -fsSL -o "$JAR" https://repo1.maven.org/maven2/com/android/tools/build/apksig/2.3.0/apksig-2.3.0.jar
+  for i in 1 2 3 4 5 6; do   # Maven Central sometimes answers 429: wait and retry
+    curl -fsSL -o "$JAR" https://repo1.maven.org/maven2/com/android/tools/build/apksig/2.3.0/apksig-2.3.0.jar && break
+    sleep $((i * 15))
+  done
 fi
 echo "6ef7a58375aa68fb492b58edd97607bee8ee5c5c  $JAR" | sha1sum -c - >/dev/null
 ARGS=()

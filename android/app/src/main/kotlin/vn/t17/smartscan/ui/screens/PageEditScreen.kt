@@ -115,7 +115,7 @@ fun PageEditScreen(docId: String, pageId: String, back: () -> Unit, openOcr: (St
                 if (tab == 0) CropView(vm) else PreviewView(vm)
             }
             Surface(tonalElevation = 2.dp) {
-                Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(Modifier.fillMaxWidth().heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .36f).coerceIn(150f, 320f).dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                     vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     if (tab == 0) CropControls(vm) else CleanControls(vm)
                 }

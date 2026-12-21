@@ -124,11 +124,8 @@ class FlowTest {
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("ocrLines").fetchSemanticsNodes().isNotEmpty() }
         TestKit.screenshot(rule, "07_ocr")
         TestKit.checkInsets(rule, "ocr")
-        TestKit.device.pressBack(); rule.waitForIdle()   // OCR -> page editor
-        TestKit.device.pressBack(); rule.waitForIdle()   // page editor -> document
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("ocrAll").fetchSemanticsNodes().isNotEmpty() }
-        TestKit.device.pressBack(); rule.waitForIdle()   // document -> library
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("pdfTools").fetchSemanticsNodes().isNotEmpty() }
+        // back to the library: OCR -> page editor -> document -> library
+        backTo("pdfTools", 4)
 
         // export: searchable PDF with the same code the export sheet uses, then read its text layer back
         val out = File(app.cacheDir, "export_test.pdf")
@@ -173,6 +170,16 @@ class FlowTest {
         sleep(1000)
         TestKit.device.unfreezeRotation()
         runBlocking { app.store.delete(listOf(doc.id)) }
+    }
+
+    /** Presses Back (at most [max] times) until a node tagged [tag] shows; screenshot of where it got stuck. */
+    private fun backTo(tag: String, max: Int) {
+        repeat(max) { i ->
+            if (rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) return
+            TestKit.device.pressBack(); rule.waitForIdle(); sleep(600)
+            Log.i("T17Test", "back ${i + 1}")
+        }
+        if (rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) { TestKit.screenshot(rule, "99_stuck_$tag"); error("could not get back to $tag") }
     }
 
     private fun sleep(ms: Long) = android.os.SystemClock.sleep(ms)
