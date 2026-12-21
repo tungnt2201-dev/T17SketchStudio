@@ -2,6 +2,7 @@ package vn.t17.smartscan
 
 import android.net.Uri
 import android.util.Log
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
