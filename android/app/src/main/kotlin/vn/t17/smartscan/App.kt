@@ -21,6 +21,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        vn.t17.smartscan.data.CrashLog.install(this)
         settings = Settings(this)
         processor = PageProcessor(Bitmaps.processingSide(this), parallel = 1)
         store = DocumentStore(this, processor, settings)

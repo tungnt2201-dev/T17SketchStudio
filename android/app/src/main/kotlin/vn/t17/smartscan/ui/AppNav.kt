@@ -31,6 +31,8 @@ object Routes {
     fun doc(id: String) = "doc/$id"
     fun page(docId: String, pageId: String) = "page/$docId/$pageId"
     fun ocr(docId: String, pageId: String) = "ocr/$docId/$pageId"
+    /** Smart Cut review of new pages: corners first, then the filter, page after page */
+    fun review(docId: String, pages: List<String>) = "review/$docId?pages=" + pages.joinToString(",")
 }
 
 @Composable
@@ -50,8 +52,9 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
                     onIncomingHandled()
                     scope.launch {
                         val d = app.store.create(Exporter.defaultName("Tài liệu"))
-                        nav.navigate(Routes.doc(d.id))
                         runCatching { app.store.import(d.id, list) }
+                        vn.t17.smartscan.data.Review.queueNew(d.id, emptySet())
+                        nav.navigate(Routes.doc(d.id))
                     }
                 }) { Text("Vào thư viện") }
             },
@@ -83,11 +86,24 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
         composable("doc/{id}") { e ->
             val id = e.arguments?.getString("id")!!
             DocumentScreen(docId = id, back = { nav.popBackStack() }, openPage = { p -> nav.navigate(Routes.page(id, p)) },
+                openReview = { ids -> nav.navigate(Routes.review(id, ids)) },
                 openOcr = { p -> nav.navigate(Routes.ocr(id, p)) }, openCamera = { nav.navigate(Routes.camera(id)) })
         }
         composable("page/{doc}/{page}") { e ->
             PageEditScreen(docId = e.arguments?.getString("doc")!!, pageId = e.arguments?.getString("page")!!, back = { nav.popBackStack() },
                 openOcr = { d, p -> nav.navigate(Routes.ocr(d, p)) })
+        }
+        composable("review/{doc}?pages={pages}", arguments = listOf(navArgument("pages") { type = NavType.StringType; defaultValue = "" })) { e ->
+            val docId = e.arguments?.getString("doc")!!
+            val queue = e.arguments?.getString("pages").orEmpty().split(',').filter { it.isNotEmpty() }
+            if (queue.isEmpty()) { androidx.compose.runtime.LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+            PageEditScreen(docId = docId, pageId = queue.first(), back = { nav.popBackStack() },
+                openOcr = { d, p -> nav.navigate(Routes.ocr(d, p)) },
+                queue = queue,
+                next = { rest ->
+                    if (rest.isEmpty()) nav.popBackStack()
+                    else nav.navigate(Routes.review(docId, rest)) { popUpTo(e.destination.id) { inclusive = true } }
+                })
         }
         composable("ocr/{doc}/{page}") { e ->
             OcrScreen(docId = e.arguments?.getString("doc")!!, pageId = e.arguments?.getString("page")!!, back = { nav.popBackStack() })

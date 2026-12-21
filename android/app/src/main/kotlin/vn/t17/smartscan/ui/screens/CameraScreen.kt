@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.NoPhotography
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -109,11 +110,35 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
         saving = true
         scope.launch {
             val id = docId ?: app.store.create(Exporter.defaultName("Tài liệu")).id
+            val before = vn.t17.smartscan.data.Review.pageIds(id)
             app.store.addPhotos(id, shots.toList())
+            vn.t17.smartscan.data.Review.queueNew(id, before)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { shots.clear(); done(id) }
         }
     }
     BackHandler { if (shots.isNotEmpty()) confirmDiscard = true else back() }
+
+    // fallback: the phone's own camera app (Settings, or when the in-app camera does not run on this phone)
+    val systemSetting by app.settings.systemCamera.state.collectAsStateWithLifecycle()
+    var systemMode by remember { mutableStateOf(systemSetting) }
+    var pendingShot by remember { mutableStateOf<File?>(null) }
+    var systemError by remember { mutableStateOf<String?>(null) }
+    val systemCam = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = pendingShot
+        pendingShot = null
+        if (ok && f != null && f.length() > 0) shots.add(f) else f?.delete()
+    }
+    fun systemShot() {
+        val f = File(File(app.cacheDir, "capture").apply { mkdirs() }, "shot_${newId()}.jpg")
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        pendingShot = f
+        try { systemCam.launch(uri) } catch (e: Exception) {
+            pendingShot = null
+            systemError = "Máy không có app Camera để chụp"
+            vn.t17.smartscan.data.CrashLog.write("system camera", e)
+        }
+    }
+    LaunchedEffect(systemMode, granted) { if (systemMode && shots.isEmpty() && pendingShot == null && granted) systemShot() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (!granted) {
@@ -127,14 +152,17 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit) {
             }
             return@Box
         }
-        CameraBody(shots = shots, saving = saving, close = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish)
+        if (systemMode) SystemCameraBody(shots, saving, systemError, shoot = ::systemShot, inApp = { systemMode = false; systemError = null },
+            close = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish)
+        else CameraBody(shots = shots, saving = saving, close = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish,
+            useSystem = { systemMode = true })
     }
     if (confirmDiscard) ConfirmDialog("Bỏ ${shots.size} ảnh vừa chụp?", "Các trang vừa chụp chưa được lưu vào tài liệu.", "Bỏ ảnh",
         onConfirm = { shots.forEach { it.delete() }; shots.clear(); back() }, onDismiss = { confirmDiscard = false })
 }
 
 @Composable
-private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> Unit, finish: () -> Unit) {
+private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> Unit, finish: () -> Unit, useSystem: () -> Unit) {
     val app = App.instance
     val scope = rememberCoroutineScope()
     var live by remember { mutableStateOf<LiveQuad?>(null) }
@@ -145,6 +173,8 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
     var busy by remember { mutableStateOf(false) }
     var lastShot by remember { mutableStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf<String?>(null) }
     val flash = remember { Animatable(0f) }
 
     fun shoot() {
@@ -160,6 +190,7 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
                 lastShot = System.currentTimeMillis()
             } catch (e: Exception) {
                 error = "Không chụp được: ${e.message}"
+                vn.t17.smartscan.data.CrashLog.write("capture", e)
             } finally { busy = false }
         }
     }
@@ -177,6 +208,7 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
         ) {
             IconButton(close, Modifier.testTag("cameraClose")) { Icon(Icons.Default.Close, "Đóng", tint = Color.White) }
             Spacer(Modifier.weight(1f))
+            IconButton(useSystem) { Icon(Icons.Default.PhotoCamera, "Chụp bằng app Camera của máy", tint = Color.White) }
             IconButton({ app.settings.autoCapture.set(!auto) }, colors = IconButtonDefaults.iconButtonColors(containerColor = if (auto) MaterialTheme.colorScheme.primary else Color.Transparent)) {
                 Icon(Icons.Default.AutoMode, if (auto) "Tắt tự chụp" else "Bật tự chụp", tint = Color.White)
             }
@@ -186,7 +218,10 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
             val aspect = live?.frameAspect ?: .75f
             // the preview is shown whole (FIT_CENTER), so the outline maps 1:1 onto the fitted 3:4 box
             Box(Modifier.aspectRatio(aspect, matchHeightConstraintsFirst = maxWidth / maxHeight > aspect)) {
-                CameraPreview(Modifier.fillMaxSize(), analyzer, onCamera = { camera = it }, onError = { error = "Không mở được camera: ${it.message}" })
+                CameraPreview(Modifier.fillMaxSize(), analyzer, onCamera = { camera = it },
+                    onError = { failed = it.message ?: it.javaClass.simpleName; vn.t17.smartscan.data.CrashLog.write("camera failed", it) },
+                    onStatus = { status = it; if (it != null) live = null },
+                    log = { m, e -> vn.t17.smartscan.data.CrashLog.write("camera: $m", e) })
                 Canvas(Modifier.fillMaxSize()) {
                     val q = live?.quad ?: return@Canvas
                     val p = Path().apply {
@@ -204,6 +239,7 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
             }
             val hint = when {
                 error != null -> error!!
+                status != null -> status!!
                 live == null -> "Đưa cả trang giấy vào khung hình"
                 (live?.confidence ?: 0.0) < .6 -> "Giữ máy thẳng, đủ sáng"
                 auto -> "Giữ yên để tự chụp…"
@@ -211,6 +247,16 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
             }
             Text(hint, color = Color.White, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("cameraHint").align(Alignment.TopCenter).padding(top = 12.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 14.dp, vertical = 6.dp))
+            failed?.let { why ->
+                Column(Modifier.align(Alignment.Center).padding(24.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .8f)).padding(20.dp).testTag("cameraFailed"),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.NoPhotography, null, Modifier.size(40.dp), tint = Color.White)
+                    Text("Camera trong app không chạy được trên máy này", color = Color.White, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                    Text(why, color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                    Button(useSystem, Modifier.padding(top = 12.dp).testTag("useSystemCamera")) { Text("Chụp bằng app Camera của máy") }
+                    FilledTonalButton({ failed = null; status = null; camera?.retry() }, Modifier.padding(top = 4.dp)) { Text("Thử lại") }
+                }
+            }
         }
         // bottom controls, above the navigation / gesture bar
         Row(
@@ -233,5 +279,27 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Check, "Xong", tint = MaterialTheme.colorScheme.onPrimary) }
             }
         }
+    }
+}
+
+/** Pictures taken with the phone's own camera app: each comes back here, then "Chụp tiếp" or "Xong". */
+@Composable
+private fun SystemCameraBody(shots: List<File>, saving: Boolean, error: String?, shoot: () -> Unit, inApp: () -> Unit, close: () -> Unit, finish: () -> Unit) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(close) { Icon(Icons.Default.Close, "Đóng", tint = Color.White) }
+            Text("Chụp bằng app Camera của máy", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+            if (shots.isNotEmpty()) FileImage(shots.last(), 1200, Modifier.fillMaxSize(), ContentScale.Fit, "Ảnh vừa chụp")
+            else Text(error ?: "Chụp trang giấy bằng app Camera, bấm dấu ✓ của app đó để đưa ảnh vào đây. Sau đó bạn chọn 4 góc trang và bộ lọc.",
+                color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+        }
+        if (shots.isNotEmpty()) Text("Đã chụp ${shots.size} trang", color = Color.White, modifier = Modifier.padding(bottom = 8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(shoot, Modifier.weight(1f).testTag("systemShoot")) { Text(if (shots.isEmpty()) "Mở camera" else "Chụp tiếp") }
+            Button(finish, Modifier.weight(1f), enabled = shots.isNotEmpty() && !saving) { Text("Xong") }
+        }
+        androidx.compose.material3.TextButton(inApp) { Text("Dùng camera quét trong app", color = Color.White) }
     }
 }

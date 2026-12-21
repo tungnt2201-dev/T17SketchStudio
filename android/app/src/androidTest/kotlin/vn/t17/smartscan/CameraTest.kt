@@ -44,7 +44,9 @@ class CameraTest {
             TestKit.screenshot(rule, "31_camera_error")
             Log.i("T17Test", "camera could not capture: $hint")
             // some emulator images have no working camera (CameraX finds none, or the shot never arrives)
-            assumeTrue("emulator camera did not deliver a picture: $hint", !(hint.startsWith("Không chụp được") || hint.startsWith("(camera")))
+            val failed = rule.onAllNodesWithTag("cameraFailed").fetchSemanticsNodes().isNotEmpty()
+            Log.i("T17Test", "camera log:\n" + vn.t17.smartscan.data.CrashLog.text().takeLast(3000))
+            assumeTrue("emulator camera did not deliver a picture: $hint", !(failed || hint.startsWith("Không chụp được") || hint.startsWith("(camera") || hint.startsWith("Máy này chỉ chạy")))
             error("no picture and no error shown: $hint")
         }
         TestKit.screenshot(rule, "31_camera_shots")
@@ -54,7 +56,12 @@ class CameraTest {
         TestKit.waitCleaned(d.id)
         Log.i("T17Test", "camera doc ${d.name}: " + app.store.doc(d.id)!!.pages.map { it.ready to it.error })
         assertEquals(2, app.store.doc(d.id)!!.pages.count { it.ready })
-        TestKit.screenshot(rule, "32_camera_document")
+        // Smart Cut review of the two new pages opens first
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("reviewToFilter").fetchSemanticsNodes().isNotEmpty() }
+        TestKit.screenshot(rule, "32_camera_review")
+        rule.onNodeWithTag("reviewSkip").performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("page").fetchSemanticsNodes().size == 2 }
+        TestKit.screenshot(rule, "33_camera_document")
         runBlocking { app.store.delete(listOf(d.id)) }
     }
 }

@@ -142,6 +142,8 @@ fun SettingsScreen(back: () -> Unit) {
                 Choice(s.defaultMode, ScanCore.MODES.map { it.id to it.vi })
             }
             item { Toggle("Tự chụp khi khung trang đứng yên", s.autoCapture) }
+            item { Toggle("Smart Cut: chọn 4 góc ngay sau khi chụp / nhập ảnh, rồi mới chọn bộ lọc", s.reviewCorners) }
+            item { Toggle("Chụp bằng app Camera của máy (khi camera trong app không chạy trên máy này)", s.systemCamera) }
             item { Header("Nhận dạng chữ (OCR)") }
             item {
                 val choices = remember(vm.installed) { App.instance.ocr.choices() }
@@ -173,6 +175,12 @@ fun SettingsScreen(back: () -> Unit) {
             item { Text("Khổ giấy PDF", style = MaterialTheme.typography.labelLarge); Choice(s.pdfPageSize, listOf("A4" to "A4", "LETTER" to "Letter", "IMAGE" to "Theo kích thước ảnh")) }
             item { Text("Độ phân giải ảnh trong PDF", style = MaterialTheme.typography.labelLarge); Choice(s.pdfDpi, listOf(150 to "150 dpi (nhẹ)", 200 to "200 dpi", 300 to "300 dpi (nét, nặng)")) }
             item { Header("Thông tin") }
+            item {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                OutlinedButton({ vn.t17.smartscan.data.CrashLog.share(ctx) }, Modifier.fillMaxWidth().testTag("shareLog")) {
+                    Text("Gửi nhật ký lỗi (để báo lỗi, không có ảnh hay chữ của bạn)")
+                }
+            }
             item {
                 Text("T17 Smart Scan & OCR ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
                 Text("Không cần đăng nhập, không quảng cáo, không gửi ảnh đi đâu: mọi xử lý chạy trên máy. Mạng chỉ dùng khi bạn bấm tải gói mô hình.",

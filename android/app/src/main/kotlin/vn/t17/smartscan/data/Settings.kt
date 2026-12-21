@@ -39,5 +39,9 @@ class Settings(context: Context) {
     val pdfDpi = Pref("pdfDpi", 200)
     val autoCapture = Pref("autoCapture", false)
     val showGuide = Pref("showGuide", true)
+    /** after photos are taken or imported, open the Smart Cut corner frame for each new page before the filters */
+    val reviewCorners = Pref("reviewCorners", true)
+    /** take pictures with the phone's own camera app instead of the in-app scanner camera */
+    val systemCamera = Pref("systemCamera", false)
     val importPdfSide get() = 2200
 }

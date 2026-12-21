@@ -83,9 +83,20 @@ import kotlin.math.roundToInt
 /** One page: crop corners on the photo, rotation, cleaning mode and fine tuning, with live preview. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageEditScreen(docId: String, pageId: String, back: () -> Unit, openOcr: (String, String) -> Unit) {
-    val vm: PageEditViewModel = viewModel(key = "edit-$docId-$pageId") { PageEditViewModel(docId, pageId) }
-    var tab by rememberSaveable { mutableIntStateOf(1) }
+fun PageEditScreen(
+    docId: String, pageId: String, back: () -> Unit, openOcr: (String, String) -> Unit,
+    /** Smart Cut review of new pages (this one first): corners, then the filter, then the next page */
+    queue: List<String> = emptyList(), next: (List<String>) -> Unit = {},
+) {
+    val review = queue.isNotEmpty()
+    val vm: PageEditViewModel = viewModel(key = (if (review) "review-" else "edit-") + "$docId-$pageId") { PageEditViewModel(docId, pageId, review) }
+    var tab by rememberSaveable { mutableIntStateOf(if (review) 0 else 1) }
+    var sameFilter by rememberSaveable { mutableStateOf(PageEditViewModel.carry != null) }
+    val total = remember { vn.t17.smartscan.App.instance.store.doc(docId)?.pages?.size ?: 0 }
+    val goNext = {
+        PageEditViewModel.carry = if (sameFilter) vm.job.mode to vm.job.params else null
+        vm.apply { next(queue.drop(1)) }
+    }
     var askDiscard by remember { mutableStateOf(false) }
     val leave = { if (vm.changed) askDiscard = true else back() }
     BackHandler(onBack = leave)
@@ -94,13 +105,21 @@ fun PageEditScreen(docId: String, pageId: String, back: () -> Unit, openOcr: (St
         topBar = {
             TopAppBar(
                 windowInsets = vn.t17.smartscan.ui.Safe.top,
-                title = { Text("Sửa trang", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    if (!review) Text("Sửa trang", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else Column {
+                        Text(if (tab == 0) "Smart Cut: chọn 4 góc" else "Chọn bộ lọc", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Còn ${queue.size} ảnh mới" + (if (total > 0) " · tài liệu $total trang" else ""), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                },
                 navigationIcon = { IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
                 actions = {
                     IconButton(onClick = vm::undo, enabled = vm.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Hoàn tác") }
                     IconButton(onClick = vm::redo, enabled = vm.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Làm lại") }
-                    IconButton(onClick = { vm.apply { openOcr(docId, pageId) } }) { Icon(Icons.Default.TextFields, "OCR trang này") }
-                    TextButton(onClick = { vm.apply(back) }, Modifier.testTag("editDone")) { Icon(Icons.Default.Check, null); Text("Xong", Modifier.padding(start = 4.dp)) }
+                    if (!review) {
+                        IconButton(onClick = { vm.apply { openOcr(docId, pageId) } }) { Icon(Icons.Default.TextFields, "OCR trang này") }
+                        TextButton(onClick = { vm.apply(back) }, Modifier.testTag("editDone")) { Icon(Icons.Default.Check, null); Text("Xong", Modifier.padding(start = 4.dp)) }
+                    }
                 },
             )
         },
@@ -118,6 +137,27 @@ fun PageEditScreen(docId: String, pageId: String, back: () -> Unit, openOcr: (St
                 Column(Modifier.fillMaxWidth().heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .36f).coerceIn(150f, 320f).dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                     vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     if (tab == 0) CropControls(vm) else CleanControls(vm)
+                }
+            }
+            if (review) Surface(tonalElevation = 4.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    if (tab == 1 && queue.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(sameFilter, { sameFilter = it }, Modifier.testTag("sameFilter"))
+                        Text("Dùng bộ lọc này cho các ảnh sau", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (tab == 0) {
+                            androidx.compose.material3.OutlinedButton(onClick = { vm.apply { next(emptyList()) } }, Modifier.testTag("reviewSkip")) { Text(if (queue.size > 1) "Bỏ qua tất cả" else "Bỏ qua") }
+                            Box(Modifier.weight(1f))
+                            androidx.compose.material3.Button(onClick = { tab = 1 }, Modifier.testTag("reviewToFilter")) { Text("Tiếp: chọn bộ lọc") }
+                        } else {
+                            androidx.compose.material3.OutlinedButton(onClick = { tab = 0 }, Modifier.testTag("reviewToCrop")) { Text("Về góc") }
+                            Box(Modifier.weight(1f))
+                            androidx.compose.material3.Button(onClick = goNext, Modifier.testTag("reviewNext")) {
+                                Icon(Icons.Default.Check, null); Text(if (queue.size > 1) "Lưu, ảnh tiếp" else "Lưu, xong", Modifier.padding(start = 4.dp))
+                            }
+                        }
+                    }
                 }
             }
         }

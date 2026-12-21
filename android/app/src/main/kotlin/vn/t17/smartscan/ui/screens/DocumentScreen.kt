@@ -95,7 +95,7 @@ import vn.t17.smartscan.ui.TextInputDialog
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, openOcr: (String) -> Unit, openCamera: () -> Unit) {
+fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, openOcr: (String) -> Unit, openCamera: () -> Unit, openReview: (List<String>) -> Unit = {}) {
     val vm: DocumentViewModel = viewModel(key = "doc-$docId") { DocumentViewModel(docId) }
     val doc by vm.doc.collectAsStateWithLifecycle()
     val work by App.instance.store.work.collectAsStateWithLifecycle()
@@ -108,6 +108,9 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
     var menu by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var modePick by remember { mutableStateOf(false) }
+    // new photos: Smart Cut corner frame (then the filter) for each of them first
+    val review by vn.t17.smartscan.data.Review.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(review) { vn.t17.smartscan.data.Review.take(docId)?.let { PageEditViewModel.carry = null; openReview(it) } }
     LaunchedEffect(vm.message) { vm.message?.let { snack.showSnackbar(it); vm.message = null } }
     BackHandler(selecting) { selecting = false; selected = emptySet() }
 

@@ -95,6 +95,15 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
     var renaming by remember { mutableStateOf<ScanDocument?>(null) }
     var importing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val selecting = selected.isNotEmpty()
+    var crashed by remember { mutableStateOf(vn.t17.smartscan.data.CrashLog.crashedLastTime()) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (crashed) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { vn.t17.smartscan.data.CrashLog.clearCrashFlag(); crashed = false },
+        title = { Text("Lần trước app bị dừng do lỗi") },
+        text = { Text("Bạn có thể gửi nhật ký lỗi (chỉ có tên máy, phiên bản Android và dòng báo lỗi, không có ảnh hay chữ) để sửa nhanh hơn.") },
+        confirmButton = { androidx.compose.material3.TextButton({ crashed = false; vn.t17.smartscan.data.CrashLog.share(ctx) }) { Text("Gửi nhật ký") } },
+        dismissButton = { androidx.compose.material3.TextButton({ vn.t17.smartscan.data.CrashLog.clearCrashFlag(); crashed = false }) { Text("Bỏ qua") } },
+    )
     BackHandler(selecting || searching) { if (selecting) selected = emptySet() else { searching = false; query = "" } }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -104,6 +113,7 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
             importing = 0 to uris.size
             try {
                 store.import(d.id, uris) { a, b -> importing = a to b }
+                vn.t17.smartscan.data.Review.queueNew(d.id, emptySet())
                 openDoc(d.id)
             } catch (e: Exception) {
                 snack.showSnackbar(e.message ?: "Không nhập được tệp")

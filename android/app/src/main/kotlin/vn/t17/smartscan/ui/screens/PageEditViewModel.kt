@@ -25,7 +25,7 @@ import java.io.File
  * Editing of one page: corners, rotation, cleaning mode and sliders, with a live preview (cached slow
  * stages, so a slider move only re-runs the cheap ones). Nothing is saved until [apply].
  */
-class PageEditViewModel(val docId: String, val pageId: String) : ViewModel() {
+class PageEditViewModel(val docId: String, val pageId: String, private val review: Boolean = false) : ViewModel() {
     private val app = App.instance
     private val store = app.store
     private val page = store.doc(docId)?.pages?.firstOrNull { it.id == pageId }
@@ -45,6 +45,9 @@ class PageEditViewModel(val docId: String, val pageId: String) : ViewModel() {
     val changed get() = original == null || jobSig(original) != jobSig(job)
 
     init {
+        // Smart Cut review: the filter chosen for an earlier page of the same batch is offered again
+        val c = carry
+        if (review && c != null && page != null) job = job.copy(mode = c.first, params = c.second)
         if (source != null) viewModelScope.launch {
             if (job.quad == null) detected = runCatching { app.processor.detect(source) }.getOrNull()?.takeIf { !it.isFull }?.quad
             render(0)
@@ -130,6 +133,7 @@ class PageEditViewModel(val docId: String, val pageId: String) : ViewModel() {
 
     /** Saves the edit; the page is cleaned again at full size in the background. */
     fun apply(done: () -> Unit) {
+        if (review && job.quad == null && job.autoCrop && detected != null) job = job.copy(quad = detected!!.map { it.copyOf() })
         val o = original
         if (o == null || !changed) { done(); return }
         val geometry = jobSig(o.copy(params = job.params, mode = job.mode)) != jobSig(job)
@@ -143,6 +147,8 @@ class PageEditViewModel(val docId: String, val pageId: String) : ViewModel() {
     }
 
     companion object {
+        /** mode + params kept for the next pages of a Smart Cut review ("same filter for the next pages") */
+        var carry: Pair<String, ScanParams>? = null
         val FULL: List<Pt> = listOf(pt(0.0, 0.0), pt(1.0, 0.0), pt(1.0, 1.0), pt(0.0, 1.0))
     }
 }
