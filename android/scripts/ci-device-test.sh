@@ -15,12 +15,13 @@ adb install -r -g out/test-app-x86_64-debug.apk
 adb install -r out/test-androidTest.apk
 adb logcat -c
 adb shell am instrument -w -r -e device "$NAME" -e clearPackageData false "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/instrument.txt"
+adb logcat -d > "$OUT/logcat-all.txt" || true
 adb logcat -d -s T17Test:I T17:W T17Camera:W AndroidRuntime:E TestRunner:* CameraX:* Camera2CameraImpl:* ImageCapture:* > "$OUT/logcat.txt" || true
 adb exec-out run-as "$PKG" tar c files/shots > "$OUT/shots.tar" 2>/dev/null && (cd "$OUT" && tar xf shots.tar && rm shots.tar) || echo "no screenshots"
 # release build (R8-minified): installs, starts, shows the library without crashing
 REL=vn.t17.smartscan
-if [ -f out/T17SmartScan-1.0.0-x86_64.apk ]; then
-  adb install -r -g out/T17SmartScan-1.0.0-x86_64.apk
+if [ -f out/T17SmartScan-1.1.0-x86_64.apk ]; then
+  adb install -r -g out/T17SmartScan-1.1.0-x86_64.apk
   adb logcat -b all -c
   adb shell am start -W -n "$REL/.MainActivity" | tee "$OUT/release-start.txt"
   sleep 8

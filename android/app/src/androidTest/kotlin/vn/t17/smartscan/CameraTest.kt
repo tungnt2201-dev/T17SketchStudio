@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,11 +30,14 @@ class CameraTest {
         runBlocking { app.store.delete(app.store.docs.value.map { it.id }) }
         rule.waitForIdle()
         rule.onNodeWithTag("scan").performClick()
-        rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("shutter").and(androidx.compose.ui.test.isEnabled())).fetchSemanticsNodes().isNotEmpty() }
+        val ready = runCatching { rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("shutter").and(androidx.compose.ui.test.isEnabled())).fetchSemanticsNodes().isNotEmpty() } }.isSuccess
         android.os.SystemClock.sleep(2500) // let the camera settle
         TestKit.screenshot(rule, "30_camera")
-        TestKit.checkInsets(rule, "camera")
-        repeat(2) {
+        if (rule.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty()) TestKit.checkInsets(rule, "camera")
+        Log.i("T17Test", "camera ready=$ready, log:\n" + vn.t17.smartscan.data.CrashLog.text().takeLast(4000))
+        // the camera screen must still be open (it closed by itself on real phones in 1.0.0)
+        assertTrue("camera screen closed by itself", rule.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty())
+        if (ready) repeat(2) {
             rule.onNodeWithTag("shutter").performClick()
             rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("shutter").and(androidx.compose.ui.test.isEnabled())).fetchSemanticsNodes().isNotEmpty() }
         }

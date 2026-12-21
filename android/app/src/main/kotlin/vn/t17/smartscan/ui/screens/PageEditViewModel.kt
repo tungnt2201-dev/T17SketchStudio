@@ -42,13 +42,14 @@ class PageEditViewModel(val docId: String, val pageId: String, private val revie
     var canUndo by mutableStateOf(false); private set
     var canRedo by mutableStateOf(false); private set
     private var previewJob: Job? = null
+    private var detectJob: Job? = null
     val changed get() = original == null || jobSig(original) != jobSig(job)
 
     init {
         // Smart Cut review: the filter chosen for an earlier page of the same batch is offered again
         val c = carry
         if (review && c != null && page != null) job = job.copy(mode = c.first, params = c.second)
-        if (source != null) viewModelScope.launch {
+        if (source != null) detectJob = viewModelScope.launch {
             if (job.quad == null) detected = runCatching { app.processor.detect(source) }.getOrNull()?.takeIf { !it.isFull }?.quad
             render(0)
         }
@@ -132,19 +133,23 @@ class PageEditViewModel(val docId: String, val pageId: String, private val revie
     }
 
     /** Saves the edit; the page is cleaned again at full size in the background. */
-    fun apply(done: () -> Unit) {
-        if (review && job.quad == null && job.autoCrop && detected != null) job = job.copy(quad = detected!!.map { it.copyOf() })
+    fun apply(done: () -> Unit) { viewModelScope.launch {
+        // Smart Cut review: save the corners that were shown (wait for the edge search if still running)
+        if (review && job.quad == null && job.autoCrop) {
+            detectJob?.join()
+            detected?.let { d -> job = job.copy(quad = d.map { it.copyOf() }) }
+        }
         val o = original
-        if (o == null || !changed) { done(); return }
+        if (o == null || !changed) { done(); return@launch }
         val geometry = jobSig(o.copy(params = job.params, mode = job.mode)) != jobSig(job)
-        viewModelScope.launch {
+        run {
             store.setJob(docId, pageId, job)
             // OCR boxes no longer fit when the page shape changed
             if (geometry) store.setOcr(docId, pageId, null)
             app.processor.forget(pageId)
             done()
         }
-    }
+    } }
 
     companion object {
         /** mode + params kept for the next pages of a Smart Cut review ("same filter for the next pages") */

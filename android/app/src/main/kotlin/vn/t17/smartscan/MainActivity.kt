@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
         // edge-to-edge on every Android version (forced from Android 15): the UI pads itself with WindowInsets
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        vn.t17.smartscan.data.CrashLog.write("activity created (restored=${savedInstanceState != null})")
         if (savedInstanceState == null) incoming = urisOf(intent)
         val app = application as App
         setContent {
@@ -42,6 +43,11 @@ class MainActivity : ComponentActivity() {
                 AppNav(incoming = incoming, onIncomingHandled = { incoming = emptyList() })
             }
         }
+    }
+
+    override fun onDestroy() {
+        vn.t17.smartscan.data.CrashLog.write("activity destroyed (finishing=$isFinishing, config change=$isChangingConfigurations)")
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

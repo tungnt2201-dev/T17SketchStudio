@@ -58,6 +58,8 @@ class ScanCamera(private val context: Context) {
     private lateinit var analyzer: PageAnalyzer
     private var onError: (Throwable) -> Unit = {}
     private var onStatus: (String?) -> Unit = {}
+    /** true while the preview streams and a photo can be taken */
+    var onReady: (Boolean) -> Unit = {}
     /** where camera problems are written (the app's error log) */
     var log: (String, Throwable?) -> Unit = { m, e -> Log.w("T17Camera", m, e) }
     var level = 0
@@ -73,7 +75,8 @@ class ScanCamera(private val context: Context) {
 
     fun bind(owner: LifecycleOwner, view: PreviewView, analyzer: PageAnalyzer, onError: (Throwable) -> Unit, onStatus: (String?) -> Unit = {}) {
         this.owner = owner; this.view = view; this.analyzer = analyzer; this.onError = onError; this.onStatus = onStatus
-        view.previewStreamState.observe(owner) { st -> streamChanged(st) }
+        view.previewStreamState.observe(owner) { st -> log("preview $st", null); streamChanged(st) }
+        owner.lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, ev -> log("lifecycle $ev", null) })
         bindLevel(0)
     }
 
@@ -85,6 +88,7 @@ class ScanCamera(private val context: Context) {
         val g = ++gen
         level = l
         streamed = false
+        onReady(false)
         main.removeCallbacksAndMessages(null)
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -131,6 +135,7 @@ class ScanCamera(private val context: Context) {
     private fun streamChanged(st: PreviewView.StreamState) {
         if (released) return
         val g = gen
+        onReady(st == PreviewView.StreamState.STREAMING && capture != null)
         if (st == PreviewView.StreamState.STREAMING) { streamed = true; return }
         // stopped while the screen is in front and nothing re-bound: give it a moment, then step down
         if (streamed && resumed()) main.postDelayed({
@@ -182,6 +187,7 @@ class ScanCamera(private val context: Context) {
     }
 
     fun release() {
+        log("release", null)
         released = true
         gen++
         main.removeCallbacksAndMessages(null)
@@ -193,10 +199,10 @@ class ScanCamera(private val context: Context) {
 
 /** The camera preview as a composable; [onCamera] receives the camera once. */
 @Composable
-fun CameraPreview(modifier: Modifier, analyzer: PageAnalyzer, onCamera: (ScanCamera) -> Unit, onError: (Throwable) -> Unit, onStatus: (String?) -> Unit = {}, log: ((String, Throwable?) -> Unit)? = null) {
+fun CameraPreview(modifier: Modifier, analyzer: PageAnalyzer, onCamera: (ScanCamera) -> Unit, onError: (Throwable) -> Unit, onStatus: (String?) -> Unit = {}, log: ((String, Throwable?) -> Unit)? = null, onReady: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val cam = remember { ScanCamera(context).also { c -> if (log != null) c.log = log } }
+    val cam = remember { ScanCamera(context).also { c -> if (log != null) c.log = log; c.onReady = onReady } }
     DisposableEffect(Unit) { onDispose { cam.release() } }
     AndroidView(
         modifier = modifier,

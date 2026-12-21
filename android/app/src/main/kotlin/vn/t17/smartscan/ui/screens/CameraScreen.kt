@@ -175,6 +175,7 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
     var error by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
+    var ready by remember { mutableStateOf(false) }
     val flash = remember { Animatable(0f) }
 
     fun shoot() {
@@ -197,7 +198,7 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
     // auto-capture: a confident outline that holds still ~1.2 s, at most one shot every 2.5 s
     LaunchedEffect(live, auto) {
         val l = live ?: return@LaunchedEffect
-        if (auto && !busy && l.confidence >= .6 && l.steadyMs > 1200 && System.currentTimeMillis() - lastShot > 2500) shoot()
+        if (auto && ready && !busy && l.confidence >= .6 && l.steadyMs > 1200 && System.currentTimeMillis() - lastShot > 2500) shoot()
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -221,7 +222,8 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
                 CameraPreview(Modifier.fillMaxSize(), analyzer, onCamera = { camera = it },
                     onError = { failed = it.message ?: it.javaClass.simpleName; vn.t17.smartscan.data.CrashLog.write("camera failed", it) },
                     onStatus = { status = it; if (it != null) live = null },
-                    log = { m, e -> vn.t17.smartscan.data.CrashLog.write("camera: $m", e) })
+                    log = { m, e -> vn.t17.smartscan.data.CrashLog.write("camera: $m", e) },
+                    onReady = { ready = it })
                 Canvas(Modifier.fillMaxSize()) {
                     val q = live?.quad ?: return@Canvas
                     val p = Path().apply {
@@ -271,7 +273,7 @@ private fun CameraBody(shots: MutableList<File>, saving: Boolean, close: () -> U
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(7.dp).clip(CircleShape)
-                    .background(if (busy) Color.Gray else Color.White).clickable(enabled = camera != null && !busy) { shoot() }.testTag("shutter"),
+                    .background(if (busy || !ready) Color.Gray else Color.White).clickable(enabled = camera != null && ready && !busy) { shoot() }.testTag("shutter"),
             )
             Spacer(Modifier.weight(1f))
             Box(Modifier.width(64.dp).height(48.dp), contentAlignment = Alignment.Center) {

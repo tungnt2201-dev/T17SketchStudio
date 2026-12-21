@@ -79,7 +79,7 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
         }
         composable("camera?doc={doc}", arguments = listOf(navArgument("doc") { type = NavType.StringType; defaultValue = "" })) { e ->
             val docId = e.arguments?.getString("doc").orEmpty().ifEmpty { null }
-            CameraScreen(docId = docId, back = { nav.popBackStack() }, done = { id ->
+            CameraScreen(docId = docId, back = { vn.t17.smartscan.data.CrashLog.write("camera: back", Throwable("where")); nav.popBackStack() }, done = { id ->
                 if (docId != null) nav.popBackStack() else nav.navigate(Routes.doc(id)) { popUpTo(Routes.LIBRARY) }
             })
         }
