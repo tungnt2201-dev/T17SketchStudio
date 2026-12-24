@@ -109,8 +109,8 @@ class CombineViewModel(val docId: String, private val ids: List<String>, val edi
         render()
     }
 
-    fun setLayout(id: String) { layout = id; render() }
-    fun setLandscape(b: Boolean) { landscape = b; render() }
+    fun chooseLayout(id: String) { layout = id; render() }
+    fun chooseLandscape(b: Boolean) { landscape = b; render() }
 
     /** Moves piece [i] one place earlier (the first goes last). */
     fun moveEarlier(i: Int) {
@@ -194,12 +194,12 @@ fun CombineScreen(docId: String, ids: List<String>, edit: String?, layout: Strin
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Collage.LAYOUTS.forEach { (id, label) ->
-                    FilterChip(vm.layout == id, { vm.setLayout(id) }, { Text(label) }, Modifier.testTag("layout_$id"))
+                    FilterChip(vm.layout == id, { vm.chooseLayout(id) }, { Text(label) }, Modifier.testTag("layout_$id"))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!vm.landscape, { vm.setLandscape(false) }, { Text("A4 dọc") }, Modifier.testTag("sheetPortrait"))
-                FilterChip(vm.landscape, { vm.setLandscape(true) }, { Text("A4 ngang") }, Modifier.testTag("sheetLandscape"))
+                FilterChip(!vm.landscape, { vm.chooseLandscape(false) }, { Text("A4 dọc") }, Modifier.testTag("sheetPortrait"))
+                FilterChip(vm.landscape, { vm.chooseLandscape(true) }, { Text("A4 ngang") }, Modifier.testTag("sheetLandscape"))
                 if (edit == null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Checkbox(vm.keep, { vm.keep = it }, Modifier.testTag("keepOriginals"))
                     Text("Giữ cả các trang gốc", style = MaterialTheme.typography.bodyMedium)
