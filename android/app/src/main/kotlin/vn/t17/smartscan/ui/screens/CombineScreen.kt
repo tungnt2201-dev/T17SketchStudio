@@ -102,8 +102,10 @@ class CombineViewModel(val docId: String, private val ids: List<String>, val edi
             store.docs.collect { l ->
                 val pages = l.firstOrNull { it.id == docId }?.pages ?: return@collect
                 val byId = pages.associateBy { it.id }
+                // pieces leave the document when the sheet is saved: keep showing them, never empty the screen
+                if (busy) return@collect
                 val next = parts.mapNotNull { byId[it.id] }
-                if (next != parts) { parts = next; render() }
+                if (next.size == parts.size && next != parts) { parts = next; render() }
             }
         }
         render()
