@@ -96,7 +96,7 @@ fun jobOf(o: JSONObject): ScanJob {
 /** Stable signature of everything that changes the cleaned picture. */
 fun jobSig(j: ScanJob): String = jobJson(j).toString().hashCode().toUInt().toString(16)
 
-fun pageJson(p: ScanPage) = JSONObject().apply {
+fun pageJson(p: ScanPage): JSONObject = JSONObject().apply {
     put("id", p.id); put("source", p.source); put("job", jobJson(p.job))
     p.out?.let { put("out", it) }; p.thumb?.let { put("thumb", it) }; p.outSig?.let { put("outSig", it) }; p.error?.let { put("error", it) }
     p.ocr?.let { put("ocr", it.toJson()) }
@@ -108,7 +108,7 @@ private fun comboOf(o: JSONObject?): Combo? = o?.let { c ->
     Combo(c.optString("layout", "auto"), c.optBoolean("landscape", false), (0 until a.length()).map { pageOf(a.getJSONObject(it)) })
 }
 
-fun pageOf(o: JSONObject) = ScanPage(
+fun pageOf(o: JSONObject): ScanPage = ScanPage(
     o.getString("id"), o.getString("source"), jobOf(o.getJSONObject("job")),
     o.optString("out").ifEmpty { null }, o.optString("thumb").ifEmpty { null }, o.optString("outSig").ifEmpty { null },
     o.optJSONObject("ocr")?.let { runCatching { OcrPage.fromJson(it) }.getOrNull() }, o.optString("error").ifEmpty { null },
