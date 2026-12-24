@@ -20,6 +20,8 @@ class Line2(val p: Pt, val d: Pt)
 
 object Geometry {
     val PAPER = linkedMapOf("a4" to sqrt(2.0), "letter" to 11 / 8.5, "legal" to 14 / 8.5)
+    /** ID-1 card (CCCD, driving licence, bank card): 85.6 x 53.98 mm. Only when asked (aspect "card"), never guessed. */
+    const val CARD_RATIO = 85.6 / 53.98
 
     fun cross(o: Pt, a: Pt, b: Pt) = (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
     fun dist(a: Pt, b: Pt) = hypot(a[0] - b[0], a[1] - b[1])
@@ -210,6 +212,7 @@ object Geometry {
         val rr = if (land) 1 / r else r
         var target: Double? = null
         if (PAPER.containsKey(aspect)) target = PAPER[aspect]
+        else if (aspect == "card") target = CARD_RATIO
         else if (aspect != "free") {
             for (v in PAPER.values) if (abs(rr - v) / v < .045) { target = v; break }
         }

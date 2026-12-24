@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import vn.t17.scan.export.Exporter
 import vn.t17.smartscan.App
 import vn.t17.smartscan.ui.screens.CameraScreen
+import vn.t17.smartscan.ui.screens.CombineScreen
 import vn.t17.smartscan.ui.screens.DocumentScreen
 import vn.t17.smartscan.ui.screens.LibraryScreen
 import vn.t17.smartscan.ui.screens.OcrScreen
@@ -28,7 +29,10 @@ object Routes {
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
     const val PDF = "pdf"
-    fun camera(docId: String?, replace: String? = null) = "camera?doc=" + (docId ?: "") + "&replace=" + (replace ?: "")
+    fun camera(docId: String?, replace: String? = null, card: Boolean = false) = "camera?doc=" + (docId ?: "") + "&replace=" + (replace ?: "") + "&card=$card"
+    /** several scans on one sheet: new from [pages], or [edit] an existing sheet */
+    fun combine(docId: String, pages: List<String>, edit: String? = null, layout: String? = null) =
+        "combine/$docId?pages=" + pages.joinToString(",") + "&edit=" + (edit ?: "") + "&layout=" + (layout ?: "")
     fun doc(id: String) = "doc/$id"
     fun page(docId: String, pageId: String) = "page/$docId/$pageId"
     fun ocr(docId: String, pageId: String) = "ocr/$docId/$pageId"
@@ -71,6 +75,7 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
             LibraryScreen(
                 openDoc = { nav.navigate(Routes.doc(it)) },
                 openCamera = { nav.navigate(Routes.camera(null)) },
+                openCardCamera = { nav.navigate(Routes.camera(null, card = true)) },
                 openPdfTools = { nav.navigate(Routes.PDF) },
                 openSettings = { nav.navigate(Routes.SETTINGS) },
             )
@@ -79,13 +84,14 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
         composable(Routes.PDF) {
             PdfToolsScreen(back = { nav.popBackStack() }, openDoc = { id -> nav.navigate(Routes.doc(id)) { popUpTo(Routes.LIBRARY) } })
         }
-        composable("camera?doc={doc}&replace={replace}", arguments = listOf(
+        composable("camera?doc={doc}&replace={replace}&card={card}", arguments = listOf(
             navArgument("doc") { type = NavType.StringType; defaultValue = "" },
             navArgument("replace") { type = NavType.StringType; defaultValue = "" },
+            navArgument("card") { type = NavType.BoolType; defaultValue = false },
         )) { e ->
             val docId = e.arguments?.getString("doc").orEmpty().ifEmpty { null }
             val replace = e.arguments?.getString("replace").orEmpty().ifEmpty { null }
-            CameraScreen(docId = docId, replacePage = replace, back = { vn.t17.smartscan.data.CrashLog.write("camera: back"); nav.popBackStack() }, done = { id ->
+            CameraScreen(docId = docId, replacePage = replace, card = e.arguments?.getBoolean("card") ?: false, back = { vn.t17.smartscan.data.CrashLog.write("camera: back"); nav.popBackStack() }, done = { id ->
                 if (docId != null) nav.popBackStack() else nav.navigate(Routes.doc(id)) { popUpTo(Routes.LIBRARY) }
             })
         }
@@ -93,7 +99,9 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
             val id = e.arguments?.getString("id")!!
             DocumentScreen(docId = id, back = { nav.popBackStack() }, openPage = { p -> nav.navigate(Routes.page(id, p)) },
                 openReview = { ids, fresh, start -> nav.navigate(Routes.review(id, ids, fresh, start)) },
-                openOcr = { p -> nav.navigate(Routes.ocr(id, p)) }, openCamera = { nav.navigate(Routes.camera(id)) })
+                openOcr = { p -> nav.navigate(Routes.ocr(id, p)) }, openCamera = { nav.navigate(Routes.camera(id)) },
+                openCardCamera = { nav.navigate(Routes.camera(id, card = true)) },
+                openCombine = { ids, edit, layout -> nav.navigate(Routes.combine(id, ids, edit, layout)) })
         }
         composable("page/{doc}/{page}") { e ->
             PageEditScreen(docId = e.arguments?.getString("doc")!!, pageId = e.arguments?.getString("page")!!, back = { nav.popBackStack() },
@@ -112,6 +120,15 @@ fun AppNav(incoming: List<Uri>, onIncomingHandled: () -> Unit) {
                 retake = { p -> nav.navigate(Routes.camera(docId, p)) },
                 addPages = { nav.navigate(Routes.camera(docId)) },
                 openOcr = { p -> nav.navigate(Routes.ocr(docId, p)) })
+        }
+        composable("combine/{doc}?pages={pages}&edit={edit}&layout={layout}", arguments = listOf(
+            navArgument("pages") { type = NavType.StringType; defaultValue = "" },
+            navArgument("edit") { type = NavType.StringType; defaultValue = "" },
+            navArgument("layout") { type = NavType.StringType; defaultValue = "" },
+        )) { e ->
+            CombineScreen(docId = e.arguments?.getString("doc")!!, ids = e.arguments?.getString("pages").orEmpty().split(',').filter { it.isNotEmpty() },
+                edit = e.arguments?.getString("edit").orEmpty().ifEmpty { null }, layout = e.arguments?.getString("layout").orEmpty().ifEmpty { null },
+                back = { nav.popBackStack() })
         }
         composable("ocr/{doc}/{page}") { e ->
             OcrScreen(docId = e.arguments?.getString("doc")!!, pageId = e.arguments?.getString("page")!!, back = { nav.popBackStack() })

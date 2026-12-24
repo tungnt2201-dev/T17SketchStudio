@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.IosShare
@@ -103,7 +105,11 @@ import vn.t17.smartscan.ui.TextInputDialog
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, openOcr: (String) -> Unit, openCamera: () -> Unit, openReview: (List<String>, Boolean, Int) -> Unit = { _, _, _ -> }) {
+fun DocumentScreen(
+    docId: String, back: () -> Unit, openPage: (String) -> Unit, openOcr: (String) -> Unit, openCamera: () -> Unit,
+    openReview: (List<String>, Boolean, Int) -> Unit = { _, _, _ -> },
+    openCardCamera: () -> Unit = {}, openCombine: (List<String>, String?, String?) -> Unit = { _, _, _ -> },
+) {
     val vm: DocumentViewModel = viewModel(key = "doc-$docId") { DocumentViewModel(docId) }
     val doc by vm.doc.collectAsStateWithLifecycle()
     val work by App.instance.store.work.collectAsStateWithLifecycle()
@@ -117,8 +123,25 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
     var exporting by remember { mutableStateOf(false) }
     var modePick by remember { mutableStateOf(false) }
     // new photos: Smart Cut corner frame (then the filter) for each of them first
+    // then, for ID card sides: both on one sheet. Only while this screen is in front (not during the review).
     val review by vn.t17.smartscan.data.Review.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(review) { vn.t17.smartscan.data.Review.take(docId)?.let { PageEditViewModel.carry = null; openReview(it, true, 0) } }
+    val combineAsk by vn.t17.smartscan.data.Review.combine.collectAsStateWithLifecycle()
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var resumed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumed = true
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) resumed = false
+        }
+        owner.lifecycle.addObserver(o)
+        onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    LaunchedEffect(review, combineAsk, resumed) {
+        if (!resumed) return@LaunchedEffect
+        val r = vn.t17.smartscan.data.Review.take(docId)
+        if (r != null) { PageEditViewModel.carry = null; resumed = false; openReview(r, true, 0); return@LaunchedEffect }
+        vn.t17.smartscan.data.Review.takeCombine(docId)?.let { (ids, layout) -> resumed = false; openCombine(ids, null, layout) }
+    }
     val view by App.instance.settings.docView.state.collectAsStateWithLifecycle()
     var addMenu by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(0) }
@@ -178,6 +201,8 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
                         IconButton({ vm.rotate(selected, 90) }, enabled = !none) { Icon(Icons.AutoMirrored.Filled.RotateRight, "Xoay phải") }
                         IconButton({ modePick = true }, enabled = !none) { Icon(Icons.Default.Style, "Chế độ làm sạch") }
                         IconButton({ vm.duplicate(selected) }, enabled = !none) { Icon(Icons.Default.ContentCopy, "Nhân bản") }
+                        IconButton({ openCombine(d.pages.map { it.id }.filter { it in selected }, null, null); selecting = false; selected = emptySet() },
+                            enabled = !none, modifier = Modifier.testTag("combinePages")) { Icon(Icons.Default.Dashboard, "Ghép vào 1 trang") }
                         IconButton({ confirmDelete = true }, enabled = !none, modifier = Modifier.testTag("deletePages")) { Icon(Icons.Default.Delete, "Xóa trang") }
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -186,6 +211,8 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
                                 DropdownMenu(addMenu, { addMenu = false }) {
                                     DropdownMenuItem({ Text("Chụp thêm trang") }, { addMenu = false; openCamera() }, leadingIcon = { Icon(Icons.Default.AddAPhoto, null) }, modifier = Modifier.testTag("addCamera"))
                                     DropdownMenuItem({ Text("Nhập ảnh / PDF") }, { addMenu = false; picker.launch(IMPORT_TYPES) }, leadingIcon = { Icon(Icons.Default.FileOpen, null) })
+                                    DropdownMenuItem({ Text("Quét thẻ 2 mặt (CCCD, bằng lái)") }, { addMenu = false; openCardCamera() }, leadingIcon = { Icon(Icons.Default.Badge, null) }, modifier = Modifier.testTag("addCard"))
+                                    DropdownMenuItem({ Text("Ghép nhiều trang vào 1 trang") }, { addMenu = false; selecting = true }, leadingIcon = { Icon(Icons.Default.Dashboard, null) })
                                 }
                             }
                             DocAction(Icons.Default.Edit, "Sửa", "editPages") { if (d.pages.isNotEmpty()) openReview(d.pages.map { it.id }, false, visible.coerceIn(0, d.pages.size - 1)) }
@@ -203,11 +230,12 @@ fun DocumentScreen(docId: String, back: () -> Unit, openPage: (String) -> Unit, 
             work?.let { ProgressBanner(it.label, it.done, it.total, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) }
             if (d.pages.isEmpty()) EmptyState(Icons.Default.AddAPhoto, "Tài liệu trống", "Chụp hoặc nhập trang để bắt đầu.")
             else if (view == "grid" || selecting) Text(
-                if (selecting) "Chạm để chọn trang" else "Chạm trang để chỉnh · giữ và kéo để đổi thứ tự",
+                if (selecting) "Chạm để chọn trang (chọn nhiều trang rồi bấm Ghép để đưa vào 1 trang)" else "Chạm trang để chỉnh · giữ và kéo để đổi thứ tự",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             if (view != "grid" && !selecting) ScrollPages(docId, d.pages, onVisible = { visible = it }, onAdd = openCamera,
-                onOpen = { i -> openReview(d.pages.map { it.id }, false, i) })
+                onImport = { picker.launch(IMPORT_TYPES) }, onCard = openCardCamera,
+                onOpen = { i -> openReview(d.pages.map { it.id }, false, i) }, onCombo = { p -> openCombine(emptyList(), p, null) })
             else LazyVerticalGrid(
                 columns = GridCells.Adaptive(140.dp), state = gridState,
                 contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -274,6 +302,7 @@ private fun PageTile(docId: String, p: ScanPage, number: Int, dragging: Boolean,
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.DragIndicator, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("$number", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp).weight(1f))
+                if (p.combo != null) Icon(Icons.Default.Dashboard, "Trang ghép ${p.combo.parts.size} bản", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(ScanCore.MODE[p.job.mode]?.label ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 IconButton(onOcr, Modifier.size(36.dp)) {
                     Icon(Icons.Default.TextFields, if (p.ocr != null) "Xem chữ OCR" else "OCR trang này", Modifier.size(18.dp),
@@ -294,23 +323,30 @@ private fun DocAction(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 }
 
 /**
- * The pages one under another, as they will print: pinch with two fingers to zoom (1-5x, then move with two
- * fingers), double tap to zoom in or out, tap a page to edit it, "+ Thêm trang" at the end.
+ * The pages one under another, each as a sheet of paper with its number, as they will print: pinch with two
+ * fingers to zoom (1-5x, then move with two fingers), double tap to zoom in or out, tap a page to edit it.
+ * At the end: add pages (camera, pictures / PDF, ID card front and back).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ScrollPages(docId: String, pages: List<ScanPage>, onVisible: (Int) -> Unit, onAdd: () -> Unit, onOpen: (Int) -> Unit) {
+private fun ScrollPages(
+    docId: String, pages: List<ScanPage>, onVisible: (Int) -> Unit, onAdd: () -> Unit, onImport: () -> Unit, onCard: () -> Unit,
+    onOpen: (Int) -> Unit, onCombo: (String) -> Unit,
+) {
     val store = App.instance.store
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var scale by remember { mutableStateOf(1f) }
     var ox by remember { mutableStateOf(0f) }
     var oy by remember { mutableStateOf(0f) }
     LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.firstVisibleItemIndex }.collect { onVisible(it.coerceAtMost(pages.size - 1)) } }
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest).clip(RoundedCornerShape(0.dp))) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
         fun clamp() { ox = ox.coerceIn(-w * (scale - 1) / 2, w * (scale - 1) / 2); oy = oy.coerceIn(-h * (scale - 1) / 2, h * (scale - 1) / 2) }
         androidx.compose.foundation.lazy.LazyColumn(
             state = list,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            // a fling stops with a page at the top: one page after another
+            flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(list),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.fillMaxSize().testTag("scrollPages")
                 .pointerInput(Unit) {
                     // two fingers: zoom + move; one finger stays with the list (scroll)
@@ -337,24 +373,48 @@ private fun ScrollPages(docId: String, pages: List<ScanPage>, onVisible: (Int) -
                 val p = pages[i]
                 val f = store.file(docId, if (p.ready) p.out else null) ?: store.file(docId, p.source)
                 val aspect = remember(f?.name) { f?.let { runCatching { vn.t17.scan.enhance.Bitmaps.size(it) }.getOrNull() }?.let { (a, b) -> if (a > 0 && b > 0) a.toFloat() / b else null } ?: .72f }
-                Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(6.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
-                    .testTag("scrollPage").semantics { contentDescription = "Trang ${i + 1}" }) {
-                    FileImage(f, 1600, Modifier.fillMaxSize(), ContentScale.Fit)
-                    if (!p.ready && p.error == null) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp), strokeWidth = 2.dp)
-                    Text("${i + 1}/${pages.size}", style = MaterialTheme.typography.labelMedium, color = Color.White,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                Column(Modifier.fillMaxWidth().testTag("scrollPage").semantics(mergeDescendants = false) { contentDescription = "Trang ${i + 1}" }) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Trang ${i + 1} / ${pages.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        val c = p.combo
+                        if (c != null) TextButton({ onCombo(p.id) }, Modifier.testTag("comboEdit"), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                            Icon(Icons.Default.Dashboard, null, Modifier.size(16.dp)); Text("Ghép ${c.parts.size} bản · Sửa", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge)
+                        }
+                        if (!p.ready && p.error == null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
+                    // the sheet: white paper with a shadow on the grey desk
+                    Box(Modifier.fillMaxWidth().aspectRatio(aspect).shadow(4.dp, RoundedCornerShape(2.dp)).background(Color.White)) {
+                        FileImage(f, 1600, Modifier.fillMaxSize(), ContentScale.Fit)
+                        if (p.error != null) Icon(Icons.Default.ErrorOutline, p.error, Modifier.align(Alignment.Center).size(36.dp), tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             item(key = "add") {
-                Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp))
-                    .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).clickable(onClick = onAdd).padding(vertical = 28.dp).testTag("addPageTile"),
-                    contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AddAPhoto, null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Thêm trang", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+                // add pages: at the very bottom, after the last page
+                Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface)
+                        .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)).clickable(onClick = onAdd).padding(vertical = 26.dp).testTag("addPageTile"),
+                        contentAlignment = Alignment.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AddAPhoto, null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Thêm trang", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AddChoice(Icons.Default.FileOpen, "Nhập ảnh / PDF", "addImportTile", onImport, Modifier.weight(1f))
+                        AddChoice(Icons.Default.Badge, "Thẻ 2 mặt vào 1 trang", "addCardTile", onCard, Modifier.weight(1f))
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AddChoice(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit, modifier: Modifier) {
+    Row(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 14.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 2)
     }
 }

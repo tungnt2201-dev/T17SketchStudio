@@ -11,12 +11,15 @@ Mạng chỉ được dùng khi người dùng bấm tải gói mô hình OCR.
 - OCR: Tesseract (vie + eng, có sẵn trong APK) cho chữ in; VietOCR (ONNX, gói tải thêm ~40 MB) cho chữ viết tay.
 - PDF: xuất PDF ảnh, PDF tìm kiếm được (lớp chữ OCR ẩn), JPG, PNG, TXT; công cụ PDF sắp xếp, xoay, xóa,
   chèn, tách, gộp trang mà không làm giảm chất lượng (copy trang gốc bằng PdfBox).
+- Ghép trang (1.3): nhiều bản scan trên một tờ A4 (lưới 1-3 cột hoặc tự động, tối đa 12 bản), hoặc thẻ 2 mặt
+  (CCCD, bằng lái) đúng cỡ thật 85,6 × 54 mm (`core-imaging` Collage). Trang ghép giữ các bản gốc bên trong
+  nên đổi bố cục hoặc tách lại được. Camera có chế độ "Thẻ 2 mặt": chụp mặt trước, mặt sau, rồi ghép.
 
 ## Mô-đun
 
 | Mô-đun | Nội dung |
 | --- | --- |
-| `core-imaging` | Kotlin thuần (JVM): Raster, hình học, tìm trang, Smart Scan pipeline. Kiểm tra khớp bản JS desktop (ParityTest). |
+| `core-imaging` | Kotlin thuần (JVM): Raster, hình học, tìm trang, Smart Scan pipeline, bố cục ghép trang. Kiểm tra khớp bản JS desktop (ParityTest). |
 | `ocr-engine` | Kotlin thuần: tách dòng, VietOCR, sửa chính tả tiếng Việt, tài liệu OCR (schema t17.ocr/1), gói mô hình. |
 | `camera` | CameraX, phân tích khung hình tìm trang. |
 | `enhance` | Bitmap ⇄ Raster, giải mã ảnh an toàn bộ nhớ, xử lý trang nền. |

@@ -23,10 +23,21 @@ data class ScanPage(
     val outSig: String? = null,
     val ocr: OcrPage? = null,
     val error: String? = null,
+    /** set when this page was made by putting several scans on one sheet ("Ghép trang"): how, and from what */
+    val combo: Combo? = null,
 ) {
     val sig: String get() = jobSig(job)
     val ready: Boolean get() = out != null && outSig == sig
 }
+
+/**
+ * A sheet made of several scans: the layout (Collage.LAYOUTS), the sheet way up, and the pages it was made
+ * from, kept whole (their photos, settings and cleaned pictures) so the layout can be changed or split again.
+ */
+data class Combo(val layout: String, val landscape: Boolean, val parts: List<ScanPage>)
+
+/** Every picture file a page refers to, the pages it was made from included. */
+fun ScanPage.files(): List<String> = listOfNotNull(source, out, thumb) + (combo?.parts?.flatMap { it.files() } ?: emptyList())
 
 data class ScanDocument(
     val id: String = newId(),
@@ -89,12 +100,19 @@ fun pageJson(p: ScanPage) = JSONObject().apply {
     put("id", p.id); put("source", p.source); put("job", jobJson(p.job))
     p.out?.let { put("out", it) }; p.thumb?.let { put("thumb", it) }; p.outSig?.let { put("outSig", it) }; p.error?.let { put("error", it) }
     p.ocr?.let { put("ocr", it.toJson()) }
+    p.combo?.let { c -> put("combo", JSONObject().put("layout", c.layout).put("landscape", c.landscape).put("parts", JSONArray().apply { c.parts.forEach { put(pageJson(it)) } })) }
+}
+
+private fun comboOf(o: JSONObject?): Combo? = o?.let { c ->
+    val a = c.optJSONArray("parts") ?: return null
+    Combo(c.optString("layout", "auto"), c.optBoolean("landscape", false), (0 until a.length()).map { pageOf(a.getJSONObject(it)) })
 }
 
 fun pageOf(o: JSONObject) = ScanPage(
     o.getString("id"), o.getString("source"), jobOf(o.getJSONObject("job")),
     o.optString("out").ifEmpty { null }, o.optString("thumb").ifEmpty { null }, o.optString("outSig").ifEmpty { null },
     o.optJSONObject("ocr")?.let { runCatching { OcrPage.fromJson(it) }.getOrNull() }, o.optString("error").ifEmpty { null },
+    runCatching { comboOf(o.optJSONObject("combo")) }.getOrNull(),
 )
 
 fun docJson(d: ScanDocument) = JSONObject().apply {

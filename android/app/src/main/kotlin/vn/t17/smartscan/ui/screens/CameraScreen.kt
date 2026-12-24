@@ -14,6 +14,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -94,7 +96,7 @@ import java.io.File
  * pages in a row. Full screen, but every control stays inside the safe area (status bar, cut-out, gesture bar).
  */
 @Composable
-fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit, replacePage: String? = null) {
+fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit, replacePage: String? = null, card: Boolean = false) {
     val ctx = LocalContext.current
     val app = App.instance
     val scope = rememberCoroutineScope()
@@ -104,6 +106,8 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit, repla
     LaunchedEffect(Unit) { if (!granted) perm.launch(Manifest.permission.CAMERA) }
 
     val shots = remember { mutableStateListOf<File>() }
+    // "Thẻ 2 mặt": front and back of an ID card / driving licence, then both on one A4 sheet at real size
+    var cardMode by remember { mutableStateOf(card && replacePage == null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     fun finish() {
@@ -120,6 +124,11 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit, repla
             val id = docId ?: app.store.create(Exporter.defaultName("Tài liệu")).id
             val before = vn.t17.smartscan.data.Review.pageIds(id)
             app.store.addPhotos(id, shots.toList())
+            if (cardMode) {
+                // cards: exact card shape, colours as photographed; then onto one sheet
+                app.store.update(id) { d -> d.copy(pages = d.pages.map { if (it.id in before) it else it.copy(job = vn.t17.scan.core.ScanCore.defaultJob("original").copy(aspect = "card")) }) }
+                vn.t17.smartscan.data.Review.combineLater(id, app.store.doc(id)?.pages?.map { it.id }?.filter { it !in before } ?: emptyList(), "card")
+            }
             vn.t17.smartscan.data.Review.queueNew(id, before)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { shots.clear(); done(id) }
         }
@@ -148,7 +157,7 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit, repla
         }
     }
     val batchPref by app.settings.captureBatch.state.collectAsStateWithLifecycle()
-    val batch = batchPref && replacePage == null
+    val batch = batchPref && replacePage == null && !cardMode
     BackHandler { if (shots.isNotEmpty()) confirmDiscard = true else back() }
 
     // fallback: the phone's own camera app (Settings, or when the in-app camera does not run on this phone)
@@ -188,7 +197,8 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit, repla
         if (systemMode) SystemCameraBody(shots, saving, systemError, shoot = ::systemShot, inApp = { systemMode = false; systemError = null },
             close = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish)
         else CameraBody(shots = shots, saving = saving || importing, onClose = { if (shots.isNotEmpty()) confirmDiscard = true else back() }, finish = ::finish,
-            useSystem = { systemMode = true }, batch = batch, canBatch = replacePage == null, setBatch = { app.settings.captureBatch.set(it) },
+            useSystem = { systemMode = true }, batch = batch, canBatch = replacePage == null, setBatch = { cardMode = false; app.settings.captureBatch.set(it) },
+            cardMode = cardMode, setCard = { cardMode = true },
             import = if (replacePage == null) { types -> importer.launch(types) } else null)
         if (importing) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -205,6 +215,7 @@ fun CameraScreen(docId: String?, back: () -> Unit, done: (String) -> Unit, repla
 private fun CameraBody(
     shots: MutableList<File>, saving: Boolean, onClose: () -> Unit, finish: () -> Unit, useSystem: () -> Unit,
     batch: Boolean, canBatch: Boolean, setBatch: (Boolean) -> Unit, import: ((Array<String>) -> Unit)?,
+    cardMode: Boolean = false, setCard: () -> Unit = {},
 ) {
     val app = App.instance
     val scope = rememberCoroutineScope()
@@ -232,8 +243,8 @@ private fun CameraBody(
                 cam.takePicture(f)
                 shots.add(f)
                 lastShot = System.currentTimeMillis()
-                // "Đơn": one page, then straight to the review screen
-                if (!batch) finish()
+                // "Đơn": one page, then straight to the review screen; "Thẻ 2 mặt": after the back
+                if (cardMode) { if (shots.size >= 2) finish() } else if (!batch) finish()
             } catch (e: Exception) {
                 error = "Không chụp được: ${e.message}"
                 vn.t17.smartscan.data.CrashLog.write("capture", e)
@@ -288,6 +299,8 @@ private fun CameraBody(
             val hint = when {
                 error != null -> error!!
                 status != null -> status!!
+                cardMode && shots.isEmpty() -> "Thẻ: chụp MẶT TRƯỚC (1/2)"
+                cardMode -> "Thẻ: chụp MẶT SAU (2/2), hoặc ✓ nếu chỉ có 1 mặt"
                 live == null -> "Đưa cả trang giấy vào khung hình"
                 (live?.confidence ?: 0.0) < .6 -> "Giữ máy thẳng, đủ sáng"
                 auto -> "Giữ yên để tự chụp…"
@@ -306,7 +319,19 @@ private fun CameraBody(
                 }
             }
         }
-        // single / batch switch with the last shot and "Xong" beside it
+        // single / batch / ID card switch (own row: three labels do not fit beside the thumbnail on small phones)
+        if (canBatch) Box(Modifier.fillMaxWidth().padding(top = 6.dp, start = 8.dp, end = 8.dp), contentAlignment = Alignment.Center) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .16f)).padding(3.dp)) {
+                listOf("single" to "Đơn", "batch" to "Hàng loạt", "card" to "Thẻ 2 mặt").forEach { (m, t) ->
+                    val on = when (m) { "card" -> cardMode; "batch" -> batch; else -> !batch && !cardMode }
+                    Text(t, color = if (on) Color.Black else Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else Color.Transparent)
+                            .clickable { if (m == "card") setCard() else setBatch(m == "batch") }.padding(horizontal = 14.dp, vertical = 8.dp)
+                            .testTag(when (m) { "batch" -> "modeBatch"; "card" -> "modeCard"; else -> "modeSingle" }))
+                }
+            }
+        }
+        // the last shot and "Xong"
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                 if (shots.isNotEmpty()) BadgedBox(badge = { Badge { Text("${shots.size}") } }) {
@@ -314,13 +339,8 @@ private fun CameraBody(
                 }
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (canBatch) Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .16f)).padding(3.dp)) {
-                    listOf(false to "Đơn", true to "Hàng loạt").forEach { (b, t) ->
-                        Text(t, color = if (batch == b) Color.Black else Color.White, style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (batch == b) Color.White else Color.Transparent)
-                                .clickable { setBatch(b) }.padding(horizontal = 16.dp, vertical = 8.dp).testTag(if (b) "modeBatch" else "modeSingle"))
-                    }
-                } else Text("Chụp lại trang này", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                if (!canBatch) Text("Chụp lại trang này", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                else if (cardMode) Text(if (shots.isEmpty()) "Mặt trước" else "Mặt sau", color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
             Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                 if (shots.isNotEmpty()) IconButton(finish, enabled = !saving, modifier = Modifier.size(56.dp).testTag("cameraDone"),

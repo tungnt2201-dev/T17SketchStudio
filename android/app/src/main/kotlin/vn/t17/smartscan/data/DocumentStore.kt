@@ -168,7 +168,7 @@ class DocumentStore(private val context: Context, private val processor: PagePro
 
     /** Removes files no page refers to any more (after delete + undo history is gone). */
     suspend fun cleanFiles(docId: String, keep: Collection<ScanPage>) = withContext(Dispatchers.IO) {
-        val names = keep.flatMap { listOfNotNull(it.source, it.out, it.thumb) }.toSet() + "doc.json"
+        val names = keep.flatMap { it.files() }.toSet() + "doc.json"
         val now = System.currentTimeMillis()
         // files being written (".tmp") or just made by the cleaning queue are left alone
         dir(docId).listFiles()?.forEach { if (it.name !in names && !it.name.endsWith(".tmp") && now - it.lastModified() > 60_000) it.delete() }

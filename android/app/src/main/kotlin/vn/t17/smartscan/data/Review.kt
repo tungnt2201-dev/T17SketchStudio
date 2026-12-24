@@ -20,10 +20,25 @@ object Review {
     fun queueNew(docId: String, before: Set<String>, fromPhone: Boolean = false) {
         val app = App.instance
         val ids = app.store.doc(docId)?.pages?.filter { it.id !in before && (it.job.autoCrop || it.job.deskew) }?.map { it.id } ?: return
-        if (fromPhone) imported += ids
+        // pictures from the phone and ID card sides: their edges matter, the corner frame always opens
+        if (fromPhone || app.store.doc(docId)?.pages?.any { it.id in ids && it.job.aspect == "card" } == true) imported += ids
         if (!app.settings.reviewCorners.value || ids.isEmpty()) return
         val p = pending.value
         pending.value = if (p != null && p.first == docId) docId to (p.second + ids).distinct() else docId to ids
+    }
+
+    /** Pages to put on one sheet once they are reviewed (ID card sides from the camera): (document, pages, layout) */
+    val combine = MutableStateFlow<Triple<String, List<String>, String>?>(null)
+
+    fun combineLater(docId: String, ids: List<String>, layout: String) { if (ids.isNotEmpty()) combine.value = Triple(docId, ids, layout) }
+
+    fun takeCombine(docId: String): Pair<List<String>, String>? {
+        val c = combine.value ?: return null
+        if (c.first != docId) return null
+        combine.value = null
+        val have = pageIds(docId)
+        val ids = c.second.filter { it in have }
+        return if (ids.isEmpty()) null else ids to c.third
     }
 
     fun take(docId: String): List<String>? {

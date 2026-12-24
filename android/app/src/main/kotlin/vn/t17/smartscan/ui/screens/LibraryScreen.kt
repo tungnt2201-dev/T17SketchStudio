@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Badge
+import vn.t17.smartscan.data.files
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -81,7 +83,7 @@ val IMPORT_TYPES = arrayOf("image/jpeg", "image/png", "image/webp", "application
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTools: () -> Unit, openSettings: () -> Unit) {
+fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTools: () -> Unit, openSettings: () -> Unit, openCardCamera: () -> Unit = {}) {
     val app = App.instance
     val store = app.store
     val docs by store.docs.collectAsStateWithLifecycle()
@@ -140,7 +142,7 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
                                 val first = list.first()
                                 // merge: pages of the others are moved into the first document
                                 for (o in list.drop(1)) {
-                                    for (p in o.pages) for (name in listOfNotNull(p.source, p.out, p.thumb)) {
+                                    for (p in o.pages) for (name in p.files()) {
                                         val src = java.io.File(store.dir(o), name)
                                         if (src.isFile) src.copyTo(java.io.File(store.dir(first), name), true)
                                     }
@@ -179,6 +181,7 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
         },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SmallFloatingActionButton(onClick = openCardCamera, modifier = Modifier.testTag("scanCard")) { Icon(Icons.Default.Badge, "Quét thẻ 2 mặt (CCCD, bằng lái) vào 1 trang") }
                 SmallFloatingActionButton(onClick = { picker.launch(IMPORT_TYPES) }, modifier = Modifier.testTag("import")) { Icon(Icons.Default.FileOpen, "Nhập ảnh hoặc PDF") }
                 ExtendedFloatingActionButton(
                     onClick = openCamera, icon = { Icon(Icons.Default.DocumentScanner, null) }, text = { Text("Quét") },
