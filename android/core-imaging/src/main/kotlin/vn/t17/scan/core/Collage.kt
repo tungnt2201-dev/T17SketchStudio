@@ -59,7 +59,7 @@ object Collage {
 
     /**
      * Places [sizes] (pixel width x height of each piece, in order) on an A4 sheet. Pieces keep their shape
-     * (fitted and centred in their cell), except in the card layout, where each piece fills a real-size card.
+     * (fitted and centred in their cell); in the card layout each cell is a real-size card, landscape.
      */
     fun layout(kind: String, sizes: List<Pair<Int, Int>>, landscape: Boolean, margin: Double = 12.0, gap: Double = 8.0): Sheet {
         val (W, H) = sheet(landscape)

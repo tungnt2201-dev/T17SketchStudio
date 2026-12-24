@@ -42,7 +42,11 @@ object Combine {
             try {
                 val bw = if (s.turns % 2 == 1) b.height else b.width
                 val bh = if (s.turns % 2 == 1) b.width else b.height
-                val dst = RectF((s.x * pxPerMm).toFloat(), (s.y * pxPerMm).toFloat(), ((s.x + s.w) * pxPerMm).toFloat(), ((s.y + s.h) * pxPerMm).toFloat())
+                val box = RectF((s.x * pxPerMm).toFloat(), (s.y * pxPerMm).toFloat(), ((s.x + s.w) * pxPerMm).toFloat(), ((s.y + s.h) * pxPerMm).toFloat())
+                // keep the piece's shape inside its box (a card scan fills its card box almost exactly)
+                val k = minOf(box.width() / bw, box.height() / bh)
+                val dw = bw * k; val dh = bh * k
+                val dst = RectF(box.centerX() - dw / 2, box.centerY() - dh / 2, box.centerX() + dw / 2, box.centerY() + dh / 2)
                 val m = Matrix()
                 // turn about the centre, then scale the turned picture onto the slot
                 m.postTranslate(-b.width / 2f, -b.height / 2f)
@@ -50,6 +54,8 @@ object Combine {
                 m.postScale(dst.width() / bw, dst.height() / bh)
                 m.postTranslate(dst.centerX(), dst.centerY())
                 c.drawBitmap(b, m, paint)
+                // cards: a hairline cut line, as on a photocopy (a white card would not show its edge otherwise)
+                if (layout == "card") c.drawRect(dst, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(190, 190, 190); strokeWidth = (.25 * pxPerMm).toFloat().coerceAtLeast(1f) })
             } finally { b.recycle() }
         }
         out
