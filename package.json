@@ -1,7 +1,7 @@
 {
   "name": "t17-sketch-studio",
   "version": "0.16.0",
-  "description": "Offline portable photo-to-sketch studio: classical stylisation, Sketch Focus, Smart Scan document scanner, Doc Compose (layers from several photos), PDF Studio, Image Harvester + optional on-device Semantic Vision (face / OCR / segmentation)",
+  "description": "Offline portable photo-to-sketch studio: classical stylisation, Sketch Focus, Smart Scan document scanner, Doc Compose (layers from several photos), Photo Grade (film and camera colour), PDF Studio, Image Harvester + optional on-device Semantic Vision (face / OCR / segmentation)",
   "main": "electron/main.cjs",
   "license": "MIT",
   "private": true,
@@ -17,7 +17,8 @@
     "scan:report": "node scripts/scan-report.cjs",
     "scan:smoke": "node scripts/scan-smoke.cjs",
     "ocr:bench": "node scripts/ocr-bench.cjs",
-    "ocr:smoke": "node scripts/ocr-smoke.cjs"
+    "ocr:smoke": "node scripts/ocr-smoke.cjs",
+    "pdf:smoke": "node scripts/pdf-smoke.cjs"
   },
   "devDependencies": {
     "@cantoo/pdf-lib": "2.11.1",
@@ -60,6 +61,7 @@
       "vision/**/*",
       "scan/**/*",
       "compose/**/*",
+      "grade/**/*",
       "pdf/**/*",
       "electron/**/*",
       "package.json"

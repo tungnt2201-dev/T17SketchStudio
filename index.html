@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval' t17m:; worker-src 'self' blob:; connect-src 'self' data: blob: t17m:; img-src 'self' data: blob: t17h:">
-<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="stylesheet" href="harvester-ui.css"><link rel="stylesheet" href="shortcuts.css"><link rel="stylesheet" href="scan/scan-ui.css"><link rel="stylesheet" href="compose/compose-ui.css"><link rel="stylesheet" href="pdf/pdf-ui.css"><link rel="stylesheet" href="atelier/atelier-ui.css"><link rel="icon" href="assets/icon.png">
+<title>T17 Sketch Studio</title><link rel="stylesheet" href="focus-ui.css"><link rel="stylesheet" href="vision/vision-ui.css"><link rel="stylesheet" href="harvester-ui.css"><link rel="stylesheet" href="shortcuts.css"><link rel="stylesheet" href="scan/scan-ui.css"><link rel="stylesheet" href="compose/compose-ui.css"><link rel="stylesheet" href="pdf/pdf-ui.css"><link rel="stylesheet" href="grade/grade-ui.css"><link rel="stylesheet" href="atelier/atelier-ui.css"><link rel="icon" href="assets/icon.png">
 <style>
 :root{--bg:#0e1117;--panel:#161b24;--panel2:#1c2330;--line:#2a3343;--line2:#364156;--text:#e6ebf3;--muted:#8d9bb2;--dim:#66748c;--accent:#4c8dff;--accent2:#2f6fe0;
   font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:13px;color:var(--text);background:var(--bg)}
@@ -129,6 +129,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></symbol>
  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15h6M9 18h4"/><path d="M3 7V4h3M21 17v3h-3" opacity=".6"/></symbol>
  <symbol id="i-compose" viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="14" rx="1.5"/><path d="M6 7h5M6 10h5"/><rect x="10" y="9" width="11" height="12" rx="1.5" fill="currentColor" fill-opacity=".18"/><circle cx="15.5" cy="15" r="2.4"/></symbol>
+ <symbol id="i-grade" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M3 16h18M7 4v4M12 4v4M17 4v4M7 16v4M12 16v4M17 16v4"/></symbol>
  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 18v-6h2a1.6 1.6 0 0 1 0 3.300H9"/></symbol>
  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
 </svg>
@@ -146,6 +147,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
     <button data-act="recent"><svg class="i"><use href="#i-history"/></svg>Dự án gần đây…</button><hr>
     <button data-act="export" data-need="image"><svg class="i"><use href="#i-export"/></svg>Xuất ảnh…<kbd>Ctrl+E</kbd></button>
     <button class="studio-only" data-act="batch" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Xuất tất cả ảnh<kbd>Ctrl+Shift+E</kbd></button>
+    <button class="grade-only" data-act="gradeAll" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Màu ảnh · xuất tất cả ảnh<kbd>Ctrl+Shift+E</kbd></button>
     <button class="scan-only" data-act="scanAll" data-need="image"><svg class="i"><use href="#i-batch"/></svg>Smart Scan · xuất tất cả ảnh (hàng loạt)</button></div></div>
   <div class="menu"><button>Chỉnh sửa</button><div class="dd">
     <button data-act="undo"><svg class="i"><use href="#i-undo"/></svg>Hoàn tác<kbd>Ctrl+Z</kbd></button>
@@ -160,6 +162,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
     <button data-act="app:harvest"><svg class="i"><use href="#i-harvest"/></svg>Image Harvester (tải ảnh từ web)<kbd>F3</kbd></button>
     <button data-act="app:scan"><svg class="i"><use href="#i-doc"/></svg>Chế độ Smart Scan (scan tài liệu)<kbd>F4</kbd></button>
     <button data-act="app:compose"><svg class="i"><use href="#i-compose"/></svg>Ghép văn bản (gắp vùng từ nhiều ảnh)<kbd>F5</kbd></button>
+    <button data-act="app:grade"><svg class="i"><use href="#i-grade"/></svg>Màu ảnh (màu film, máy cơ, chỉnh sáng)<kbd>F6</kbd></button>
     <button data-act="app:pdf"><svg class="i"><use href="#i-pdf"/></svg>PDF (gộp, tách, sửa, ký)<kbd>F7</kbd></button>
     <button data-act="restoreLayout"><svg class="i"><use href="#i-fit"/></svg>Khôi phục giao diện / thanh công cụ<kbd>Ctrl+Shift+L</kbd></button>
     <button data-act="fullscreen"><svg class="i"><use href="#i-actual"/></svg>Toàn màn hình<kbd>F11</kbd></button>
@@ -189,7 +192,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
  <div id="optbar">
   <button class="ib" data-act="open" data-tip="Mở ảnh (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg></button>
   <div class="sep"></div>
-  <div class="appmode" role="group" aria-label="Chế độ làm việc"><button data-app="studio" data-act="app:studio" data-tip="Studio: áp phong cách cho cả ảnh (F1)"><svg class="i"><use href="#i-brush"/></svg>Studio</button><button data-app="focus" data-act="app:focus" data-tip="Sketch Focus: chọn vùng để vẽ, phần còn lại làm mờ (F2)"><svg class="i"><use href="#i-eye"/></svg>Sketch Focus</button><button data-app="harvest" data-act="app:harvest" data-tip="Image Harvester: thu thập ảnh từ website (F3)"><svg class="i"><use href="#i-harvest"/></svg>Harvester</button><button data-app="scan" data-act="app:scan" data-tip="Smart Scan: ảnh chụp tài liệu, vở, bản vẽ thành bản scan (F4)"><svg class="i"><use href="#i-doc"/></svg>Smart Scan</button><button data-app="compose" data-act="app:compose" data-tip="Ghép văn bản: gắp chữ, con dấu, chi tiết từ nhiều ảnh lên một trang, layer + hòa trộn (F5)"><svg class="i"><use href="#i-compose"/></svg>Ghép văn bản</button><button data-app="pdf" data-act="app:pdf" data-tip="PDF: mở, gộp, sắp xếp, tách, ký, đánh số, tìm chữ (F7)"><svg class="i"><use href="#i-pdf"/></svg>PDF</button></div>
+  <div class="appmode" role="group" aria-label="Chế độ làm việc"><button data-app="studio" data-act="app:studio" data-tip="Studio: áp phong cách cho cả ảnh (F1)"><svg class="i"><use href="#i-brush"/></svg>Studio</button><button data-app="focus" data-act="app:focus" data-tip="Sketch Focus: chọn vùng để vẽ, phần còn lại làm mờ (F2)"><svg class="i"><use href="#i-eye"/></svg>Sketch Focus</button><button data-app="harvest" data-act="app:harvest" data-tip="Image Harvester: thu thập ảnh từ website (F3)"><svg class="i"><use href="#i-harvest"/></svg>Harvester</button><button data-app="scan" data-act="app:scan" data-tip="Smart Scan: ảnh chụp tài liệu, vở, bản vẽ thành bản scan (F4)"><svg class="i"><use href="#i-doc"/></svg>Smart Scan</button><button data-app="compose" data-act="app:compose" data-tip="Ghép văn bản: gắp chữ, con dấu, chi tiết từ nhiều ảnh lên một trang, layer + hòa trộn (F5)"><svg class="i"><use href="#i-compose"/></svg>Ghép văn bản</button><button data-app="grade" data-act="app:grade" data-tip="Màu ảnh: màu film, máy cơ, chỉnh sáng và màu; ảnh vẫn là ảnh (F6)"><svg class="i"><use href="#i-grade"/></svg>Màu ảnh</button><button data-app="pdf" data-act="app:pdf" data-tip="PDF: mở, gộp, sắp xếp, tách, ký, đánh số, tìm chữ (F7)"><svg class="i"><use href="#i-pdf"/></svg>PDF</button></div>
   <div class="sep"></div>
   <button class="ib" id="bUndo" data-act="undo" data-tip="Hoàn tác (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button>
   <button class="ib" id="bRedo" data-act="redo" data-tip="Làm lại (Ctrl+Y)"><svg class="i"><use href="#i-redo"/></svg></button>
@@ -241,6 +244,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
   <div id="focusStage" class="focus-only"></div>
   <div id="scanStage" class="scan-only"></div>
   <div id="composeStage" class="compose-only" hidden></div>
+  <div id="gradeStage" class="grade-only" hidden></div>
   <div id="pdfStage" class="pdf-only" hidden></div>
   <div class="busy" id="busy"><div class="spin"></div><span id="busyText">Đang dựng…</span></div>
  </main>
@@ -259,6 +263,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
   <div class="pane focus-only" id="focusPanel"></div>
   <div class="pane scan-only" id="scanPanel"></div>
   <div class="pane compose-only" id="composePanel"></div>
+  <div class="pane grade-only" id="gradePanel"></div>
   <div class="pane pdf-only" id="pdfPanel"></div>
  </aside>
  <footer id="status"><span class="msg" id="msg">Sẵn sàng</span><span id="stSize"></span><span id="stTime"></span><span id="stZoom"></span></footer>
@@ -276,6 +281,6 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
 <script src="harvester-ui.js"></script>
 <script src="scan/scan-core.js"></script><script src="scan/scan-pdf.js"></script><script src="scan/ocr-doc.js"></script><script src="scan/scan-ui.js"></script>
 <script src="compose/compose-core.js"></script><script src="compose/compose-ui.js"></script>
-<script src="pdf/pdf-core.js"></script><script src="pdf/pdf-view.js"></script><script src="pdf/pdf-ui.js"></script>
+<script src="grade/grade-core.js"></script><script src="grade/grade-looks.js"></script><script src="grade/grade-ui.js"></script><script src="pdf/pdf-core.js"></script><script src="pdf/pdf-view.js"></script><script src="pdf/pdf-ui.js"></script>
 <script src="atelier/atelier-ui.js"></script><script src="app.js"></script>
 </body></html>
