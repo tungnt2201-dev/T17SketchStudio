@@ -8,7 +8,7 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'t17-pdf-')),out=path.join(tmp,'X
 let pass=0,fail=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);c?pass++:fail++};
 const sh=(c,...a)=>execFileSync(c,a,{encoding:'utf8',maxBuffer:1e8});
 const pages=(f,pw)=>sh('pdftotext',...(pw?['-upw',pw]:[]),'-layout',f,'-').split('\f').slice(0,-1).map(t=>t.replace(/\s+/g,' ').trim());
-const launch=async()=>{const app=await _electron.launch({executablePath:require('electron'),args:[ROOT,'--no-sandbox','--user-data-dir='+path.join(tmp,'ud')],env:Object.assign({},process.env,{T17_EXE_DIR:tmp,LC_ALL:'C.UTF-8'})});
+const launch=async()=>{const app=await _electron.launch({executablePath:require('electron'),args:[process.env.T17_APP||ROOT,'--no-sandbox','--user-data-dir='+path.join(tmp,'ud')],env:Object.assign({},process.env,{T17_EXE_DIR:tmp,LC_ALL:'C.UTF-8'})});
  await app.evaluate(({dialog},o)=>{globalThis.savePath=null;dialog.showSaveDialog=async()=>({canceled:!globalThis.savePath,filePath:globalThis.savePath});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[o]})},out);return app};
 async function sample(tag,n,o){o=o||{};const d=await L.PDFDocument.create(),f=await d.embedFont(L.StandardFonts.Helvetica);for(let i=1;i<=n;i++){const p=d.addPage(o.size||[595,842]);p.drawText(tag+' page '+i,{x:60,y:p.getHeight()-90,size:26,font:f});for(let k=0;k<12;k++)p.drawText('Line '+k+' of '+tag+i+' lorem ipsum dolor sit amet',{x:60,y:p.getHeight()-140-k*24,size:13,font:f})}
  if(o.jpg){const im=await d.embedJpg(o.jpg);d.getPage(0).drawImage(im,{x:60,y:60,width:480,height:300})}if(o.pw)d.encrypt({userPassword:o.pw,ownerPassword:o.pw});return Buffer.from(await d.save())}
