@@ -1,0 +1,37 @@
+/* T17 Photo Grade (F6) — every class is prefixed gr- */
+body.grade .studio-only,body.grade .focus-only,body.grade .scan-only,body.grade .compose-only{display:none!important}
+body:not(.grade) .grade-only{display:none!important}
+#gradeStage{position:absolute;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;background:#17181a}
+#gradeStage canvas.gr-cv{position:absolute;left:0;top:0;transform-origin:0 0}
+#gradeStage.gr-pan{cursor:grab}#gradeStage.gr-drag{cursor:grabbing}#gradeStage.gr-pick{cursor:crosshair}
+.gr-split{position:absolute;top:0;bottom:0;width:24px;margin-left:-12px;cursor:ew-resize;z-index:4}.gr-split::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:2px;background:#fff}
+.gr-split::after{content:"⟷";position:absolute;left:-2px;top:50%;width:28px;height:28px;margin-top:-14px;border-radius:50%;background:#fff;color:#222;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 2px 10px #0008}
+.gr-views{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;display:flex;gap:2px;padding:3px;background:#121822ee;border:1px solid #2a3343;border-radius:9px;white-space:nowrap}
+.gr-views button{height:28px;padding:0 11px;border:0;border-radius:6px;background:none;color:#b8c4d6;cursor:pointer;font-size:12.5px}.gr-views button:hover{background:#1c2330}.gr-views button.on{background:#4c8dff;color:#fff}
+.gr-tag{position:absolute;bottom:12px;padding:3px 9px;border-radius:6px;background:#000a;color:#fff;font-size:12px;z-index:4;pointer-events:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gr-panel{font-size:13px;color:#e6ebf3}
+.gr-hist{display:block;width:100%;height:74px;border:1px solid #2a3343;border-radius:8px;background:#0c1016}
+.gr-row{display:flex;gap:6px;margin-top:8px}.gr-row>*{flex:1;min-width:0}
+.gr-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:4px 8px;border:1px solid #364156;border-radius:7px;background:#1c2330;color:#dbe3ef;cursor:pointer;font-size:12.5px;line-height:1.2}
+.gr-b:hover{background:#243045}.gr-b:disabled{opacity:.4;cursor:default}.gr-b.on{background:#22324d;border-color:#3d5f97;color:#fff}
+.gr-sec{border-top:1px solid #2a3343;margin-top:12px;padding-top:10px}
+.gr-sec>h3{display:flex;align-items:center;gap:8px;margin:0;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#8ea4c4;cursor:pointer;user-select:none}
+.gr-sec>h3 button{margin-left:auto;white-space:nowrap;flex:none;border:0;background:none;color:#8d9bb2;font:inherit;font-size:11px;letter-spacing:0;text-transform:none;cursor:pointer;padding:2px 4px;border-radius:5px}.gr-sec>h3 button:hover{background:#243045;color:#fff}
+.gr-sec>h3::before{content:"▾";width:10px;color:#66748c}.gr-sec.closed>h3::before{content:"▸"}.gr-sec.closed>:not(h3){display:none!important}
+.gr-dot{visibility:hidden;flex:none;width:6px;height:6px;border-radius:50%;background:#4c8dff}.gr-sec.used .gr-dot{visibility:visible}
+.gr-f{display:block;margin:9px 0 0}.gr-f .gr-r{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;color:#c9d3e2;font-size:12.5px}
+.gr-f output{font-size:11.5px;color:#8d9bb2;font-variant-numeric:tabular-nums}.gr-f.set output{color:#7db0ff}
+.gr-f input[type=range]{width:100%;accent-color:#4c8dff;height:18px;margin:0}
+.gr-temp input[type=range],.gr-tint input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:4px;margin:6px 0}.gr-temp input{background:linear-gradient(90deg,#3f7fe0,#9aa3ad,#f0a43a)}.gr-tint input{background:linear-gradient(90deg,#4fae5b,#9aa3ad,#c95bb0)}
+.gr-temp input::-webkit-slider-thumb,.gr-tint input::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:#fff;border:2px solid #4c8dff;cursor:pointer}
+.gr-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.gr-chips button{height:26px;padding:0 9px;border:1px solid #2a3343;border-radius:13px;background:#121822;color:#b8c4d6;cursor:pointer;font-size:12px}.gr-chips button.on{background:#22324d;border-color:#4c8dff;color:#fff}
+.gr-looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.gr-look{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0;border:1px solid #2a3343;border-radius:8px;background:#121822;color:#dbe3ef;cursor:pointer;overflow:hidden;text-align:left}.gr-look:hover{border-color:#5a6a86}.gr-look.on{border-color:#4c8dff;box-shadow:0 0 0 1px #4c8dff}
+.gr-look canvas,.gr-look .gr-ph{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#0b0f15;flex:none}.gr-look span.gr-n{display:block;padding:4px 6px 5px;font-size:11.5px;line-height:1.25;overflow-wrap:anywhere}
+.gr-look .gr-x{position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#000b;color:#fff;display:none;align-items:center;justify-content:center;font-size:12px}.gr-look:hover .gr-x{display:flex}
+.gr-desc{margin:8px 0 0;font-size:12px;color:#9fb0c8;line-height:1.45}
+.gr-chk{display:flex;align-items:center;gap:8px;margin:9px 0 0;color:#c9d3e2;font-size:12.5px;cursor:pointer;line-height:1.35}.gr-chk input{accent-color:#4c8dff;width:15px;height:15px;margin:0;flex:none}
+.gr-curve{display:block;width:100%;height:200px;margin-top:8px;border:1px solid #2a3343;border-radius:8px;background:#0c1016;cursor:crosshair;touch-action:none}
+.gr-wheels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px;text-align:center;font-size:12px;color:#c9d3e2}.gr-wheels canvas{display:block;width:100%;aspect-ratio:1;cursor:crosshair;touch-action:none}.gr-wheels input{width:100%;accent-color:#4c8dff;margin:4px 0 0}
+.gr-bands{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:9px}.gr-bands button{position:relative;aspect-ratio:1;border:2px solid #0000;border-radius:50%;cursor:pointer;padding:0}.gr-bands button.on{border-color:#fff}.gr-bands button.set::after{content:"";position:absolute;left:50%;bottom:-6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:#7db0ff}
+.gr-in{width:100%;height:30px;background:#0f141c;border:1px solid #2a3343;border-radius:7px;padding:0 8px;color:#dbe2ee;min-width:0;font:inherit;font-size:12.5px}

@@ -51,8 +51,9 @@ function unzip(buf){
 
 const safe=s=>String(s||'image').replace(/[\\/:*?"<>|\x00-\x1f]+/g,'_').slice(-80);
 /* state: the JSON state (images without bytes); images: [{name,type,data}] in the same order as state.images */
-function pack(state,images){
- const files=[],list=[];
+// extra: more files kept as they are, e.g. the source PDFs [{name:'pdf/…',data}]
+function pack(state,images,extra){
+ const files=[...(extra||[])],list=[];
  images.forEach((im,i)=>{const path='images/'+String(i+1).padStart(3,'0')+'-'+safe(im.name);list.push(path);files.push({name:path,data:im.data})});
  const doc=Object.assign({format:FORMAT,version:VERSION,savedAt:new Date().toISOString()},state);
  doc.images=(state.images||[]).map((x,i)=>Object.assign({},x,{file:list[i]}));
@@ -65,7 +66,7 @@ function unpack(buf){
  if(!doc||doc.format!==FORMAT)throw new Error('Không phải tệp dự án T17 Sketch Studio');
  if(doc.version>VERSION)throw new Error('Tệp dự án được tạo bởi bản mới hơn (định dạng '+doc.version+'). Hãy cập nhật app.');
  const images=(doc.images||[]).map(x=>{const d=m.get(x.file);if(!d)throw new Error('Tệp dự án thiếu ảnh gốc: '+x.name);return Object.assign({},x,{data:d})});
- return {state:doc,images};
+ return {state:doc,images,file:n=>typeof n==='string'?m.get(n):undefined};
 }
 function baseName(p){return String(p||'').split(/[\\/]/).pop().replace(new RegExp('\\.'+EXT+'$','i'),'')}
 return {FORMAT,VERSION,EXT,zip,unzip,pack,unpack,crc32,baseName};

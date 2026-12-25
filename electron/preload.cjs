@@ -23,3 +23,8 @@ const P = {};
 for (const ch of ['defaultDir', 'save', 'open', 'recent', 'clearRecent', 'setDirty', 'ask', 'closeNow']) P[ch] = callP(ch);
 P.onEvent = fn => { const h = (_e, ev) => fn(ev); ipcRenderer.on('project:event', h); return () => ipcRenderer.removeListener('project:event', h); };
 contextBridge.exposeInMainWorld('T17ProjectHost', Object.freeze(P));
+
+// PDF Studio: save one file, or many into a folder the user picks
+const D = {};
+for (const ch of ['save', 'pickDir', 'write', 'show']) D[ch] = (...args) => ipcRenderer.invoke('pdf:' + ch, ...args);
+contextBridge.exposeInMainWorld('T17PdfHost', Object.freeze(D));

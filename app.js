@@ -83,14 +83,14 @@ function restore(str){const o=JSON.parse(str);S.style=o.style;S.settings[o.style
 const History=window.T17History.create({capture:snapshot,apply:restore,limit:200,onChange:()=>{updateUndo();markDirty()}});
 // commit(label) is called just BEFORE a change; slider drags merge into one step.
 function commit(label,cfg){History.commit(label,cfg)}
-function curHist(){return S.app==='focus'?Focus.history:S.app==='scan'?ScanUI.history:S.app==='compose'?ComposeUI.history:History}
-function undo(){if(S.app==='focus'){Focus.undo();return}if(S.app==='compose'){ComposeUI.undo();return}if(S.app==='scan'){ScanUI.undo();return}const l=History.undo();if(l)msg('Đã hoàn tác: '+l+' · còn '+History.list().past.length+' bước')}
-function redo(){if(S.app==='focus'){Focus.redo();return}if(S.app==='compose'){ComposeUI.redo();return}if(S.app==='scan'){ScanUI.redo();return}const l=History.redo();if(l)msg('Đã làm lại: '+l)}
-function showHistory(anchor){const h=curHist();if(!h)return;window.T17History.popover(anchor&&anchor.getBoundingClientRect?anchor:$('bHist'),h,{title:S.app==='focus'?'Sketch Focus':S.app==='scan'?'Smart Scan':S.app==='compose'?'Ghép văn bản':'Studio'})}
+function curHist(){return S.app==='focus'?Focus.history:S.app==='scan'?ScanUI.history:S.app==='compose'?ComposeUI.history:S.app==='grade'?GradeUI.history:S.app==='pdf'?PdfUI.history:History}
+function undo(){if(S.app==='grade'){GradeUI.undo();return}if(S.app==='pdf'){PdfUI.undo();return}if(S.app==='focus'){Focus.undo();return}if(S.app==='compose'){ComposeUI.undo();return}if(S.app==='scan'){ScanUI.undo();return}const l=History.undo();if(l)msg('Đã hoàn tác: '+l+' · còn '+History.list().past.length+' bước')}
+function redo(){if(S.app==='grade'){GradeUI.redo();return}if(S.app==='pdf'){PdfUI.redo();return}if(S.app==='focus'){Focus.redo();return}if(S.app==='compose'){ComposeUI.redo();return}if(S.app==='scan'){ScanUI.redo();return}const l=History.redo();if(l)msg('Đã làm lại: '+l)}
+function showHistory(anchor){const h=curHist();if(!h)return;window.T17History.popover(anchor&&anchor.getBoundingClientRect?anchor:$('bHist'),h,{title:S.app==='focus'?'Sketch Focus':S.app==='scan'?'Smart Scan':S.app==='compose'?'Ghép văn bản':S.app==='grade'?'Màu ảnh':S.app==='pdf'?'PDF':'Studio'})}
 function updateUndo(){let h=History;try{h=curHist()}catch(e){}
   if(!h){$('bUndo').disabled=$('bRedo').disabled=true;return}
   const u=!h.canUndo,r=!h.canRedo;$('bUndo').disabled=u;$('bRedo').disabled=r;
-  const K=window.T17Keys,key=(id,d)=>K&&K.label?K.label(id)||d:d,sc=S.app==='focus'||S.app==='scan'||S.app==='compose'?S.app:'studio';
+  const K=window.T17Keys,key=(id,d)=>K&&K.label?K.label(id)||d:d,sc=S.app==='focus'||S.app==='scan'||S.app==='compose'||S.app==='grade'||S.app==='pdf'?S.app:'studio';
   $('bUndo').dataset.tip='Hoàn tác'+(h.undoLabel?': '+h.undoLabel:'')+' ('+key(sc+'.undo','Ctrl+Z')+')';$('bRedo').dataset.tip='Làm lại'+(h.redoLabel?': '+h.redoLabel:'')+' ('+key(sc+'.redo','Ctrl+Y')+')';
   if($('bHist'))$('bHist').dataset.tip='Lịch sử · '+h.list().past.length+' bước hoàn tác, '+h.list().future.length+' bước làm lại';
   document.querySelectorAll('.dd [data-act=undo]').forEach(b=>b.disabled=u);document.querySelectorAll('.dd [data-act=redo]').forEach(b=>b.disabled=r)}
@@ -150,6 +150,7 @@ let seq=0;
 function loadImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{resolve({name:file.name,img:im,id:'i'+(++seq),url,file})};im.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Không đọc được: '+file.name))};im.src=url})}
 async function addFiles(list){
   const proj=[...list].find(f=>/\.t17proj$/i.test(f.name||''));if(proj){openProjectFile(proj);return}
+  if(S.app==='pdf'||[...list].some(f=>/\.pdf$/i.test(f.name||'')||f.type==='application/pdf')){setApp('pdf');await PdfUI.addFiles(list);return} // PDFs always open in PDF Studio
   const files=[...list].filter(f=>/^image\/(jpeg|png|webp)$/.test(f.type));if(!files.length){msg('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP');return}
   let n=0,first=-1;for(const f of files){try{S.images.push(await loadImage(f));if(first<0)first=S.images.length-1;n++}catch(e){msg(e.message)}}
   if(first>=0){S.active=first;S.zoom='fit';buildFilm();if(S.mode==='original'||S.mode==='gallery')S.mode='result';updateModeButtons();render();renderStyleThumbs()}
@@ -165,14 +166,14 @@ function buildFilm(){
 function activate(i){if(i<0||i>=S.images.length||i===S.active)return;S.active=i;S.zoom='fit';buildFilm();render();renderStyleThumbs()}
 function closeImage(i){
   if(i==null)i=S.active;const im=S.images[i];if(!im)return;
-  for(const k of [previewLimit(),THUMB,GALLERY,exportLimit()])Engine.forget(im.id+'@'+k);ScanUI.forget(im);ComposeUI.forget(im);URL.revokeObjectURL(im.url);
+  for(const k of [previewLimit(),THUMB,GALLERY,exportLimit()])Engine.forget(im.id+'@'+k);ScanUI.forget(im);ComposeUI.forget(im);GradeUI.forget(im);URL.revokeObjectURL(im.url);
   S.images.splice(i,1);if(S.active>=S.images.length)S.active=S.images.length-1;else if(i<S.active)S.active--;
   buildFilm();updateNeed();msg('Đã đóng '+im.name);markDirty();
-  if(!S.images.length){S.result=S.original=null;showEmpty();renderStyleThumbs();if(!Proj.loading)newProject();return}
+  if(!S.images.length){S.result=S.original=null;showEmpty();renderStyleThumbs();if(!Proj.loading&&!PdfUI.hasContent)newProject();return}
   S.zoom='fit';render();renderStyleThumbs();
 }
 function closeAll(){while(S.images.length)closeImage(0)}
-function updateNeed(){const has=S.images.length>0||S.app==='compose'&&typeof ComposeUI!=='undefined'&&ComposeUI.hasContent;document.querySelectorAll('[data-need=image]').forEach(b=>b.disabled=!has)}
+function updateNeed(){const has=S.images.length>0||S.app==='compose'&&typeof ComposeUI!=='undefined'&&ComposeUI.hasContent||S.app==='pdf'&&typeof PdfUI!=='undefined'&&PdfUI.hasContent;document.querySelectorAll('[data-need=image]').forEach(b=>b.disabled=!has)}
 
 /* ---------------- viewport: zoom, pan, before/after ---------------- */
 const view=$('view');
@@ -227,6 +228,8 @@ const slowMs={}; // last full preview time per style (decides the quick draft)
 let timer=null;function scheduleRender(){clearTimeout(timer);timer=setTimeout(render,110)}
 async function render(){
   const tok=++S.token,en=entry();
+  if(S.app==='pdf'){$('empty').hidden=true;$('pdfStage').hidden=false;return}
+  if(S.app==='grade'){$('gradeStage').hidden=!en;$('empty').hidden=!!en;$('stTime').textContent='';$('stSize').textContent=en?en.img.naturalWidth+' × '+en.img.naturalHeight+' px':'';GradeUI.setImage(en||null);return}
   if(S.app==='compose'){$('composeStage').hidden=false;$('empty').hidden=true;$('stTime').textContent='';$('stSize').textContent=en?'Ảnh nguồn: '+en.name:'';ComposeUI.setImage(en||null);return}
   if(S.app==='scan'){$('scanStage').hidden=!en;$('empty').hidden=!!en;if(!en){$('stSize').textContent='';$('stTime').textContent=''}$('stTime').textContent='';ScanUI.setImage(en||null);return}
   if(S.app==='focus'){$('focusStage').hidden=!en;if(!en){Focus.setImage(null);showEmpty();return}$('empty').hidden=true;$('stSize').textContent=en.img.naturalWidth+' × '+en.img.naturalHeight+' px';$('stTime').textContent='';$('stZoom').textContent='';Focus.setImage(en);return}
@@ -287,6 +290,8 @@ K.scope('studio',{label:'Studio',active:()=>S.app==='studio'});
 K.scope('focus',{label:'Sketch Focus',active:()=>S.app==='focus'});
 K.scope('scan',{label:'Smart Scan',active:()=>S.app==='scan'});
 K.scope('compose',{label:'Ghép văn bản',active:()=>S.app==='compose'});
+K.scope('grade',{label:'Màu ảnh',active:()=>S.app==='grade'});
+K.scope('pdf',{label:'PDF',active:()=>S.app==='pdf'});
 K.scope('dialog',{label:'Hộp thoại',exclusive:true,active:modalOn});
 /* ---------------- Sketch Focus mode (select regions to draw, soften the rest) ---------------- */
 const Focus=window.T17FocusUI.init({stage:$('focusStage'),panel:$('focusPanel'),setStatus:msg,studioRender:(key,px,id,cfg)=>Engine.render(key,px,id,cfg,{lane:'view'}),busy,onHistory:()=>{updateUndo();markDirty()},
@@ -298,12 +303,18 @@ const ScanUI=window.T17ScanUI.init({stage:$('scanStage'),panel:$('scanPanel'),se
 /* ---------------- Doc Compose mode (cut text / stamps / details from several photos onto one page, as layers) ---------------- */
 var ComposeUI=window.T17ComposeUI.init({stage:$('composeStage'),panel:$('composePanel'),setStatus:msg,busy,onHistory:()=>{updateUndo();markDirty();updateNeed()},images:()=>S.images,addFiles,
   step:d=>activate(S.active+d),scanClean:en=>ScanUI.cleanCanvas(en),scanSig:en=>ScanUI.jobSig(en),setZoom:s=>{$('stZoom').textContent='Thu phóng '+Math.round(s*100)+'%'}});
-const APPS={studio:'Studio · chọn phong cách cho cả ảnh',focus:'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi',harvest:'',scan:'Smart Scan · tự tìm mép giấy, nắn phẳng, khử bóng, làm rõ chữ · chọn chế độ ở bảng bên phải',compose:'Ghép văn bản · gắp chữ, con dấu, chi tiết từ nhiều ảnh lên một trang thành các layer'};
+/* ---------------- Photo Grade mode (film / camera colour, light, curves; the photo stays a photo) ---------------- */
+var GradeUI=window.T17GradeUI.init({stage:$('gradeStage'),panel:$('gradePanel'),setStatus:msg,busy,images:()=>S.images,addFiles,modal,closeModal:()=>ACT.closeModal(),
+  onHistory:same=>{updateUndo();if(!same)markDirty()},setTime:ms=>{$('stTime').textContent=ms+' ms'},setZoom:s=>{$('stZoom').textContent='Thu phóng '+Math.round(s*100)+'%'}});
+/* ---------------- PDF Studio mode (open, merge, split, reorder, sign, number, search, OCR and export PDF files) ---------------- */
+var PdfUI=window.T17PdfUI.init({stage:$('pdfStage'),panel:$('pdfPanel'),setStatus:msg,busy,onHistory:()=>{updateUndo();markDirty();updateNeed()},onContent:()=>updateNeed(),images:()=>S.images,ocr:(c,k)=>ScanUI.ocrCanvas(c,k),
+  setInfo:t=>{$('stSize').textContent=t},setZoom:s=>{$('stZoom').textContent='Thu phóng '+Math.round(s*100)+'%'},toApp:async(m,files)=>{setApp(m);await addFiles(files)}});
+const APPS={studio:'Studio · chọn phong cách cho cả ảnh',focus:'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi',harvest:'',scan:'Smart Scan · tự tìm mép giấy, nắn phẳng, khử bóng, làm rõ chữ · chọn chế độ ở bảng bên phải',compose:'Ghép văn bản · gắp chữ, con dấu, chi tiết từ nhiều ảnh lên một trang thành các layer',grade:'Màu ảnh · chọn màu film hoặc máy ảnh ở bảng bên phải, rồi kéo các thanh để chỉnh thêm',pdf:'PDF · mở, gộp, sắp xếp, tách, ký, đánh số, tìm chữ và OCR tệp PDF'};
 function setApp(m){
-  if(!(m in APPS))m='studio';if(S.app===m)return;S.app=m;document.body.classList.toggle('focus',m==='focus');document.body.classList.toggle('harvest',m==='harvest');document.body.classList.toggle('scan',m==='scan');document.body.classList.toggle('compose',m==='compose');
+  if(!(m in APPS))m='studio';if(S.app===m)return;S.app=m;document.body.classList.toggle('focus',m==='focus');document.body.classList.toggle('harvest',m==='harvest');document.body.classList.toggle('scan',m==='scan');document.body.classList.toggle('compose',m==='compose');document.body.classList.toggle('grade',m==='grade');document.body.classList.toggle('pdf',m==='pdf');
   document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===m));
   document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'));
-  Focus.setActive(m==='focus');Harvest.setActive(m==='harvest');ScanUI.setActive(m==='scan');ComposeUI.setActive(m==='compose');if(m!=='scan')$('scanStage').hidden=true;if(m!=='compose')$('composeStage').hidden=true;updateNeed();
+  Focus.setActive(m==='focus');Harvest.setActive(m==='harvest');ScanUI.setActive(m==='scan');ComposeUI.setActive(m==='compose');GradeUI.setActive(m==='grade');if(m!=='grade')$('gradeStage').hidden=true;PdfUI.setActive(m==='pdf');if(m!=='pdf')$('pdfStage').hidden=true;$('bExportT').textContent=m==='pdf'?'Xuất PDF':'Xuất ảnh';if(m!=='scan')$('scanStage').hidden=true;if(m!=='compose')$('composeStage').hidden=true;updateNeed();
   updateUndo();if(m==='harvest')return;
   if(m==='studio'){$('focusStage').hidden=true;S.zoom='fit';render();renderStyleThumbs()}else{view.querySelectorAll('.wrap,.gallery,.tag,.split').forEach(e=>e.remove());wrap=null;busy(false);render()}
   msg(APPS[m]);
@@ -313,9 +324,10 @@ function focusOriginal(){$('bFocusOrig').classList.toggle('active',Focus.toggleO
 /* ---------------- export ---------------- */
 function download(canvas,name,fmt){return new Promise(res=>canvas.toBlob(b=>{const a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download=name+'.'+(fmt==='jpeg'?'jpg':fmt);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);res()},'image/'+fmt,fmt==='jpeg'?.93:.95))}
 async function exportOne(){
+  if(S.app==='pdf')return PdfUI.exportNow();
   if(S.app==='compose'){ComposeUI.exportImage($('format').value);return}
   const en=entry();if(!en){msg('Hãy mở ảnh trước');return}
-  const fmt=$('format').value;if(S.app==='scan'){ScanUI.exportCurrent();return}if(S.app==='focus'){Focus.exportImage(fmt);return}$('bExport').disabled=true;
+  const fmt=$('format').value;if(S.app==='grade'){await GradeUI.exportImage(fmt);return}if(S.app==='scan'){ScanUI.exportCurrent();return}if(S.app==='focus'){Focus.exportImage(fmt);return}$('bExport').disabled=true;
   try{
     if(S.mode==='original'){await download(sourceCanvas(en.img,0),base(en.name)+'_original',fmt);return}
     const [w,h]=scaled(en.img,exportLimit());busy(true,'Đang xuất '+w+' × '+h+'…');msg('Đang dựng bản xuất độ phân giải cao…');
@@ -324,6 +336,7 @@ async function exportOne(){
   }catch(e){msg('Lỗi khi xuất: '+e.message)}finally{busy(false);$('bExport').disabled=false;updateNeed()}
 }
 async function exportAll(){
+  if(S.app==='grade'){await GradeUI.exportAll($('format').value);return}
   if(!S.images.length||S.app==='focus')return;const fmt=$('format').value;
   try{for(let i=0;i<S.images.length;i++){const en=S.images[i];busy(true,'Đang xuất '+(i+1)+'/'+S.images.length+'…');
       const r=await semantic(en,await renderAt(en,S.style,cfgFor(S.style),exportLimit(),{lane:'bg'}),exportLimit());await download(toCanvas(r),base(en.name)+'_'+S.style,fmt);Engine.forget(en.id+'@'+exportLimit())}
@@ -343,7 +356,7 @@ window.addEventListener('scroll',restoreLayout,{passive:true});$('app').addEvent
 window.addEventListener('resize',restoreLayout);
 function modal(html){$('modalBody').innerHTML=html;$('modal').classList.add('on')}
 function help(){window.T17Keys.showSheet()}
-function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline và không tải ảnh lên mạng. Bộ lọc là thuật toán cổ điển; Semantic Vision (tùy chọn, gỡ được) dùng model nhận diện khuôn mặt / chữ chạy cục bộ để bảo vệ các vùng đó khi dựng.</p><p><b>Smart Scan</b> (F4, lõi '+(window.T17Scan?window.T17Scan.VERSION:'')+'): biến ảnh chụp tài liệu, vở viết tay, sổ tay, bản vẽ thành bản scan: tự tìm mép giấy, nắn phối cảnh, khử bóng và nếp gấp, làm rõ nét, xóa nền ô ly / kẻ ngang / chấm, OCR offline và PDF tìm kiếm được. Thuật toán xử lý ảnh cổ điển viết bằng JavaScript, chạy trên máy.</p><p><b>Ghép văn bản</b> (F5, lõi '+(window.T17Compose?window.T17Compose.VERSION:'')+'): gắp chữ, con dấu, chữ ký, chi tiết hình từ nhiều ảnh lên một trang thành các layer: 16 chế độ hòa trộn như Photoshop (Multiply, Overlay…), Hue / Saturation / RGB, tô lại màu mực, xóa màu nền thành trong suốt (mặc định nền trắng).</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
+function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ chuyển ảnh thành tranh vẽ bằng thuật toán xử lý ảnh cổ điển: làm mượt giữ biên, phân cấp nét, nét theo hướng hình khối, mô phỏng giấy và màu nước. Ứng dụng chạy hoàn toàn offline và không tải ảnh lên mạng. Bộ lọc là thuật toán cổ điển; Semantic Vision (tùy chọn, gỡ được) dùng model nhận diện khuôn mặt / chữ chạy cục bộ để bảo vệ các vùng đó khi dựng.</p><p><b>Smart Scan</b> (F4, lõi '+(window.T17Scan?window.T17Scan.VERSION:'')+'): biến ảnh chụp tài liệu, vở viết tay, sổ tay, bản vẽ thành bản scan: tự tìm mép giấy, nắn phối cảnh, khử bóng và nếp gấp, làm rõ nét, xóa nền ô ly / kẻ ngang / chấm, OCR offline và PDF tìm kiếm được. Thuật toán xử lý ảnh cổ điển viết bằng JavaScript, chạy trên máy.</p><p><b>Ghép văn bản</b> (F5, lõi '+(window.T17Compose?window.T17Compose.VERSION:'')+'): gắp chữ, con dấu, chữ ký, chi tiết hình từ nhiều ảnh lên một trang thành các layer: 16 chế độ hòa trộn như Photoshop (Multiply, Overlay…), Hue / Saturation / RGB, tô lại màu mực, xóa màu nền thành trong suốt (mặc định nền trắng).</p><p><b>Màu ảnh</b> (F6, lõi '+(window.T17Grade?window.T17Grade.VERSION:'')+'): chỉnh ánh sáng, màu, đường cong và áp '+(window.T17GradeLooks?window.T17GradeLooks.looks.length:'')+' màu film / máy ảnh; ảnh vẫn là ảnh. Màu film là mô phỏng tinh chỉnh bằng mắt, không phải thông số hay sản phẩm của các hãng được nhắc tên.</p><p><b>PDF</b> (F7): mở, gộp, sắp xếp, xoay, tách PDF; viết chữ, ký, tô sáng, che thông tin, đánh số trang, dấu chìm; tìm chữ, OCR, nén, đặt mật khẩu. Dùng PDF.js (Apache-2.0), pdf-lib và fontkit (MIT), phông Arimo và Tinos (OFL).</p><p>'+F.styles.length+' phong cách trong '+F.groups.length+' nhóm chất liệu. Kết quả là diễn giải lại hình và sáng tối của chính bức ảnh, nên chất lượng phụ thuộc vào ảnh gốc.</p>')}
 
 /* ---------------- project files (.t17proj): save the work itself, export stays separate ----------------
    Ctrl+S saves (asks for a name the first time), Ctrl+Shift+S saves under a new name, Ctrl+Shift+O opens.
@@ -351,7 +364,7 @@ function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ ch
    Semantic Vision regions, Smart Scan settings and OCR text, and every editor's undo history (project.js). */
 const PH=window.T17ProjectHost||null,PJ=window.T17Project;
 const Proj={path:null,name:'Chưa đặt tên',dirty:false,loading:false,saving:false,savedAt:0};
-function markDirty(){if(Proj.loading||Proj.dirty)return;if(!S.images.length&&!Proj.path)return;Proj.dirty=true;projTitle()}
+function markDirty(){if(Proj.loading||Proj.dirty)return;if(!S.images.length&&!Proj.path&&!PdfUI.hasContent)return;Proj.dirty=true;projTitle()}
 function setClean(){Proj.dirty=false;projTitle()}
 function projTitle(){const n=(Proj.dirty?'● ':'')+Proj.name;document.title=n+' — T17 Sketch Studio';const e=$('projName');if(e){e.textContent=n;e.classList.toggle('dirty',Proj.dirty);
   e.title=(Proj.path?Proj.path:'Dự án chưa lưu')+(Proj.dirty?' · có thay đổi chưa lưu (Ctrl+S để lưu)':Proj.savedAt?' · đã lưu lúc '+new Date(Proj.savedAt).toLocaleTimeString('vi-VN'):'')}
@@ -360,17 +373,18 @@ function newProject(){Proj.path=null;Proj.name='Chưa đặt tên';Proj.savedAt=
 async function collectProject(){
   const SUI=window.T17SemanticUI,images=[],list=[];
   for(const en of S.images){const blob=en.file||await (await fetch(en.url)).blob();images.push({name:en.name,type:blob.type||'image/png',data:new Uint8Array(await blob.arrayBuffer())});
-    list.push({name:en.name,type:blob.type||'image/png',width:en.img.naturalWidth,height:en.img.naturalHeight,key:en.key||null,scene:en.scene?JSON.parse(JSON.stringify(en.scene)):null,scan:ScanUI.serializePage(en),atelier:en.atelier&&en.atelier.regions&&en.atelier.regions.length?{regions:JSON.parse(JSON.stringify(en.atelier.regions))}:null})}
-  return {state:{app:APP_VERSION,name:Proj.name,mode:S.app==='harvest'?'studio':S.app,compose:await ComposeUI.serialize(),active:S.active,view:S.mode,images:list,
+    list.push({name:en.name,type:blob.type||'image/png',width:en.img.naturalWidth,height:en.img.naturalHeight,key:en.key||null,scene:en.scene?JSON.parse(JSON.stringify(en.scene)):null,scan:ScanUI.serializePage(en),grade:GradeUI.serializePage(en),atelier:en.atelier&&en.atelier.regions&&en.atelier.regions.length?{regions:JSON.parse(JSON.stringify(en.atelier.regions))}:null})}
+  const pdf=PdfUI.serialize();
+  return {files:pdf?pdf.files:[],state:{pdf:pdf&&pdf.state,app:APP_VERSION,name:Proj.name,mode:S.app==='harvest'?'studio':S.app,compose:await ComposeUI.serialize(),active:S.active,view:S.mode,images:list,
     studio:{style:S.style,settings:S.settings,history:History.serialize()},focus:Focus.serialize(),
     semantic:SUI&&SUI.state&&SUI.state.protect?{protect:Object.assign({},SUI.state.protect)}:null},images};
 }
 const APP_VERSION=(document.querySelector('.brand small')||{}).textContent||'';
 async function saveProject(saveAs){
-  if(Proj.saving)return false;if(!S.images.length&&!ComposeUI.hasContent){msg('Chưa có ảnh nào để lưu · mở ảnh trước');return false}
+  if(Proj.saving)return false;if(!S.images.length&&!ComposeUI.hasContent&&!PdfUI.hasContent){msg('Chưa có ảnh nào để lưu · mở ảnh trước');return false}
   Proj.saving=true;busy(true,'Đang lưu dự án…');
   try{
-    const {state,images}=await collectProject(),bytes=PJ.pack(state,images),name=Proj.path?Proj.name:S.images.length?base(S.images[0].name):'ghep-van-ban';
+    const {state,images,files}=await collectProject(),bytes=PJ.pack(state,images,files),name=Proj.path?Proj.name:S.images.length?base(S.images[0].name):PdfUI.hasContent?PdfUI.state.exp.name||'tai-lieu-pdf':'ghep-van-ban';
     if(PH){const r=await PH.save({bytes,path:Proj.path,name,saveAs:!!saveAs});if(!r.ok)throw new Error(r.error);if(!r.value){msg('Đã hủy lưu');return false}
       Proj.path=r.value.path;Proj.name=r.value.name}
     else{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));a.href=url;a.download=(saveAs||!Proj.name||Proj.name==='Chưa đặt tên'?name:Proj.name)+'.'+PJ.EXT;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);Proj.name=a.download.replace(/\.t17proj$/,'')}
@@ -380,7 +394,7 @@ async function saveProject(saveAs){
 }
 // true when it is fine to replace the current work (saved, or the user chose)
 async function confirmDiscard(what){
-  if(!Proj.dirty||!S.images.length)return true;
+  if(!Proj.dirty||!S.images.length&&!PdfUI.hasContent)return true;
   let r;if(PH){const a=await PH.ask({message:'Lưu kết quả hiện tại trước khi '+what+'?',detail:'Dự án "'+Proj.name+'" có thay đổi chưa lưu.'});r=a.ok?a.value:2}
   else r=window.confirm('Dự án "'+Proj.name+'" có thay đổi chưa lưu. Bỏ các thay đổi và '+what+'?')?1:2;
   if(r===0)return await saveProject(false);return r===1;
@@ -399,17 +413,17 @@ async function loadProject(bytes,path,name){
     closeAll();
     for(const im of pk.images){const f=new File([im.data],im.name,{type:im.type||'image/png'}),en=await loadImage(f);
       if(im.key)en.key=im.key;if(im.scene&&SC){try{en.scene=SC.sanitize(im.scene)}catch(e){en.scene=null}en.sceneTried=true}
-      if(im.scan)ScanUI.loadPage(en,im.scan);if(im.atelier&&Array.isArray(im.atelier.regions)&&window.T17Atelier)en.atelier={regions:window.T17Atelier.sanitizeRegions(im.atelier.regions)};S.images.push(en)}
+      if(im.scan)ScanUI.loadPage(en,im.scan);if(im.grade)GradeUI.loadPage(en,im.grade);if(im.atelier&&Array.isArray(im.atelier.regions)&&window.T17Atelier)en.atelier={regions:window.T17Atelier.sanitizeRegions(im.atelier.regions)};S.images.push(en)}
     if(st.studio){if(st.studio.settings&&typeof st.studio.settings==='object')S.settings=st.studio.settings;if(st.studio.style&&F.styles.some(x=>x[0]===st.studio.style))S.style=st.studio.style;History.load(st.studio.history)}
     if(st.semantic&&st.semantic.protect&&SUI&&SUI.state)Object.assign(SUI.state.protect,st.semantic.protect);
     if(st.focus)Focus.load(st.focus);
-    await ComposeUI.load(st.compose||null);
+    await ComposeUI.load(st.compose||null);await PdfUI.load(st.pdf||null,pk.file);
     S.active=Math.max(0,Math.min(S.images.length-1,st.active|0));S.mode=['result','split','original','gallery'].includes(st.view)?st.view:'result';S.zoom='fit';
     Proj.path=path||null;Proj.name=name||st.name||'Dự án';Proj.savedAt=Date.parse(st.savedAt)||0;
     buildFilm();updateNeed();updateModeButtons();refreshStyles();buildControls();
-    const m=['studio','focus','scan','compose'].includes(st.mode)?st.mode:'studio';if(S.app!==m)setApp(m);else{render();if(m==='studio')renderStyleThumbs()}
+    const m=['studio','focus','scan','compose','grade','pdf'].includes(st.mode)?st.mode:'studio';if(S.app!==m)setApp(m);else{render();if(m==='studio')renderStyleThumbs()}
     if(SUI&&SUI.renderPanel)try{SUI.renderPanel()}catch(e){}
-    updateUndo();msg('Đã mở dự án "'+Proj.name+'" · '+S.images.length+' ảnh'+(path?' · '+path:''));return true;
+    updateUndo();msg('Đã mở dự án "'+Proj.name+'" · '+S.images.length+' ảnh'+(PdfUI.hasContent?', '+PdfUI.doc.pages.length+' trang PDF':'')+(path?' · '+path:''));return true;
   }catch(e){msg('Mở dự án lỗi: '+e.message);return false}
   finally{Proj.loading=false;setClean();busy(false)}
 }
@@ -424,7 +438,7 @@ if(PH)PH.onEvent(ev=>{if(ev&&ev.type==='saveAndClose')saveProject(false).then(ok
 window.addEventListener('beforeunload',e=>{if(!PH&&Proj.dirty&&S.images.length){e.preventDefault();e.returnValue=''}});
 
 /* ---------------- actions, menus, keyboard ---------------- */
-const ACT={save:()=>saveProject(false),saveAs:()=>saveProject(true),openProject:()=>openProject(),recent:recentProjects,open:()=>$('files').click(),close:()=>closeImage(),closeAll,export:exportOne,batch:exportAll,scanAll:()=>ScanUI.exportAll(),undo,redo,history:()=>showHistory($('bHist')),reset:resetPreset,reseed,
+const ACT={save:()=>saveProject(false),saveAs:()=>saveProject(true),openProject:()=>openProject(),recent:recentProjects,open:()=>S.app==='pdf'?PdfUI.openDialog():$('files').click(),close:()=>S.app==='pdf'?PdfUI.clearAll():closeImage(),closeAll:()=>S.app==='pdf'?PdfUI.clearAll():closeAll(),export:exportOne,batch:exportAll,scanAll:()=>ScanUI.exportAll(),gradeAll:exportAll,undo,redo,history:()=>showHistory($('bHist')),reset:resetPreset,reseed,
   fit:()=>{S.zoom='fit';layout()},actual:()=>zoomTo(1),zoomIn:()=>zoomStep(1),zoomOut:()=>zoomStep(-1),
   focusOriginal,restoreLayout:()=>{restoreLayout();ACT.closeModal();msg('Đã khôi phục giao diện')},prev:()=>activate(S.active-1),next:()=>activate(S.active+1),help,about,shortcuts:()=>window.T17Keys.openEditor(),paste:()=>pasteImages(),copy:()=>copyResult(),fullscreen:()=>fullscreen(),panels:()=>togglePanels(),closeModal:()=>{window.T17Keys.closeSheet();$('modal').classList.remove('on')}};
 document.addEventListener('click',e=>{
@@ -443,7 +457,7 @@ $('quality').onchange=()=>{S.zoom='fit';render();};
 /* ---------------- keyboard shortcuts (central registry: shortcuts.js) ----------------
    Photoshop habits where they fit. Each mode owns a scope; a key may mean different things in
    different modes but never two things at once (tests/shortcuts.test.cjs checks every binding). */
-const inStudio=()=>S.app==='studio',hasImg=()=>!!entry(),hasWork=()=>hasImg()||S.app==='compose'&&ComposeUI.hasContent;
+const inStudio=()=>S.app==='studio',hasImg=()=>!!entry(),hasWork=()=>hasImg()||S.app==='compose'&&ComposeUI.hasContent||S.app==='pdf'&&PdfUI.hasContent;
 function closeMenus(){document.querySelectorAll('.menu.open').forEach(x=>x.classList.remove('open'))}
 function togglePanels(){const on=document.body.classList.toggle('nopanels');requestAnimationFrame(()=>{layout()});msg(on?'Đã ẩn bảng bên (Tab để hiện lại)':'Đã hiện bảng bên')}
 function fullscreen(){const d=document;if(d.fullscreenElement)d.exitFullscreen().catch(()=>{});else d.documentElement.requestFullscreen().catch(()=>msg('Không bật được toàn màn hình'))}
@@ -473,6 +487,8 @@ K.registerAll([
   {id:'app.harvest',label:'Image Harvester',group:G4,keys:['F3'],input:true,act:'app:harvest',run:()=>setApp('harvest')},
   {id:'app.scan',label:'Chế độ Smart Scan (scan tài liệu)',group:G4,keys:['F4'],input:true,act:'app:scan',run:()=>setApp('scan')},
   {id:'app.compose',label:'Chế độ Ghép văn bản (gắp vùng từ nhiều ảnh)',group:G4,keys:['F5'],input:true,act:'app:compose',run:()=>setApp('compose')},
+  {id:'app.grade',label:'Chế độ Màu ảnh (màu film, máy cơ, chỉnh sáng)',group:G4,keys:['F6'],input:true,act:'app:grade',run:()=>setApp('grade')},
+  {id:'app.pdf',label:'Chế độ PDF (gộp, tách, sửa, ký tệp PDF)',group:G4,keys:['F7'],input:true,act:'app:pdf',run:()=>setApp('pdf')},
   {id:'app.restoreLayout',label:'Khôi phục giao diện / thanh công cụ',group:G4,keys:['Ctrl+Shift+L'],input:true,act:'restoreLayout',run:()=>ACT.restoreLayout()},
   {id:'app.fullscreen',label:'Toàn màn hình',group:G4,keys:['F11'],input:true,act:'fullscreen',run:fullscreen},
   {id:'app.help',label:'Bảng phím tắt',group:G4,keys:['?','Ctrl+/'],act:'help',run:()=>help()},
@@ -481,20 +497,21 @@ K.registerAll([
   {id:'file.open',label:'Mở ảnh…',group:G1,keys:['Ctrl+O'],input:true,act:'open',run:()=>ACT.open()},
   {id:'file.paste',label:'Dán ảnh từ bộ nhớ tạm',group:G1,keys:['Ctrl+V'],passive:true,fixed:true,act:'paste',run:pasteImages},
   // studio + focus (images)
-  {id:'file.close',label:'Đóng ảnh đang xem',group:G1,scope:['studio','focus','scan','compose'],keys:['Ctrl+W'],input:true,act:'close',enabled:hasImg,run:()=>closeImage()},
-  {id:'file.closeAll',label:'Đóng tất cả ảnh',group:G1,scope:['studio','focus','scan','compose'],keys:['Ctrl+Alt+W'],act:'closeAll',enabled:hasImg,run:closeAll},
-  {id:'file.save',label:'Lưu kết quả (dự án .t17proj)',group:G1,scope:['studio','focus','scan','compose'],keys:['Ctrl+S'],input:true,act:'save',enabled:hasWork,run:()=>saveProject(false)},
-  {id:'file.saveAs',label:'Lưu dự án thành…',group:G1,scope:['studio','focus','scan','compose'],keys:['Ctrl+Shift+S'],input:true,act:'saveAs',enabled:hasWork,run:()=>saveProject(true)},
-  {id:'file.openProject',label:'Mở dự án…',group:G1,scope:['studio','focus','scan','compose'],keys:['Ctrl+Shift+O'],input:true,act:'openProject',run:()=>openProject()},
-  {id:'file.export',label:'Xuất ảnh',group:G1,scope:['studio','focus','scan','compose'],keys:['Ctrl+E'],input:true,act:'export',enabled:hasWork,run:exportOne},
+  {id:'file.close',label:'Đóng ảnh đang xem',group:G1,scope:['studio','focus','scan','compose','grade','pdf'],keys:['Ctrl+W'],input:true,act:'close',enabled:hasWork,run:()=>ACT.close()},
+  {id:'file.closeAll',label:'Đóng tất cả ảnh',group:G1,scope:['studio','focus','scan','compose','grade','pdf'],keys:['Ctrl+Alt+W'],act:'closeAll',enabled:hasWork,run:()=>ACT.closeAll()},
+  {id:'file.save',label:'Lưu kết quả (dự án .t17proj)',group:G1,scope:['studio','focus','scan','compose','grade','pdf'],keys:['Ctrl+S'],input:true,act:'save',enabled:hasWork,run:()=>saveProject(false)},
+  {id:'file.saveAs',label:'Lưu dự án thành…',group:G1,scope:['studio','focus','scan','compose','grade','pdf'],keys:['Ctrl+Shift+S'],input:true,act:'saveAs',enabled:hasWork,run:()=>saveProject(true)},
+  {id:'file.openProject',label:'Mở dự án…',group:G1,scope:['studio','focus','scan','compose','grade','pdf'],keys:['Ctrl+Shift+O'],input:true,act:'openProject',run:()=>openProject()},
+  {id:'file.export',label:'Xuất ảnh',group:G1,scope:['studio','focus','scan','compose','grade','pdf'],keys:['Ctrl+E'],input:true,act:'export',enabled:hasWork,run:exportOne},
   {id:'file.exportAll',label:'Xuất tất cả ảnh',group:G1,scope:'studio',keys:['Ctrl+Shift+E'],act:'batch',enabled:hasImg,run:exportAll},
   {id:'scan.exportAll',label:'Smart Scan · xuất tất cả ảnh (hàng loạt)',group:G1,scope:'scan',keys:['Ctrl+Shift+E'],act:'scanAll',enabled:hasImg,run:()=>ScanUI.exportAll()},
-  {id:'image.prev',label:'Ảnh trước',group:G3,scope:['studio','focus','scan'],keys:['ArrowLeft','Ctrl+Shift+Tab'],act:'prev',repeat:true,run:()=>ACT.prev()},
-  {id:'image.next',label:'Ảnh sau',group:G3,scope:['studio','focus','scan'],keys:['ArrowRight','Ctrl+Tab'],act:'next',repeat:true,run:()=>ACT.next()},
+  {id:'grade.exportAll',label:'Màu ảnh · xuất tất cả ảnh',group:G1,scope:'grade',keys:['Ctrl+Shift+E'],act:'gradeAll',enabled:hasImg,run:exportAll},
+  {id:'image.prev',label:'Ảnh trước',group:G3,scope:['studio','focus','scan','grade'],keys:['ArrowLeft','Ctrl+Shift+Tab'],act:'prev',repeat:true,run:()=>ACT.prev()},
+  {id:'image.next',label:'Ảnh sau',group:G3,scope:['studio','focus','scan','grade'],keys:['ArrowRight','Ctrl+Tab'],act:'next',repeat:true,run:()=>ACT.next()},
   // studio
   {id:'studio.undo',label:'Hoàn tác',group:G2,scope:'studio',keys:['Ctrl+Z'],act:'undo',repeat:true,run:undo},
   {id:'studio.redo',label:'Làm lại',group:G2,scope:'studio',keys:['Ctrl+Y','Ctrl+Shift+Z'],act:'redo',repeat:true,run:redo},
-  {id:'edit.history',label:'Lịch sử thao tác (danh sách bước hoàn tác)',group:G2,scope:['studio','focus','scan'],keys:['Ctrl+Alt+Z'],act:'history',run:()=>ACT.history()},
+  {id:'edit.history',label:'Lịch sử thao tác (danh sách bước hoàn tác)',group:G2,scope:['studio','focus','scan','grade','pdf'],keys:['Ctrl+Alt+Z'],act:'history',run:()=>ACT.history()},
   {id:'studio.copy',label:'Sao chép ảnh kết quả',group:G2,scope:'studio',keys:['Ctrl+C'],act:'copy',enabled:hasImg,run:copyResult},
   {id:'studio.reseed',label:'Biến thể nét mới',group:G2,scope:'studio',keys:['R'],act:'reseed',run:reseed},
   {id:'studio.reset',label:'Khôi phục preset của phong cách',group:G2,scope:'studio',keys:['Ctrl+Alt+R'],act:'reset',run:resetPreset},
@@ -525,7 +542,7 @@ function viewMenu(){
     {cmd:'view.fit'},{cmd:'view.actual'},{cmd:'view.zoomIn'},{cmd:'view.zoomOut'},chk('view.hand',S.tool==='hand'),'-',
     {cmd:'studio.reseed'},{cmd:'studio.reset'},{cmd:'studio.undo',disabled:!History.canUndo},{cmd:'studio.redo',disabled:!History.canRedo},{cmd:'edit.history'},'-',
     {cmd:'vision.analyze'},{cmd:'vision.magic'},{cmd:'vision.panel'},'-',
-    {cmd:'studio.copy',disabled:!S.result&&S.mode!=='original'},{cmd:'file.export'},{label:'Mở ảnh này trong Sketch Focus',key:K.label('app.focus'),run:()=>setApp('focus')},{cmd:'file.close'}];
+    {cmd:'studio.copy',disabled:!S.result&&S.mode!=='original'},{cmd:'file.export'},{label:'Mở ảnh này trong Sketch Focus',key:K.label('app.focus'),run:()=>setApp('focus')},{cmd:'app.grade'},{cmd:'file.close'}];
 }
 function styleMenu(id){
   const name=F.info(id).label,cur=id===S.style;
@@ -545,14 +562,14 @@ K.contextMenu('#film',(e)=>{const t=e.target.closest('.thumb');const i=t?+t.data
     {label:'Mở trong '+(S.app==='focus'?'Studio':'Sketch Focus'),run:()=>{activate(i);setApp(S.app==='focus'?'studio':'focus')}},
     {label:'Xuất ảnh này',key:i===S.active?K.label('file.export'):'',run:()=>{activate(i);exportOne()}},'-',
     {label:'Đóng ảnh',key:i===S.active?K.label('file.close'):'',run:()=>closeImage(i)},{label:'Đóng các ảnh khác',disabled:S.images.length<2,run:()=>closeOthers(i)},{cmd:'file.closeAll'},'-',{cmd:'file.open'}]});
-K.setFallbackMenu(()=>[{cmd:'app.help'},{cmd:'app.shortcutEditor'},'-',{cmd:'app.restoreLayout'},{cmd:'app.fullscreen'},'-',{cmd:'app.studio',checked:S.app==='studio'},{cmd:'app.focus',checked:S.app==='focus'},{cmd:'app.harvest',checked:S.app==='harvest'},{cmd:'app.scan',checked:S.app==='scan'},{cmd:'app.compose',checked:S.app==='compose'}]);
-document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.classList.toggle('hand',S.tool==='hand')}if(S.app==='scan')ScanUI.onKeyUp(e);if(S.app==='compose')ComposeUI.onKeyUp(e)});
+K.setFallbackMenu(()=>[{cmd:'app.help'},{cmd:'app.shortcutEditor'},'-',{cmd:'app.restoreLayout'},{cmd:'app.fullscreen'},'-',{cmd:'app.studio',checked:S.app==='studio'},{cmd:'app.focus',checked:S.app==='focus'},{cmd:'app.harvest',checked:S.app==='harvest'},{cmd:'app.scan',checked:S.app==='scan'},{cmd:'app.compose',checked:S.app==='compose'},{cmd:'app.grade',checked:S.app==='grade'},{cmd:'app.pdf',checked:S.app==='pdf'}]);
+document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.classList.toggle('hand',S.tool==='hand')}if(S.app==='scan')ScanUI.onKeyUp(e);if(S.app==='compose')ComposeUI.onKeyUp(e);if(S.app==='grade')GradeUI.onKeyUp(e);if(S.app==='pdf')PdfUI.onKeyUp(e)});
 
 /* ---------------- start ---------------- */
 $('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===S.app));
 buildStyles();buildControls();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
-window.T17App={project:{save:saveProject,open:openProject,load:loadProject,collect:collectProject,state:Proj,markDirty},state:S,addFiles,render,activate,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,compose:ComposeUI,entry,msg,modal,busy,
+window.T17App={project:{save:saveProject,open:openProject,load:loadProject,collect:collectProject,state:Proj,markDirty},state:S,addFiles,render,activate,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,compose:ComposeUI,grade:GradeUI,pdf:PdfUI,entry,msg,modal,busy,
   commit,cfgFor,selectStyle,scheduleRender,
   showTab:t=>{const b=document.querySelector('.tabs [data-tab="'+t+'"]');if(b)b.click()}}; // also used by Semantic Vision and UI tests
 if(window.T17SemanticUI)window.T17SemanticUI.init(window.T17App); // for automated UI tests

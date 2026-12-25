@@ -4,6 +4,7 @@ const path=require('node:path');
 const vision=require('./vision-main.cjs');
 const harvester=require('./harvester-main.cjs');
 const project=require('./project-main.cjs');
+const pdf=require('./pdf-main.cjs');
 // No background downloads: Chromium would otherwise fetch spell-check dictionaries from Google.
 app.commandLine.appendSwitch('disable-features','SpellcheckService');
 // SharedArrayBuffer for multi-threaded WebAssembly (ONNX handwriting OCR). The window only loads the app's own
@@ -28,6 +29,7 @@ app.whenReady().then(()=>{
   vision.setup(()=>win);
   harvester.setup(()=>win);
   project.setup(()=>win);
+  pdf.setup(()=>win);
   win=new BrowserWindow({width:1340,height:860,minWidth:820,minHeight:560,backgroundColor:'#0e1117',title:'T17 Sketch Studio',icon:path.join(__dirname,'..','assets','icon.png'),autoHideMenuBar:true,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false,preload:path.join(__dirname,'preload.cjs')}});
   vision.guardNetwork(win);
   project.guardClose(win);

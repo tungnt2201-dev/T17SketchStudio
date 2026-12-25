@@ -1,6 +1,6 @@
-# T17 Sketch Studio v0.11
+# T17 Sketch Studio v0.16
 
-**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan · Windows portable · JavaScript + Canvas**
+**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan + Doc Compose + Photo Grade + PDF Studio · Windows portable · JavaScript + Canvas**
 
 T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
@@ -73,6 +73,24 @@ Processing is non-destructive: the original photo is never changed; each image k
 [docs/SMART_SCAN.md](docs/SMART_SCAN.md); measured quality on handwriting and technical-drawing test pages:
 [docs/SMART_SCAN_REPORT.md](docs/SMART_SCAN_REPORT.md); Electron end-to-end run: [docs/SMART_SCAN_E2E.md](docs/SMART_SCAN_E2E.md).
 
+## Màu ảnh / Photo Grade (F6, new in v0.15)
+
+A sixth mode for photos that should stay photos: it changes light, colour and film character, never shapes.
+
+| Part | What it does |
+|---|---|
+| Film and camera looks | 37 looks in 6 groups: colour negative, slide, black and white, mechanical / old cameras (rangefinder, 70s SLR, 90s compact with date, LC-A, Holga, instant, expired film), cinema, modern digital. Strength 0 to 150 % |
+| Light and colour | Exposure, contrast, local highlights / shadows, white / black point, temperature, tint, vibrance, saturation, white-balance eyedropper, automatic correction, live RGB histogram |
+| Curves, mixer, wheels | Master + R / G / B curves, 8-band hue / saturation / lightness mixer, colour wheels for shadows / midtones / highlights |
+| Film effects | Grain and grain size, fade, vignette, halation, bloom, light leak, dust and scratches, lens fringe, seven-segment date stamp, clarity, sharpness / softness |
+| Library | Save your own settings, import 3D `.cube` LUTs, export the colour part as `.cube`, copy / paste settings, apply to every open photo |
+| Output | Original size (or 4000 / 2400 / 1600 px) PNG, JPG or WebP; JPG from JPG keeps EXIF. "Dùng làm ảnh mới" feeds the result to the other modes. Settings and undo history are saved per photo in `.t17proj` |
+
+The looks are tuned by eye from each stock's published character. They are not measured profiles and are not
+made or endorsed by the companies named. Code: `grade/grade-core.js` (engine, Node-tested in
+`tests/grade.test.cjs`), `grade/grade-looks.js` (recipes), `grade/grade-worker.js`, `grade/grade-ui.js`.
+Electron end-to-end: `xvfb-run -a node scripts/grade-smoke.cjs photo1.jpg photo2.jpg [shotsDir]`.
+
 ## Ghép văn bản / Doc Compose (F5, new in v0.13)
 
 A fifth mode gathers pieces from several photos onto one page: text lines, headings, stamps, signatures,
@@ -90,6 +108,26 @@ picture details. Each piece becomes a layer, Photoshop style. Classical image pr
 
 Code: `compose/compose-core.js` (pixel maths, geometry, documents; Node-tested in `tests/compose.test.cjs`),
 `compose/compose-ui.js`, `compose/compose-ui.css`. Electron end-to-end: `xvfb-run -a node scripts/compose-smoke.cjs [shotsDir]`.
+
+## PDF Studio (F7, new in v0.16)
+
+A mode for PDF files, fully offline. User guide in Vietnamese: [docs/PDF_STUDIO.md](docs/PDF_STUDIO.md).
+
+| Group | What it does |
+|---|---|
+| Pages | Open and merge PDFs and photos (password prompt), drag to reorder, rotate, delete, duplicate, blank pages, crop |
+| Edit | Text (Vietnamese fonts embedded), signature from a photo or drawn, pen, highlight, box, white-out, permanent redaction |
+| Whole document | Page numbers, watermark, title / author |
+| Text | Accent-insensitive search, select and copy, OCR for scanned pages (Text Vision module) as an invisible searchable layer |
+| Export | One PDF, split per page / every N pages / by ranges, JPG, PNG, TXT, image compression, AES-256 password |
+
+Limits: existing text in a PDF cannot be edited in place, only covered and written over; white-out only covers, use
+redaction to really remove content (the page becomes a picture); digital signatures stop being valid after any change.
+
+Code: `pdf/pdf-core.js` (document model and writer, runs in `pdf-worker.js`), `pdf/pdf-view.js` (PDF.js), `pdf/pdf-ui.js`,
+`electron/pdf-main.cjs`. Libraries in `pdf/vendor` (made by `scripts/vendor-pdf.cjs`): PDF.js (Apache-2.0), @cantoo/pdf-lib
+and fontkit (MIT), Arimo and Tinos fonts (OFL). Tests: `tests/pdf.test.cjs`, end to end
+`xvfb-run -a node scripts/pdf-smoke.cjs [shotsDir]`.
 
 ## What changed in v0.3
 
