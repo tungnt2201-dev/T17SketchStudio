@@ -29,7 +29,7 @@ async function bitmapOf(img,max){const w=img.naturalWidth||img.width,h=img.natur
 async function run(moduleId,img,opts){
  if(!host)throw new Error('Semantic Vision chỉ có trong bản desktop');
  const pr=await host.plan(moduleId);if(!pr.ok)throw Object.assign(new Error(pr.error),{code:pr.code,missing:pr.missing});
- const plan=pr.value,task=plan.task,rt=RT_OF[task];if(!rt)throw new Error('Module chưa có bộ phân tích: '+moduleId);
+ const plan=pr.value,task=plan.task;if(task==='handwriting-vl')return runNative(plan,img,opts);const rt=RT_OF[task];if(!rt)throw new Error('Module chưa có bộ phân tích: '+moduleId);
  const key=[opts.imageKey,moduleId,plan.version,JSON.stringify(opts.options||{}),plan.lexicon?plan.lexicon.version:''].join('|');
  if(opts.imageKey&&cache.has(key)){const c=cache.get(key);cache.delete(key);cache.set(key,c);return Object.assign({},c,{cached:true})}
  const r=worker(rt);r.busy++;clearTimeout(r.idle);
@@ -52,12 +52,28 @@ async function run(moduleId,img,opts){
   return out;
  }finally{if(rts[rt]){rts[rt].busy--;armIdle(rt)}}
 }
+// Native host (SenOCR-Vi): the main process runs it in its own utility process; the page only sends pixels.
+let nativeBusy=0;
+async function runNative(plan,img,opts){
+ const key=[opts.imageKey,plan.id,plan.version,JSON.stringify(opts.options||{})].join('|');
+ if(opts.imageKey&&cache.has(key)){const c=cache.get(key);cache.delete(key);cache.set(key,c);return Object.assign({},c,{cached:true})}
+ const bmp=await bitmapOf(img,3000);const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;
+ const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0);bmp.close&&bmp.close();const im=x.getImageData(0,0,c.width,c.height);
+ const off=opts.onProgress?host.onEvent(ev=>{if(ev.type==='native-progress'&&ev.id===plan.id)try{opts.onProgress(ev)}catch(e){}}):null;
+ nativeBusy++;emit({type:'started',runtime:'onnx-native'});const t1=performance.now();
+ try{const r=await host.nativeOcr({moduleId:plan.id,width:im.width,height:im.height,data:im.data,options:opts.options||{}});
+  if(!r.ok)throw Object.assign(new Error(r.error),{code:r.code,missing:r.missing,cancelled:r.code==='cancelled'||/Đã hủy/.test(r.error||'')});
+  const v=r.value,out={moduleId:plan.id,version:plan.version,task:plan.task,meta:v.meta||null,lexicon:null,detections:v.detections,ms:v.ms,wallMs:Math.round(performance.now()-t1),loadMs:v.loadMs||0,delegate:v.delegate,topology:null,languages:['vie']};
+  lastStats[plan.id]={loadMs:out.loadMs,ms:v.ms,at:Date.now(),delegate:v.delegate,w:im.width,h:im.height};
+  if(opts.imageKey){cache.set(key,out);while(cache.size>CACHE_MAX)cache.delete(cache.keys().next().value)}
+  return out}
+ finally{nativeBusy--;off&&off()}}
 function pickLangs(plan,o){const avail=plan.languages.map(l=>l.code);let want=o&&o.languages&&o.languages.length?o.languages.filter(c=>avail.includes(c)):avail.filter(c=>c==='vie'||c==='eng');if(!want.length)want=avail.slice(0,2);if(!want.length)throw new Error('Chưa có gói ngôn ngữ OCR nào được bật');return want}
 
-function cancel(){for(const rt of Object.keys(rts))if(rts[rt].busy)kill(rt,'cancel')}
+function cancel(){for(const rt of Object.keys(rts))if(rts[rt].busy)kill(rt,'cancel');if(nativeBusy&&host)host.nativeCancel()}
 function unloadAll(why){for(const rt of Object.keys(rts))kill(rt,why||'manual')}
 function clearCache(){cache.clear()}
-function status(){return {runtimes:Object.fromEntries(Object.entries(rts).map(([k,r])=>[k,{busy:r.busy,tasks:[...r.loaded.keys()]}])),cache:cache.size,last:lastStats}}
+function status(){return {runtimes:Object.assign(Object.fromEntries(Object.entries(rts).map(([k,r])=>[k,{busy:r.busy,tasks:[...r.loaded.keys()]}])),nativeBusy?{'onnx-native':{busy:nativeBusy,tasks:['handwriting-vl']}}:{}),cache:cache.size,last:lastStats}}
 // Module lifecycle: anything that changes a module releases the runtime that may hold it.
 if(host)host.onEvent(ev=>{if(['disabled','uninstalled','unloading','installed','broken'].includes(ev.type)){unloadAll(ev.type);clearCache()}emit({type:'host',event:ev})});
 

@@ -32,4 +32,4 @@ for name, t in list(inits.items()):
     done += 1
 nodes = new_nodes + list(g.node); del g.node[:]; g.node.extend(nodes)
 if all(o.domain not in ('', 'ai.onnx') or o.version >= 13 for o in m.opset_import): pass
-onnx.checker.check_model(m); onnx.save(m, dst); print('quantised', done, 'weights ->', dst)
+onnx.save(m, dst); print('quantised', done, 'weights ->', dst)

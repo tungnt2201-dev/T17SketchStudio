@@ -32,9 +32,13 @@ const CONFIGS = {
   // VietOCR handwriting pack through the app's own JS (vision/vietocr.js + onnxruntime-web), model files in --hand DIR
   'hand': { hand: true, layout: 'lines', target: 40, correct: false },
   'hand+vi': { hand: true, layout: 'lines', target: 40, correct: true },
-  'hand+vi+lex': { hand: true, layout: 'lines', target: 40, correct: true, lexicon: true }
+  'hand+vi+lex': { hand: true, layout: 'lines', target: 40, correct: true, lexicon: true },
+  // SenOCR-Vi (PaddleOCR-VL fine-tuned for Vietnamese) per region from the line finder, unmasked crops
+  'vl': { vl: true, layout: 'lines', target: 48, mask: false, correct: false },
+  'vl+vi': { vl: true, layout: 'lines', target: 48, mask: false, correct: true, lexicon: true }
 };
 const HAND = path.resolve(arg('--hand', path.join(root, '.cache/vietocr-onnx'))); let handS = null;
+const VLDIR = path.resolve(arg('--vl', path.join(root, '.cache/senocr-onnx'))); let vlS = null; const Sen = require('../vision/senocr.js');
 // --external NAME=results.json (from another recogniser on the dumped line images, e.g. the VietOCR PoC)
 for (const e of process.argv.filter((a, i) => process.argv[i - 1] === '--external')) { const [n, f] = e.split('='); CONFIGS[n] = { external: JSON.parse(fs.readFileSync(f, 'utf8')) }; }
 const want = arg('--configs', Object.keys(CONFIGS).join(',')).split(',');
@@ -100,13 +104,14 @@ async function runLegacy(w, im) { // exact copy of the v0.8.0 worker logic (scal
     const cfg = CONFIGS[name]; if (!cfg) throw new Error('unknown config ' + name);
     if (cfg.lexicon && lexWords) Vi.setLexicon(lexWords); else Vi.setLexicon([]);
     if (cfg.hand && !handS) handS = await require('./lib/vietocr-node.cjs').open(HAND, { threads: +arg('--threads', 1) });
-    const w = cfg.external || cfg.hand ? null : await worker(cfg.model); const t0 = Date.now(); const rows = [];
+    if (cfg.vl && !vlS) vlS = await require('../electron/vision/senocr-node.cjs').open(VLDIR, { threads: +arg('--threads', 4) });
+    const w = cfg.external || cfg.hand || cfg.vl ? null : await worker(cfg.model); const t0 = Date.now(); const rows = [];
     for (const f of samples) {
       let im = cfg.external ? null : PNG.decode(fs.readFileSync(path.join(SAMPLES, f))); if (SCAN && im) im = scanned(im, f); const gt = fs.readFileSync(path.join(SAMPLES, f.replace(/\.png$/, '.gt.txt')), 'utf8');
       let lines, dets = null;
       if (cfg.external) { lines = cfg.external.lines[f] || []; if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
       else if (cfg.legacy) { lines = await runLegacy(w, im); if (cfg.correct) lines = lines.map(l => Vi.correctLine(l).text); }
-      else { const r = await Pipe.recognizePage(im, cfg.hand ? Viet.engine(handS.sess, handS.vocab) : engineOf(w), { layout: cfg.layout, correct: cfg.correct, languages: ['vie', 'eng'], target: +arg('--target', 0) || cfg.target, mask: process.argv.includes('--nomask') ? false : cfg.mask, scale: cfg.scale, dropGraphics: cfg.dropGraphics, minLineConf: cfg.hand ? +arg('--min-line', .4) : 0 }); lines = r.detections.map(d => d.text); dets = r.detections; }
+      else { const r = await Pipe.recognizePage(im, cfg.vl ? Sen.engine(vlS.sess, vlS.meta) : cfg.hand ? Viet.engine(handS.sess, handS.vocab) : engineOf(w), { layout: cfg.layout, correct: cfg.correct, languages: ['vie', 'eng'], target: +arg('--target', 0) || cfg.target, mask: process.argv.includes('--nomask') ? false : cfg.mask, scale: cfg.scale, dropGraphics: cfg.dropGraphics, minLineConf: cfg.hand || cfg.vl ? +arg('--min-line', cfg.vl ? 0 : .4) : 0 }); lines = r.detections.map(d => d.text); dets = r.detections; }
       const kind = f.split('_')[0], variant = f.split('_')[2] || '';
       const bx = path.join(SAMPLES, f.replace(/\.png$/, '.boxes.json'));
       if (process.env.T17_BENCH_DUMP) fs.writeFileSync(path.join(process.env.T17_BENCH_DUMP, path.basename(f) + '.' + name + '.txt'), (dets ? dets.map(d => (d.confidence * 100 | 0) + '\t' + d.words.map(w => w.conf * 100 | 0).join(',') + '\t' + JSON.stringify(d.bbox) + '\t' + (d.rot || 0) + '\t' + d.text) : lines).join('\n'));

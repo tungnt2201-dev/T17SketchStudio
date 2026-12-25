@@ -1,6 +1,6 @@
 {
   "name": "t17-sketch-studio",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Offline portable photo-to-sketch studio: classical stylisation, Sketch Focus, Smart Scan document scanner, Doc Compose (layers from several photos), Image Harvester + optional on-device Semantic Vision (face / OCR / segmentation)",
   "main": "electron/main.cjs",
   "license": "MIT",
@@ -23,6 +23,7 @@
     "@mediapipe/tasks-vision": "1.5.0",
     "electron": "^33.4.11",
     "electron-builder": "^25.1.8",
+    "onnxruntime-node": "1.31.1",
     "onnxruntime-web": "1.22.0",
     "tesseract.js": "7.0.0"
   },
