@@ -10,9 +10,9 @@ Mở, gộp, sắp xếp, sửa, ký và xuất tệp PDF ngay trên máy. Khôn
 4. Bấm **Xuất PDF** (Ctrl+E). Phần xuất ở bảng bên phải có thêm tách tệp, JPG, PNG, TXT, nén và mật khẩu.
 5. **Lưu kết quả** (Ctrl+S) giữ cả dự án .t17proj để sửa tiếp, kể cả lịch sử hoàn tác.
 
-## Che trắng khác với che vĩnh viễn
+## Phủ trắng khác với che vĩnh viễn
 
-- **Che trắng** chỉ phủ một ô trắng lên trên. Chữ bên dưới vẫn còn trong tệp.
+- **Phủ trắng** chỉ phủ một ô trắng lên trên. Chữ bên dưới vẫn còn trong tệp.
 - **Che vĩnh viễn** xóa thật: trang đó được đổi thành ảnh, nên không còn sao chép chữ được. Dùng cách này cho số căn cước, số tài khoản.
 
 ## Trang scan
