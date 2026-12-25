@@ -228,7 +228,7 @@ async function imagesToPdf(L,list,size){const d=await L.PDFDocument.create({upda
 // Read a file with pdf-lib: page count, and decrypted bytes when it was protected.
 async function probe(L,bytes,password){const plain=await (async()=>{try{return await open(L,bytes)}catch(e){return null}})();
  if(plain&&!plain.isEncrypted)return {pages:plain.getPageCount(),bytes:null};
- const d=await open(L,bytes,password||'');const out=await d.save({addDefaultPage:false,updateFieldAppearances:false,rewrite:true});return {pages:d.getPageCount(),bytes:out}}
+ const d=await open(L,bytes,password||''),ctx=d.context;const e=ctx.trailerInfo.Encrypt;delete ctx.trailerInfo.Encrypt;if(e instanceof L.PDFRef)ctx.delete(e);collectGarbage(L,d);const out=await d.save({addDefaultPage:false,updateFieldAppearances:false,rewrite:true});return {pages:d.getPageCount(),bytes:out}}
 
 /* ---------------- search ---------------- */
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();

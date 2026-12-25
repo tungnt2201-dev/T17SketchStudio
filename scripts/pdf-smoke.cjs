@@ -8,12 +8,12 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'t17-pdf-')),out=path.join(tmp,'X
 let pass=0,fail=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);c?pass++:fail++};
 const sh=(c,...a)=>execFileSync(c,a,{encoding:'utf8',maxBuffer:1e8});
 const pages=(f,pw)=>sh('pdftotext',...(pw?['-upw',pw]:[]),'-layout',f,'-').split('\f').slice(0,-1).map(t=>t.replace(/\s+/g,' ').trim());
-const launch=async()=>{const app=await _electron.launch({executablePath:require('electron'),args:[ROOT,'--no-sandbox','--user-data-dir='+path.join(tmp,'ud')],env:Object.assign({},process.env,{T17_EXE_DIR:tmp})});
+const launch=async()=>{const app=await _electron.launch({executablePath:require('electron'),args:[ROOT,'--no-sandbox','--user-data-dir='+path.join(tmp,'ud')],env:Object.assign({},process.env,{T17_EXE_DIR:tmp,LC_ALL:'C.UTF-8'})});
  await app.evaluate(({dialog},o)=>{globalThis.savePath=null;dialog.showSaveDialog=async()=>({canceled:!globalThis.savePath,filePath:globalThis.savePath});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[o]})},out);return app};
 async function sample(tag,n,o){o=o||{};const d=await L.PDFDocument.create(),f=await d.embedFont(L.StandardFonts.Helvetica);for(let i=1;i<=n;i++){const p=d.addPage(o.size||[595,842]);p.drawText(tag+' page '+i,{x:60,y:p.getHeight()-90,size:26,font:f});for(let k=0;k<12;k++)p.drawText('Line '+k+' of '+tag+i+' lorem ipsum dolor sit amet',{x:60,y:p.getHeight()-140-k*24,size:13,font:f})}
  if(o.jpg){const im=await d.embedJpg(o.jpg);d.getPage(0).drawImage(im,{x:60,y:60,width:480,height:300})}if(o.pw)d.encrypt({userPassword:o.pw,ownerPassword:o.pw});return Buffer.from(await d.save())}
 (async()=>{
- let app=await launch(),p=await app.firstWindow();const errs=[];const listen=q=>{q.on('pageerror',e=>errs.push(e.message));q.on('console',m=>{if(m.type()==='error')errs.push('console: '+m.text())})};listen(p);await p.waitForTimeout(1200);
+ let app=await launch(),p=await app.firstWindow();const errs=[];const listen=q=>{q.on('pageerror',e=>errs.push(e.message));q.on('console',m=>{if(m.type()==='error')errs.push('console: '+m.text())})};listen(p);await p.waitForTimeout(1200);process.on('exit',()=>{});globalThis.diag=async()=>{try{console.log('STATE',await p.textContent('#msg'),await p.evaluate(()=>JSON.stringify([T17App.state.app,T17App.pdf.state.busy,T17App.pdf.doc.pages.length,document.getElementById('busyText').textContent])),errs)}catch(e){}};p.setDefaultTimeout(25000);
  const idle=()=>p.waitForFunction(()=>!T17App.pdf.state.busy&&!document.getElementById('busy').classList.contains('on'),null,{timeout:180000});
  const shot=async n=>{if(!shots)return;fs.mkdirSync(shots,{recursive:true});await p.screenshot({path:path.join(shots,n)})};
  const S=()=>p.evaluate(()=>({n:T17App.pdf.doc.pages.length,sel:T17App.pdf.state.sel.size,view:T17App.pdf.state.view,rot:T17App.pdf.doc.pages.map(q=>q.rot),src:T17App.pdf.doc.pages.map(q=>T17App.pdf.sources.get(q.src)?T17App.pdf.sources.get(q.src).name.slice(0,1)+(q.i+1):'-').join(' '),ann:T17App.pdf.doc.pages.map(q=>q.ann.length)}));
@@ -27,7 +27,7 @@ async function sample(tag,n,o){o=o||{};const d=await L.PDFDocument.create(),f=aw
  await p.keyboard.press('F7');await p.waitForTimeout(400);ok(await p.evaluate(()=>document.body.classList.contains('pdf')&&!document.getElementById('pdfStage').hidden),'F7 opens PDF mode');await shot('pdf-0-empty.png');
  await p.keyboard.press('F1');await p.waitForTimeout(300);await p.setInputFiles('#files',[fb,fa]);await p.waitForFunction(()=>T17App.pdf.hasContent,null,{timeout:30000});await idle();
  let s=await S();ok(s.src==='A1 A2 A3 A4 A5 B1 B2 B3','opening PDFs from another mode switches to PDF and merges in name order: '+s.src);
- await p.waitForFunction(()=>document.querySelectorAll('.pf-th canvas').length===8,null,{timeout:30000});ok(true,'8 page thumbnails drawn');await shot('pdf-1-grid.png');
+ await p.waitForFunction(()=>document.querySelectorAll('.pf-th canvas').length===8,null,{timeout:30000});ok(await p.evaluate(()=>!document.getElementById('bExport').disabled&&!document.getElementById('bSave').disabled),'8 page thumbnails drawn, Save and Export enabled');await shot('pdf-1-grid.png');
  // drag B1 (6th card) before A1 with the mouse
  const card=async i=>{const b=await p.locator('.pf-card').nth(i).boundingBox();return b};
  let a=await card(5),b=await card(0);await p.mouse.move(a.x+a.width/2,a.y+60);await p.mouse.down();await p.mouse.move(a.x+a.width/2+20,a.y+50,{steps:3});await p.mouse.move(b.x+10,b.y+60,{steps:6});await shot('pdf-1b-drag.png');await p.mouse.up();await p.waitForTimeout(200);
@@ -69,9 +69,9 @@ async function sample(tag,n,o){o=o||{};const d=await L.PDFDocument.create(),f=aw
  // images as pages, natural order
  await p.setInputFiles('#files',[i10,i2]);await p.waitForFunction(n=>T17App.pdf.doc.pages.length===n+4,n0,{timeout:30000});await idle();const last=await p.evaluate(()=>T17App.pdf.doc.pages.slice(-2).map(q=>{const g=T17App.pdf.geomOf(q);return g.W>g.H?'ngang':'dọc'}).join());ok(last==='ngang,dọc','images become pages: 2.jpg before 10.png, turned to match');
  // search
- await p.keyboard.press('Control+f');await p.keyboard.insertText('alpha page 3');await p.keyboard.press('Enter');await p.waitForFunction(()=>T17App.pdf.state.find.hits.length>0);ok(await p.evaluate(()=>{const S=T17App.pdf.state;return S.view==='page'&&S.find.hits.length===1&&S.cur===S.find.hits[0].page}),'Ctrl+F finds and opens the page');await p.waitForTimeout(700);await shot('pdf-4-find.png');
+ await p.keyboard.press('Control+f');await p.keyboard.insertText('alpha page 3');await p.keyboard.press('Enter');await p.waitForFunction(()=>T17App.pdf.state.find.at>=0);ok(await p.evaluate(()=>{const S=T17App.pdf.state;return S.view==='page'&&S.find.hits.length===1&&S.cur===S.find.hits[0].page}),'Ctrl+F finds and opens the page');await p.waitForTimeout(700);await shot('pdf-4-find.png');
  // OCR
- const pack=await p.evaluate(async d=>{const r=await T17VisionHost.plan('t17.text-vision');return !!(r&&r.ok)});let inst=pack;if(!pack&&fs.existsSync(path.join(ROOT,'.cache/packs')))inst=await p.evaluate(async()=>{for(const id of ['t17.runtime.ocr','t17.language-vie','t17.language-eng','t17.text-vision'])try{await T17VisionHost.install(id)}catch(e){}const r=await T17VisionHost.plan('t17.text-vision');return !!(r&&r.ok)});
+ const pack=await p.evaluate(async d=>{const r=await T17VisionHost.plan('t17.text-vision');return !!(r&&r.ok)});let inst=pack;if(!pack&&fs.existsSync(path.join(ROOT,'.cache/packs')))inst=await p.evaluate(async()=>{for(const id of ['t17.runtime.tesseract','t17.ocr-lang.vie','t17.ocr-lang.eng','t17.text-vision'])try{await T17VisionHost.install(id)}catch(e){}const r=await T17VisionHost.plan('t17.text-vision');return !!(r&&r.ok)});
  if(inst){await p.keyboard.press('Escape');await p.evaluate(()=>T17App.pdf.runOcr('auto'));await idle();const o=await msg();f=await exp('ocr.pdf');t=pages(f);const x=t[t.length-1];ok(/Hợp đồng thuê nhà/.test(x)&&/Nguyễn Văn Minh/.test(x),'OCR page is searchable in the export: '+x.slice(0,80)+' | '+o)}
  else{await p.evaluate(()=>T17App.pdf.runOcr('auto'));await idle();ok(/AI Module Manager|module/i.test(await msg()),'OCR without the module says what to install: '+await msg())}
  // 120 pages
@@ -87,4 +87,4 @@ async function sample(tag,n,o){o=o||{};const d=await L.PDFDocument.create(),f=aw
  const net=await p.evaluate(()=>T17VisionHost.netStats());ok(!net.value||!net.value.blocked,'no network requests '+JSON.stringify(net.value||net));
  ok(errs.length===0,'no page errors '+errs.slice(0,5).join(' | '));
  await p.evaluate(()=>T17ProjectHost.setDirty(false));await app.close();fs.rmSync(tmp,{recursive:true,force:true});console.log(pass+'/'+(pass+fail)+' checks passed');process.exit(fail?1:0);
-})().catch(e=>{console.error(e);process.exit(1)});
+})().catch(async e=>{console.error(e);await globalThis.diag();process.exit(1)});

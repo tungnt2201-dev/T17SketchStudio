@@ -39,7 +39,7 @@ const overlay=(p,i)=>C.overlays(D,i,D.pages.length,geomOf(p),V.measure);
 
 function change(label,fn,merge){hist.commit(label,merge?{merge}:undefined);fn();refresh()}
 function restore(s){D=C.sanitize(JSON.parse(s));for(const id of [...U.sel])if(!pageOf(id))U.sel.delete(id);if(!pageOf(U.cur))U.cur=D.pages[0]&&D.pages[0].id||null;U.ann=null;closeEditor(false);refresh()}
-function refresh(){if(!D.pages.length&&U.view==='page')U.view='grid';if(!U.active)return;buildPanel();draw()}
+function refresh(){if(!D.pages.length&&U.view==='page')U.view='grid';if(H.onContent)H.onContent();if(!U.active)return;buildPanel();draw()}
 const undo=()=>{const l=hist.undo();if(l)msg('Đã hoàn tác: '+l)},redo=()=>{const l=hist.redo();if(l)msg('Đã làm lại: '+l)};
 
 /* ---------------- dialogs ---------------- */
@@ -182,8 +182,8 @@ function bindStage(){
  let gd=null;gridEl.addEventListener('pointerdown',e=>{if(e.button!==0)return;const card=e.target.closest('.pf-card');if(!card){if(e.offsetX<gridEl.clientWidth&&!e.ctrlKey&&!e.shiftKey&&U.sel.size){U.sel.clear();refresh()}return}e.preventDefault();const id=card.dataset.id;if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();
   if(e.shiftKey&&U.anchor&&pageOf(U.anchor)){const a=indexOf(U.anchor),b=indexOf(id);if(!e.ctrlKey)U.sel.clear();for(let i=Math.min(a,b);i<=Math.max(a,b);i++)U.sel.add(D.pages[i].id);U.cur=id;refresh();return}
   if(e.ctrlKey||e.metaKey){U.sel.has(id)?U.sel.delete(id):U.sel.add(id);U.anchor=U.cur=id;refresh();return}
-  const was=U.sel.has(id)&&U.sel.size>1;if(!was)U.sel=new Set([id]);U.anchor=U.cur=id;refresh();gd={id,x:e.clientX,y:e.clientY,was,on:false};gridEl.setPointerCapture(e.pointerId)});
- gridEl.addEventListener('pointermove',e=>{if(!gd)return;if(!gd.on&&Math.hypot(e.clientX-gd.x,e.clientY-gd.y)<6)return;gd.on=true;stage.classList.add('pf-moving');const r=gridEl.getBoundingClientRect();if(e.clientY<r.top+50)gridEl.scrollTop-=14;else if(e.clientY>r.bottom-50)gridEl.scrollTop+=14;gd.at=slotAt(e.clientX,e.clientY)});
+  const was=U.sel.has(id)&&U.sel.size>1;if(!was)U.sel=new Set([id]);U.anchor=U.cur=id;refresh();gd={id,x:e.clientX,y:e.clientY,was,on:false}});
+ gridEl.addEventListener('pointermove',e=>{if(!gd)return;if(!gd.on&&Math.hypot(e.clientX-gd.x,e.clientY-gd.y)<6)return;if(!gd.on)gridEl.setPointerCapture(e.pointerId);gd.on=true;stage.classList.add('pf-moving');const r=gridEl.getBoundingClientRect();if(e.clientY<r.top+50)gridEl.scrollTop-=14;else if(e.clientY>r.bottom-50)gridEl.scrollTop+=14;gd.at=slotAt(e.clientX,e.clientY)});
  const drop=e=>{if(!gd)return;const g=gd;gd=null;marker.hidden=true;stage.classList.remove('pf-moving');if(g.on&&g.at!=null&&e.type==='pointerup')moveTo([...U.sel],g.at);else if(!g.on&&g.was){U.sel=new Set([g.id]);refresh()}};gridEl.addEventListener('pointerup',drop);gridEl.addEventListener('pointercancel',drop);
  gridEl.addEventListener('dblclick',e=>{const c=e.target.closest('.pf-card');if(c){U.cur=c.dataset.id;U.sel=new Set([U.cur]);setView('page')}});
  // page view

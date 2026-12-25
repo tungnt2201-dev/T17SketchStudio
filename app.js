@@ -302,7 +302,7 @@ const ScanUI=window.T17ScanUI.init({stage:$('scanStage'),panel:$('scanPanel'),se
 var ComposeUI=window.T17ComposeUI.init({stage:$('composeStage'),panel:$('composePanel'),setStatus:msg,busy,onHistory:()=>{updateUndo();markDirty();updateNeed()},images:()=>S.images,addFiles,
   step:d=>activate(S.active+d),scanClean:en=>ScanUI.cleanCanvas(en),scanSig:en=>ScanUI.jobSig(en),setZoom:s=>{$('stZoom').textContent='Thu phóng '+Math.round(s*100)+'%'}});
 /* ---------------- PDF Studio mode (open, merge, split, reorder, sign, number, search, OCR and export PDF files) ---------------- */
-var PdfUI=window.T17PdfUI.init({stage:$('pdfStage'),panel:$('pdfPanel'),setStatus:msg,busy,onHistory:()=>{updateUndo();markDirty();updateNeed()},images:()=>S.images,ocr:(c,k)=>ScanUI.ocrCanvas(c,k),
+var PdfUI=window.T17PdfUI.init({stage:$('pdfStage'),panel:$('pdfPanel'),setStatus:msg,busy,onHistory:()=>{updateUndo();markDirty();updateNeed()},onContent:()=>updateNeed(),images:()=>S.images,ocr:(c,k)=>ScanUI.ocrCanvas(c,k),
   setInfo:t=>{$('stSize').textContent=t},setZoom:s=>{$('stZoom').textContent='Thu phóng '+Math.round(s*100)+'%'},toApp:async(m,files)=>{setApp(m);await addFiles(files)}});
 const APPS={studio:'Studio · chọn phong cách cho cả ảnh',focus:'Sketch Focus · vẽ khung chọn vùng muốn giữ nét vẽ, phần còn lại sẽ mờ đi',harvest:'',scan:'Smart Scan · tự tìm mép giấy, nắn phẳng, khử bóng, làm rõ chữ · chọn chế độ ở bảng bên phải',compose:'Ghép văn bản · gắp chữ, con dấu, chi tiết từ nhiều ảnh lên một trang thành các layer',pdf:'PDF · mở, gộp, sắp xếp, tách, ký, đánh số, tìm chữ và OCR tệp PDF'};
 function setApp(m){
