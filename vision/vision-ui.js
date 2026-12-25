@@ -32,7 +32,7 @@ let App=null,mods=[],running=false,sel=new Set(),drawKind=null,lastReport='',pan
 
 /* ---------------- module list ---------------- */
 async function refreshModules(){if(!host){mods=[];return mods}const r=await host.list();mods=r.ok?r.value:[];updatePill();return mods}
-const analyzers=()=>mods.filter(m=>m.kind==='model'&&m.task&&m.task!=='interactive'&&m.task!=='handwriting'&&m.status!=='planned'); // handwriting OCR is a Smart Scan engine (slow, line by line): not part of photo analysis
+const analyzers=()=>mods.filter(m=>m.kind==='model'&&m.task&&m.task!=='interactive'&&m.task!=='handwriting'&&m.task!=='handwriting-vl'&&m.status!=='planned'); // handwriting OCR is a Smart Scan engine (slow, line by line): not part of photo analysis
 const magicModule=()=>mods.find(m=>m.task==='interactive');
 const usable=m=>m.status==='installed'&&m.state==='enabled';
 function updatePill(){const p=$('aiPill');if(!p)return;const n=mods.filter(m=>m.kind==='model'&&usable(m)).length;p.innerHTML='<i></i>'+(n?'Offline · AI cục bộ ('+n+')':'Offline · Classic Only');p.title=n?'Các model nhận diện chạy trên máy này, không gửi ảnh ra Internet':'Không có model AI nào đang bật — bộ lọc cổ điển chạy đầy đủ'}
@@ -339,7 +339,7 @@ async function renderManager(msg,kind){
  if(!mgrEl||mgrEl.hidden)return;await refreshModules();const L=await host.location(),loc=L.ok?L.value:{};
  const card=m=>{const st=m.status,stt=st==='installed'?(m.state==='enabled'?'Đang bật':m.state==='broken'?'Lỗi toàn vẹn':'Đã tắt'):STATUS_VI[st];const pr=progress[m.id];
   const ram=LS('ram.'+m.id);const btn=(a,t,c)=>'<button class="sv-btn sm'+(c?' '+c:'')+'" data-m="'+a+'" data-id="'+esc(m.id)+'">'+t+'</button>';
-  const acts=st==='planned'?'<span class="sv-dim">Chưa triển khai — chưa thể cài</span>':st==='available'?btn('install','Install','pri'):[m.state==='enabled'?btn('disable','Disable'):btn('enable','Enable'),m.updateAvailable?btn('update','Update '+esc(m.catalogVersion),'pri'):'',btn('reinstall','Reinstall'),btn('verify','Verify Integrity'),btn('uninstall','Uninstall','warn')].join('');
+  const acts=st==='planned'?'<span class="sv-dim">Chưa triển khai — chưa thể cài</span>':st==='available'&&m.supported===false?'<span class="sv-dim">Chưa có cho hệ điều hành này</span>':st==='available'?btn('install','Install','pri'):[m.state==='enabled'?btn('disable','Disable'):btn('enable','Enable'),m.updateAvailable?btn('update','Update '+esc(m.catalogVersion),'pri'):'',btn('reinstall','Reinstall'),btn('verify','Verify Integrity'),btn('uninstall','Uninstall','warn')].join('');
   return '<div class="sv-mcard s-'+st+' st-'+(m.state||'')+'"><div class="sv-mtop"><b>'+esc(m.name)+'</b><span class="sv-badge b-'+st+(m.state==='disabled'?' b-off':'')+(m.state==='broken'?' b-bad':'')+'">'+stt+'</span>'+(m.trust==='unverified'?'<span class="sv-badge b-bad">Chưa xác minh</span>':'')+'</div>'+
    '<p>'+esc(m.description)+'</p><div class="sv-meta">'+[
     ['Loại',m.type],['Phiên bản',m.version?(m.version+(m.catalogVersion&&m.catalogVersion!==m.version?' (mới nhất '+m.catalogVersion+')':'')):(m.catalogVersion||'–')],['Nhà phát triển',m.developer],['Giấy phép',m.license],
