@@ -18,7 +18,7 @@ body:not(.grade) .grade-only{display:none!important}
 .gr-sec>h3{display:flex;align-items:center;gap:8px;margin:0;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#8ea4c4;cursor:pointer;user-select:none}
 .gr-sec>h3 button{margin-left:auto;border:0;background:none;color:#8d9bb2;font:inherit;font-size:11px;letter-spacing:0;text-transform:none;cursor:pointer;padding:2px 4px;border-radius:5px}.gr-sec>h3 button:hover{background:#243045;color:#fff}
 .gr-sec>h3::before{content:"▾";width:10px;color:#66748c}.gr-sec.closed>h3::before{content:"▸"}.gr-sec.closed>:not(h3){display:none!important}
-.gr-dot{display:none;width:6px;height:6px;border-radius:50%;background:#4c8dff}.gr-sec.used .gr-dot{display:block}
+.gr-dot{visibility:hidden;flex:none;width:6px;height:6px;border-radius:50%;background:#4c8dff}.gr-sec.used .gr-dot{visibility:visible}
 .gr-f{display:block;margin:9px 0 0}.gr-f .gr-r{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;color:#c9d3e2;font-size:12.5px}
 .gr-f output{font-size:11.5px;color:#8d9bb2;font-variant-numeric:tabular-nums}.gr-f.set output{color:#7db0ff}
 .gr-f input[type=range]{width:100%;accent-color:#4c8dff;height:18px;margin:0}

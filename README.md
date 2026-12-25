@@ -1,6 +1,6 @@
-# T17 Sketch Studio v0.11
+# T17 Sketch Studio v0.16
 
-**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan · Windows portable · JavaScript + Canvas**
+**Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan + Doc Compose + Photo Grade + PDF Studio · Windows portable · JavaScript + Canvas**
 
 T17 Sketch Studio turns a photo into a drawing-like image with **classical image-processing algorithms**
 (edge-preserving smoothing, difference-of-Gaussians contours, flow-aligned strokes, procedural paper and
@@ -90,6 +90,26 @@ picture details. Each piece becomes a layer, Photoshop style. Classical image pr
 
 Code: `compose/compose-core.js` (pixel maths, geometry, documents; Node-tested in `tests/compose.test.cjs`),
 `compose/compose-ui.js`, `compose/compose-ui.css`. Electron end-to-end: `xvfb-run -a node scripts/compose-smoke.cjs [shotsDir]`.
+
+## PDF Studio (F7, new in v0.16)
+
+A mode for PDF files, fully offline. User guide in Vietnamese: [docs/PDF_STUDIO.md](docs/PDF_STUDIO.md).
+
+| Group | What it does |
+|---|---|
+| Pages | Open and merge PDFs and photos (password prompt), drag to reorder, rotate, delete, duplicate, blank pages, crop |
+| Edit | Text (Vietnamese fonts embedded), signature from a photo or drawn, pen, highlight, box, white-out, permanent redaction |
+| Whole document | Page numbers, watermark, title / author |
+| Text | Accent-insensitive search, select and copy, OCR for scanned pages (Text Vision module) as an invisible searchable layer |
+| Export | One PDF, split per page / every N pages / by ranges, JPG, PNG, TXT, image compression, AES-256 password |
+
+Limits: existing text in a PDF cannot be edited in place, only covered and written over; white-out only covers, use
+redaction to really remove content (the page becomes a picture); digital signatures stop being valid after any change.
+
+Code: `pdf/pdf-core.js` (document model and writer, runs in `pdf-worker.js`), `pdf/pdf-view.js` (PDF.js), `pdf/pdf-ui.js`,
+`electron/pdf-main.cjs`. Libraries in `pdf/vendor` (made by `scripts/vendor-pdf.cjs`): PDF.js (Apache-2.0), @cantoo/pdf-lib
+and fontkit (MIT), Arimo and Tinos fonts (OFL). Tests: `tests/pdf.test.cjs`, end to end
+`xvfb-run -a node scripts/pdf-smoke.cjs [shotsDir]`.
 
 ## What changed in v0.3
 
