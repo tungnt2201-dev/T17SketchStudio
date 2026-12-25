@@ -1,13 +1,13 @@
 // Photo Grade (F6) end to end in the real Electron app: looks, sliders, undo, curve, wheels, mixer, eyedropper,
 // compare views, copy / apply to all, LUT import, export pixels + EXIF, new photo, project save + reopen.
-//   xvfb-run -a node scripts/grade-smoke.cjs <photo.jpg> [second.jpg] [screenshotDir]
+//   LANG=C.UTF-8 xvfb-run -a node scripts/grade-smoke.cjs <photo.jpg> [second.jpg] [screenshotDir]
 'use strict';
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');const {_electron}=require('playwright');
 const ROOT=path.join(__dirname,'..'),photos=process.argv.slice(2,4).map(f=>path.resolve(f)),shots=process.argv[4]||null;
 if(photos.length<2){console.error('usage: grade-smoke.cjs photo1.jpg photo2.jpg [shots]');process.exit(2)}
-const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'t17-grade-')),file=path.join(tmp,'mau.t17proj');let pass=0,fail=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);c?pass++:fail++};
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'t17-grade-'));let pass=0,fail=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);c?pass++:fail++};
 const EXE=process.env.T17_EXE; // run against a packaged build instead of the source tree
-const launch=()=>_electron.launch({executablePath:EXE||require('electron'),args:EXE?['--no-sandbox']:[ROOT,'--no-sandbox'],env:Object.assign({},process.env,{T17_EXE_DIR:tmp})});
+const launch=()=>_electron.launch({executablePath:EXE||require('electron'),args:[...(EXE?[]:[ROOT]),'--no-sandbox','--user-data-dir='+path.join(tmp,'user')],env:Object.assign({},process.env,{T17_EXE_DIR:tmp})});
 (async()=>{
  const app=await launch(),p=await app.firstWindow(),errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push('console: '+m.text())});
  const shot=async n=>{if(shots){fs.mkdirSync(shots,{recursive:true});await p.screenshot({path:path.join(shots,n)})}};
@@ -37,12 +37,12 @@ const launch=()=>_electron.launch({executablePath:EXE||require('electron'),args:
  await p.click('[data-a=all]');ok(await p.evaluate(()=>T17App.state.images.every(e=>e.grade.doc.look==='compact90')),'Áp cho tất cả ảnh');
  const cube=await p.evaluate(()=>T17Grade.toCube(T17App.grade.state().doc,'thu')),cf=path.join(tmp,'Màu thử.cube');fs.writeFileSync(cf,cube);await p.evaluate(async t=>{await T17App.grade.importCubes([new File([t],'Màu thử.cube')])},cube);await idle();s=await st();ok(/^cube:/.test(s.doc.look),'a .cube LUT is imported and applied');
  const out=await p.evaluate(async()=>{const en=T17App.entry(),r=await T17App.grade.renderBlob(en,0,'jpeg'),b=new Uint8Array(await r.blob.arrayBuffer()),src=new Uint8Array(await en.file.arrayBuffer());return {w:r.w,h:r.h,ms:r.ms,W:en.img.naturalWidth,H:en.img.naturalHeight,exifIn:!!T17Grade.exifSegment(src),exifOut:!!T17Grade.exifSegment(b),size:b.length}});ok(out.w===out.W&&out.h===out.H&&out.exifIn===out.exifOut,'full-size JPG export '+JSON.stringify(out));
- const dl=[];await app.evaluate(({session},dir)=>{session.defaultSession.on('will-download',(e,it)=>it.setSavePath(dir+'/'+it.getFilename()))},tmp);await p.selectOption('#format','jpeg');await p.keyboard.press('Control+e');for(let i=0;i<60&&!dl.length;i++){await p.waitForTimeout(250);dl.push(...fs.readdirSync(tmp).filter(f=>f.endsWith('.jpg')))}ok(dl.length===1,'Ctrl+E writes '+dl[0]);
+ const dl=[];await app.evaluate(({session},dir)=>{globalThis.t17dl=[];session.defaultSession.on('will-download',(e,it)=>{it.setSavePath(dir+'/xuat.bin');it.on('done',(x,state)=>globalThis.t17dl.push([it.getFilename(),state,it.getReceivedBytes()]))})},tmp);await p.selectOption('#format','jpeg');await p.keyboard.press('Control+e');for(let i=0;i<60&&!dl.length;i++){await p.waitForTimeout(250);dl.push(...await app.evaluate(()=>globalThis.t17dl))}
+ ok(dl.length===1&&/\.jpg$/.test(dl[0][0])&&dl[0][1]==='completed'&&dl[0][2]>1e5,'Ctrl+E writes '+dl[0]+' · '+await p.evaluate(()=>document.getElementById('msg').textContent));
  await p.click('[data-a=asNew]');await p.waitForFunction(()=>T17App.state.images.length===3,null,{timeout:30000});ok(true,'Dùng làm ảnh mới adds the result as a photo');
- const packed=await p.evaluate(async()=>{const c=await T17App.project.collect();return Array.from(T17Project.pack(c.state,c.images))});fs.writeFileSync(file,Buffer.from(packed));
- const re=await p.evaluate(async b=>{await T17App.project.load(new Uint8Array(b).buffer,null,'mau');await new Promise(r=>setTimeout(r,1500));return {n:T17App.state.images.length,app:T17App.state.app,looks:T17App.state.images.map(e=>e.grade&&e.grade.doc.look)}},packed);ok(re.n===3&&re.app==='grade'&&/^cube:/.test(re.looks[0])&&re.looks[1]==='compact90','project keeps every photo\'s colour '+JSON.stringify(re));
+ const re=await p.evaluate(async()=>{const c=await T17App.project.collect(),b=T17Project.pack(c.state,c.images);await T17App.project.load(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),null,'mau');await new Promise(r=>setTimeout(r,1500));return {n:T17App.state.images.length,app:T17App.state.app,looks:T17App.state.images.map(e=>e.grade&&e.grade.doc.look)}});ok(re.n===3&&re.app==='grade'&&/^cube:/.test(re.looks[0])&&re.looks[1]==='compact90','project keeps every photo\'s colour '+JSON.stringify(re));
  await p.keyboard.press('ArrowLeft');await idle();await p.keyboard.press('ArrowLeft');await idle();ok(await p.evaluate(()=>T17App.grade.history.canUndo),'undo history survives the project');
  for(const [k,a] of [['F1','studio'],['F2','focus'],['F4','scan'],['F5','compose'],['F6','grade']]){await p.keyboard.press(k);await p.waitForTimeout(400);ok(await p.evaluate(([a])=>T17App.state.app===a&&['focusStage','scanStage','composeStage','gradeStage'].filter(i=>document.getElementById(i).offsetParent!==null).join()===(a==='studio'?'':a+'Stage'),[a]),k+' shows only '+a)}
  ok(!errs.length,'no page errors '+errs.slice(0,3).join(' | '));
- await p.evaluate(()=>window.T17ProjectHost&&T17ProjectHost.setDirty(false));await app.close();console.log(pass+' passed, '+fail+' failed');fs.rmSync(tmp,{recursive:true,force:true});process.exit(fail?1:0);
+ await p.evaluate(()=>window.T17ProjectHost&&T17ProjectHost.setDirty(false));await app.close();console.log(pass+' passed, '+fail+' failed');try{fs.rmSync(tmp,{recursive:true,force:true})}catch(e){}process.exit(fail?1:0);
 })().catch(e=>{console.error(e);process.exit(1)});
