@@ -85,4 +85,4 @@ function guardClose(win) {
     else if (r === 0) win.webContents.send('project:event', { type: 'saveAndClose' });
   });
 }
-module.exports = { setup, guardClose, EXT };
+module.exports = { setup, guardClose, writeAtomic, EXT };

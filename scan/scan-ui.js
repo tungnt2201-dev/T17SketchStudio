@@ -492,6 +492,8 @@ function init(host){H=host;stage=host.stage;panel=host.panel;stage.innerHTML=sta
   forget(en){if(en&&en.id)Eng.forget(en.id+'@');if(U.entry===en)U.entry=null},exportCurrent,exportAll,onKeyUp,undo,redo,
   // Doc Compose: the cleaned page as a source to cut text from (same settings as the Smart Scan export)
   async cleanCanvas(en){return (await renderAt(en,Math.min(4000,natural(en)),false)).canvas},jobSig(en){return en&&en.scan?JSON.stringify(en.scan.job):'default'},
+  // PDF Studio: printed text of one page picture (Tesseract, same languages as here), no scan processing
+  async ocrCanvas(canvas,key){const v=V(),out=await v.run('t17.text-vision',canvas,{imageKey:key+':'+U.langs.join('+'),options:{mode:'all',languages:U.langs}});return Doc.fromDetections(out.detections,{engine:'tesseract',module:out.moduleId,version:out.version,languages:out.languages,ms:out.ms})},
   // Project files: a page's scan job, OCR text and undo history.
   serializePage(en){const pg=en&&en.scan;if(!pg)return null;return {v:1,job:pg.job,ocr:pg.ocr||null,detected:pg.detected||null,history:pg.hist?pg.hist.serialize():pg.histData||null}},
   loadPage(en,d){if(!en||!d||d.v!==1||!d.job)return false;const job=Object.assign(Scan.defaultJob(d.job.mode||'document'),d.job);

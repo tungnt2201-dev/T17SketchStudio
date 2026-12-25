@@ -90,7 +90,7 @@ test('rebinding reports clashes only where both commands can be active together'
 });
 
 test('every mode uses the registry: no other keydown handlers in the app',()=>{
-  for(const f of ['app.js','focus-ui.js','harvester-ui.js','vision/vision-ui.js','scan/scan-ui.js']){
+  for(const f of ['app.js','focus-ui.js','harvester-ui.js','vision/vision-ui.js','scan/scan-ui.js','pdf/pdf-ui.js']){
     const js=read(f);
     assert.doesNotMatch(js,/addEventListener\('keydown'/,f+' should register shortcuts with T17Keys');
     assert.match(js,/T17Keys/,f);
