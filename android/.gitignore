@@ -1,0 +1,7 @@
+core-imaging/src/test/resources/parity/
+.gradle/
+build/
+local.properties
+*.keystore
+*.jks
+.cache/
