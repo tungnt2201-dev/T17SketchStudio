@@ -1,7 +1,7 @@
 {
   "name": "t17-sketch-studio",
-  "version": "0.14.0",
-  "description": "Offline portable photo-to-sketch studio: classical stylisation, Sketch Focus, Smart Scan document scanner, Doc Compose (layers from several photos), Image Harvester + optional on-device Semantic Vision (face / OCR / segmentation)",
+  "version": "0.15.0",
+  "description": "Offline portable photo-to-sketch studio: classical stylisation, Sketch Focus, Smart Scan document scanner, Doc Compose (layers from several photos), Photo Grade (film and camera colour), Image Harvester + optional on-device Semantic Vision (face / OCR / segmentation)",
   "main": "electron/main.cjs",
   "license": "MIT",
   "private": true,
@@ -55,6 +55,7 @@
       "vision/**/*",
       "scan/**/*",
       "compose/**/*",
+      "grade/**/*",
       "electron/**/*",
       "package.json"
     ],
