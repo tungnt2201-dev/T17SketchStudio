@@ -8,7 +8,7 @@ const catalog = require('./catalog.cjs');
 
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 const DATA_EXT = /\.(task|tflite|onnx|traineddata|bin|json|txt|md)$/i;
-const CODE_EXT = /\.(js|cjs|mjs|wasm)$/i;
+const CODE_EXT = /\.(js|cjs|mjs|wasm|node|dll|dylib)$|\.so(\.\d+)*$/i; // native libraries count as code: only catalog-pinned
 const LICENSE_NAMES = /^(LICENSE|LICENSE-[\w-]+|NOTICE|COPYING)$/;
 const PERMISSIONS = new Set(['local-image-processing']);
 const KNOWN_TYPES = new Set(['runtime', 'face-landmarks', 'ocr', 'ocr-language', 'object-detection', 'hand-landmarks', 'pose-landmarks', 'segmentation', 'interactive-segmentation', 'scene-segmentation', 'animal-detection', 'animal-face', 'feet', 'handwriting-ocr', 'ocr-lexicon']);
@@ -74,11 +74,11 @@ function validateManifest(m, ctx = {}) {
 }
 
 // Trust level against the shipped catalog.
-function trustOf(manifest) {
+function trustOf(manifest, platform) {
   const c = catalog.get(manifest.id);
   if (!c) return { level: 'unverified', reason: 'Module bên thứ ba, không có trong danh mục T17' };
-  const pins = new Map(c.files.map(f => [f.path, f.sha256]));
-  const same = manifest.files.length === c.files.length && manifest.files.every(f => pins.get(f.path) === f.sha256);
+  const cf = filesFor(c, platform), pins = new Map(cf.map(f => [f.path, f.sha256]));
+  const same = manifest.files.length === cf.length && manifest.files.every(f => pins.get(f.path) === f.sha256);
   if (same && manifest.version === c.version) return { level: 'catalog', reason: 'Khớp SHA-256 với danh mục T17 ' + c.version };
   if (manifest.version === c.version) return { level: 'tampered', reason: 'Cùng phiên bản ' + c.version + ' nhưng tệp khác danh mục tin cậy' };
   return { level: 'unverified', reason: 'Phiên bản ' + manifest.version + ' chưa có trong danh mục (danh mục: ' + c.version + ')' };
@@ -103,7 +103,7 @@ function openPack(buf, ctx) {
     files.set(f.path, data);
   }
   const text = n => byName.has(n) ? zip.read(byName.get(n)).toString('utf8').slice(0, 2e6) : '';
-  const trust = trustOf(manifest);
+  const trust = trustOf(manifest, ctx && ctx.platform);
   if (trust.level === 'tampered') fail('checksum', trust.reason);
   return { manifest, trust, files, license: text('LICENSE.txt'), attribution: text('ATTRIBUTION.txt') };
 }
@@ -119,21 +119,24 @@ function buildPack({ manifest, files, license = '', attribution = '' }) {
   if (license) zipFiles.push({ name: 'LICENSE.txt', data: Buffer.from(license) });
   if (attribution) zipFiles.push({ name: 'ATTRIBUTION.txt', data: Buffer.from(attribution) });
   zipFiles.push({ name: 'CHECKSUMS.sha256', data: Buffer.from(entries.map(e => e.sha256 + '  files/' + e.path).join('\n') + '\n') });
-  for (const f of files) zipFiles.push({ name: 'files/' + f.path, data: f.data, store: /\.(wasm|tflite|task|traineddata)$/i.test(f.path) });
+  for (const f of files) zipFiles.push({ name: 'files/' + f.path, data: f.data, store: /\.(wasm|tflite|task|traineddata|onnx|node|dll)$|\.so(\.\d+)*$/i.test(f.path) });
   return writeZip(zipFiles);
 }
 
 // Manifest for a catalog module (used when installing from the publisher's sources).
-function catalogManifest(c) {
+function catalogManifest(c, platform) {
   const isModel = p => /\.(task|tflite|onnx|traineddata|bin)$/i.test(p);
-  const files = c.files.map(f => ({ path: f.path, sha256: f.sha256, size: f.size, role: f.role }));
+  const files = filesFor(c, platform).map(f => ({ path: f.path, sha256: f.sha256, size: f.size, role: f.role }));
   return {
     schemaVersion: 1, id: c.id, name: c.name, version: c.version, type: c.type, kind: c.kind, runtime: c.runtime,
-    platform: ['any'], offline: true, models: files.filter(f => isModel(f.path)), assets: files.filter(f => !isModel(f.path)),
+    platform: c.platforms ? [platform || platformKey()] : ['any'], offline: true, models: files.filter(f => isModel(f.path)), assets: files.filter(f => !isModel(f.path)),
     dependencies: c.dependencies.slice(), permissions: ['local-image-processing'], license: c.license, developer: c.developer,
     description: c.description, tier: c.tier, config: c.config, attribution: c.name + ' — ' + c.developer + '. Nguồn: ' + [...new Set(c.files.map(f => f.source.origin || f.source.url).filter(Boolean))].join(', '),
     sha256: contentDigest(files)
   };
 }
 
-module.exports = { validateManifest, openPack, buildPack, trustOf, catalogManifest, contentDigest, sha256, cmpVersion, satisfies, platformKey, DATA_EXT, CODE_EXT };
+// Catalog files for one platform: a file with `platform` (e.g. a native library) only goes to that platform.
+function filesFor(c, platform) { const here = platform || platformKey(); return c.files.filter(f => !f.platform || f.platform === here); }
+function supports(c, platform) { return !c.platforms || c.platforms.includes(platform || platformKey()); }
+module.exports = { filesFor, supports, validateManifest, openPack, buildPack, trustOf, catalogManifest, contentDigest, sha256, cmpVersion, satisfies, platformKey, DATA_EXT, CODE_EXT };

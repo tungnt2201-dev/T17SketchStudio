@@ -20,6 +20,8 @@ T17 Sketch Studio có **một hệ thống phím tắt chung cho cả ứng dụ
 | Ảnh nhỏ ở dải phim | Xem, mở trong Studio/Sketch Focus, xuất ảnh này, đóng, đóng các ảnh khác, đóng tất cả |
 | Danh sách vùng (layer) Sketch Focus | Vùng mới, nhân bản, đưa lên/xuống, chọn vùng trên/dưới, xóa vùng |
 | Ảnh trong Sketch Focus | Chọn công cụ, vùng (layer), xóa / bỏ chọn / đảo / xóa toàn bộ mask, hoàn tác, viền, xem ảnh gốc, splatter, xuất. Nhấp phải lên một hình sẽ chọn hình đó |
+| Trang trong Ghép văn bản | Gắp thêm từ ảnh, công cụ, chế độ hòa trộn nhanh (Normal / Multiply / Overlay / Screen / Darken), nhân đôi, xóa, ẩn, khóa, đưa lên/xuống, tự dò màu giấy, đặt lại màu, hoàn tác, xuất. Nhấp phải lên một layer sẽ chọn layer đó. Ở ảnh nguồn: thêm vùng, dùng ảnh làm nền, gắp từ bản scan sạch |
+| Danh sách layer Ghép văn bản | Nhân đôi, xóa, ẩn, khóa, lên trên cùng / lên / xuống / dưới cùng |
 | Trang trong Smart Scan | Chọn công cụ, so sánh / ảnh gốc / khung OCR, xoay, bỏ thao tác chỉnh tay, hoàn tác, vừa khung, xuất ảnh / xuất hàng loạt |
 | Bảng Semantic Vision | Phân tích, Magic Select, xóa vùng đã chọn, AI Module Manager |
 | Thư viện Harvester / khung xem lớn | Như trước (xem, tải, mở trong Studio, sao chép địa chỉ, chọn…) — nay dùng chung kiểu menu |
@@ -38,6 +40,7 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 | Chế độ Sketch Focus | `F2` |
 | Image Harvester | `F3` |
 | Chế độ Smart Scan (scan tài liệu) | `F4` |
+| Chế độ Ghép văn bản (gắp vùng từ nhiều ảnh) | `F5` |
 | Khôi phục giao diện / thanh công cụ | `Ctrl+Shift+L` |
 | Toàn màn hình | `F11` |
 | Bảng phím tắt | `?` · `Ctrl+/` |
@@ -216,3 +219,23 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 | Đóng AI Module Manager | `Esc` |
 
 Ghi chú: phím `Space` (giữ để kéo ảnh) và `\` (giữ để xem ảnh gốc) là phím giữ, không đổi được trong trình tùy chỉnh. `Ctrl+V` dán ảnh do hệ thống xử lý.
+
+### Ghép văn bản (F5)
+
+| Lệnh | Phím |
+|---|---|
+| Chuyển giữa trang ghép và ảnh nguồn | `G` |
+| Công cụ: di chuyển / đổi cỡ / xoay layer | `V` |
+| Công cụ: gắp vùng chữ nhật / lasso | `M` · `L` |
+| Công cụ: ống hút màu cần xóa | `I` |
+| Công cụ: kéo để xem (hoặc giữ Space) | `H` |
+| Thêm vùng đang chọn vào trang | `Enter` (hoặc nhấp đúp) |
+| Bỏ vùng chọn / về trang ghép / bỏ chọn layer | `Esc` |
+| Dịch layer (Shift = 10 lần); ở ảnh nguồn: ảnh trước / sau | `← → ↑ ↓` |
+| Nhân đôi / xóa layer | `Ctrl+J` · `Delete` |
+| Đưa layer lên / xuống | `Ctrl+]` · `Ctrl+[` |
+| Lên trên cùng / xuống dưới cùng | `Ctrl+Alt+]` · `Ctrl+Alt+[` |
+| Chọn layer phía trên / dưới | `Alt+]` · `Alt+[` |
+| Ẩn / hiện, khóa / mở khóa layer | `Ctrl+,` · `Ctrl+L` |
+| Hoàn tác / làm lại | `Ctrl+Z` · `Ctrl+Y` |
+| Vừa khung, 100%, phóng to / thu nhỏ | `0` · `1` · `+` · `−` |

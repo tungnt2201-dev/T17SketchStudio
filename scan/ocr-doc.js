@@ -10,7 +10,8 @@
 const SCHEMA='t17.ocr/1';
 const ENGINES={
  tesseract:{id:'tesseract',label:'Chữ in · Tesseract',module:'t17.text-vision',lowBelow:.6},
- vietocr:{id:'vietocr',label:'Chữ viết tay tiếng Việt · VietOCR',module:'t17.handwriting-vi',lowBelow:.8}
+ vietocr:{id:'vietocr',label:'Chữ viết tay tiếng Việt · VietOCR',module:'t17.handwriting-vi',lowBelow:.8},
+ senocr:{id:'senocr',label:'Chữ viết tay tiếng Việt · SenOCR-Vi',module:'t17.handwriting-vl',lowBelow:.8}
 };
 const nfc=s=>String(s==null?'':s).normalize('NFC');
 let seq=0;const newId=()=>'L'+Date.now().toString(36)+(seq++).toString(36);

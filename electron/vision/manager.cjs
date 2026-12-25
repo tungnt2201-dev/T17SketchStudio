@@ -83,7 +83,7 @@ class VisionManager {
           if (this.registry.modules[m.id]) continue;
           const problems = this.checkFiles(path.join(models, g.name, d.name), m);
           if (problems.length) { this.opts.log && this.opts.log('skip preinstalled ' + rel + ': ' + problems.join('; ')); continue; }
-          const trust = P.trustOf(m); if (trust.level === 'tampered') continue;
+          const trust = P.trustOf(m, this.platform); if (trust.level === 'tampered') continue;
           this.registry.modules[m.id] = { version: m.version, enabled: true, dir: rel, installedAt: new Date().toISOString(), source: 'bundled', trust: trust.level };
           changed = true;
         } catch (e) { this.opts.log && this.opts.log('skip preinstalled ' + rel + ': ' + e.message); }
@@ -123,7 +123,7 @@ class VisionManager {
     for (const id of ids) {
       const c = catalog.get(id), rec = this.installed(id); let m = null;
       if (rec) { try { m = this.readManifest(rec); } catch (e) { m = null; } }
-      const src = m || c;
+      const src = m || (c && Object.assign({}, c, { files: P.filesFor(c, this.platform) }));
       const deps = (m ? m.dependencies.map(d => d.id) : c ? c.dependencies : []);
       const state = rec ? (rec.broken ? 'broken' : rec.enabled ? 'enabled' : 'disabled') : (c && c.status === 'planned' ? 'planned' : 'available');
       out.push({
@@ -134,7 +134,8 @@ class VisionManager {
         dependencies: deps, dependents: rec ? this.dependentsOf(id) : [], trust: rec ? rec.trust : (c ? 'catalog' : null), source: rec ? rec.source : null,
         downloadBytes: c ? (c.downloadBytes || 0) : null, payloadBytes: (src.files || []).reduce((s, f) => s + f.size, 0),
         diskBytes: rec ? dirSize(this.modDir(rec)) : 0, dir: rec ? rec.dir : null, installedAt: rec ? rec.installedAt : null,
-        sources: c ? [...new Set(c.files.map(f => f.source && f.source.url).filter(Boolean))] : [],
+        sources: c ? [...new Set(P.filesFor(c, this.platform).flatMap(f => f.source ? (f.source.parts ? f.source.parts.map(x => x.url.replace(/\.part\d+$/, '')) : [f.source.url]) : []).filter(Boolean))] : [],
+        supported: c ? P.supports(c, this.platform) : true,
         files: (src.files || []).map(f => ({ path: f.path, size: f.size, sha256: f.sha256, role: f.role })), sha256: m ? m.sha256 : (c ? P.contentDigest(c.files) : ''),
         task: c ? c.task : undefined, config: src.config, broken: rec ? !!rec.broken : false
       });
@@ -213,26 +214,50 @@ class VisionManager {
     // download; packs distributed only as files (built here from published weights) can only come that way.
     const local = this.opts.findLocalPack ? this.opts.findLocalPack(c) : null;
     if (local) { this.emit({ type: 'progress', id: c.id, phase: 'local', done: 0, total: 1 }); return Object.assign(this.installPack(local), { from: 'local-pack' }); }
-    if (c.localOnly || c.files.some(f => !f.source || !f.source.url)) throw err('localonly', c.name + ' được phát hành dạng tệp ' + c.id + '-' + c.version + '.t17model (thư mục model-packs cạnh app). Bấm "Install from Local File…" và chọn tệp đó.', { file: c.id + '-' + c.version + '.t17model' });
+    if (!P.supports(c, this.platform)) throw err('incompatible', c.name + ' chưa có cho nền tảng ' + this.platform + ' (chỉ ' + c.platforms.join(', ') + ')');
+    const cfiles = P.filesFor(c, this.platform);
+    const fetchable = f => f.source && (f.source.url || (Array.isArray(f.source.parts) && f.source.parts.length));
+    if (c.localOnly || cfiles.some(f => !fetchable(f))) throw err('localonly', c.name + ' được phát hành dạng tệp ' + c.id + '-' + c.version + '.t17model (thư mục model-packs cạnh app). Bấm "Install from Local File…" và chọn tệp đó.', { file: c.id + '-' + c.version + '.t17model' });
     if (!this.opts.fetchBytes) throw err('offline', 'Chức năng tải không khả dụng');
-    const manifest = P.validateManifest(P.catalogManifest(c), this.ctx());
-    const bySource = new Map(); for (const f of c.files) { const k = f.source.url; if (!bySource.has(k)) bySource.set(k, []); bySource.get(k).push(f); }
-    const files = new Map(); let done = 0; const total = c.downloadBytes || c.files.reduce((s, f) => s + f.size, 0);
-    for (const [url, list] of bySource) {
+    const manifest = P.validateManifest(P.catalogManifest(c, this.platform), this.ctx());
+    const checkUrl = url => {
       const u = new URL(url);
       if (u.protocol !== 'https:' && !this.opts.allowInsecureForTests) throw err('source', 'Chỉ tải qua HTTPS');
       if (!catalog.ALLOWED_HOSTS.includes(u.hostname) && !this.opts.allowInsecureForTests) throw err('source', 'Nguồn không được khai báo: ' + u.hostname);
-      const isTgz = list.some(f => f.source.member);
-      const max = isTgz ? 64 * 2 ** 20 : Math.max(...list.map(f => f.size)) + 1024;
-      this.emit({ type: 'progress', id: c.id, phase: 'download', url, done, total });
-      const buf = await this.opts.fetchBytes(url, { maxBytes: max, onProgress: n => { onProgress && onProgress({ id: c.id, done: done + n, total }); this.emit({ type: 'progress', id: c.id, phase: 'download', done: done + n, total }); } });
-      done += buf.length;
-      if (isTgz) {
-        const got = readTarGz(buf, new Set(list.map(f => f.source.member)));
-        for (const f of list) { const b = got.get(f.source.member); if (!b) throw err('source', 'Thiếu ' + f.source.member + ' trong gói nguồn'); files.set(f.path, b); }
-      } else files.set(list[0].path, buf);
+    };
+    // Each download job: one URL (a whole file, or a tgz holding several members) or a file split in parts.
+    const jobs = new Map();
+    for (const f of cfiles) {
+      if (f.source.parts) { jobs.set('parts:' + f.path, { parts: f.source.parts, list: [f] }); continue; }
+      const k = f.source.url; if (!jobs.has(k)) jobs.set(k, { url: k, list: [] }); jobs.get(k).list.push(f);
     }
-    for (const f of c.files) { const b = files.get(f.path); if (!b || b.length !== f.size || P.sha256(b) !== f.sha256) throw err('checksum', 'SHA-256 không khớp danh mục cho ' + f.path + ' — đã hủy cài đặt'); }
+    const files = new Map(); let done = 0;
+    const total = c.downloadBytes || cfiles.reduce((s, f) => s + f.size, 0);
+    const get = async (url, maxBytes) => {
+      checkUrl(url);
+      this.emit({ type: 'progress', id: c.id, phase: 'download', url, done, total });
+      const buf = await this.opts.fetchBytes(url, { maxBytes, onProgress: n => { onProgress && onProgress({ id: c.id, done: done + n, total }); this.emit({ type: 'progress', id: c.id, phase: 'download', done: done + n, total }); } });
+      done += buf.length; return buf;
+    };
+    for (const job of jobs.values()) {
+      if (job.parts) {
+        const f = job.list[0], bufs = [];
+        for (const pt of job.parts) {
+          const b = await get(pt.url, pt.size + 1024);
+          if (b.length !== pt.size || P.sha256(b) !== pt.sha256) throw err('checksum', 'SHA-256 không khớp danh mục cho ' + f.path + ' (phần ' + (bufs.length + 1) + ') — đã hủy cài đặt');
+          bufs.push(b);
+        }
+        files.set(f.path, bufs.length === 1 ? bufs[0] : Buffer.concat(bufs));
+        continue;
+      }
+      const isTgz = job.list.some(f => f.source.member);
+      const buf = await get(job.url, isTgz ? 192 * 2 ** 20 : Math.max(...job.list.map(f => f.size)) + 1024);
+      if (isTgz) {
+        const got = readTarGz(buf, new Set(job.list.map(f => f.source.member)), 512 * 2 ** 20);
+        for (const f of job.list) { const b = got.get(f.source.member); if (!b) throw err('source', 'Thiếu ' + f.source.member + ' trong gói nguồn'); files.set(f.path, b); }
+      } else files.set(job.list[0].path, buf);
+    }
+    for (const f of cfiles) { const b = files.get(f.path); if (!b || b.length !== f.size || P.sha256(b) !== f.sha256) throw err('checksum', 'SHA-256 không khớp danh mục cho ' + f.path + ' — đã hủy cài đặt'); }
     const license = fs.readFileSync(path.join(LICENSE_DIR, c.licenseFile || 'Apache-2.0.txt'), 'utf8');
     return this.commit(manifest, files, { license, attribution: manifest.attribution, source: 'download', trust: { level: 'catalog' } });
   }
@@ -281,7 +306,7 @@ class VisionManager {
     const rec = this.installed(id); if (!rec) throw err('notfound', 'Module chưa được cài: ' + id);
     let m, problems = [];
     try { m = P.validateManifest(this.readManifest(rec), this.ctx()); problems = this.checkFiles(this.modDir(rec), m); } catch (e) { problems.push(e.message); }
-    const trust = m ? P.trustOf(m) : { level: 'unknown' }; if (trust.level === 'tampered') problems.push(trust.reason);
+    const trust = m ? P.trustOf(m, this.platform) : { level: 'unknown' }; if (trust.level === 'tampered') problems.push(trust.reason);
     rec.broken = problems.length > 0; rec.verifiedAt = new Date().toISOString(); this.saveRegistry();
     if (!problems.length) this.verifiedThisSession.add(id); else this.emit({ type: 'broken', id });
     return { id, ok: !problems.length, problems, trust: trust.level, files: m ? m.files.length : 0 };
@@ -343,6 +368,19 @@ class VisionManager {
       }
     }
     return plan;
+  }
+
+  // Absolute paths for a module that runs in the native host process (runtime 'onnx-native'): never exposed to
+  // the renderer. Both modules are hash-verified once per session before their files are used.
+  nativePlan(id) {
+    const rec = this.installed(id); if (!rec || !rec.enabled) throw err('disabled', 'Module chưa được cài hoặc đang tắt: ' + id);
+    const m = this.readManifest(rec), rt = catalog.RUNTIMES[m.runtime];
+    if (m.runtime !== 'onnx-native' || !rt) throw err('incompatible', 'Module không chạy bằng runtime native: ' + id);
+    const r = this.installed(rt.module); if (!r || !r.enabled) throw err('dependency', 'Runtime chưa sẵn sàng: ' + rt.module, { missing: [rt.module] });
+    for (const mid of [rt.module, id]) if (!this.verifiedThisSession.has(mid)) { const v = this.verify(mid); if (!v.ok) throw err('broken', 'Module bị lỗi toàn vẹn — hãy cài lại: ' + mid); }
+    const dir = rr => path.join(this.modDir(rr), 'files');
+    return { id, version: m.version, type: m.type, task: (catalog.get(id) || {}).task, runtime: { id: rt.module, version: r.version, dir: dir(r) },
+      dir: dir(rec), files: Object.fromEntries(m.files.map(f => [f.role || f.path, path.join(dir(rec), ...f.path.split('/'))])) };
   }
 
   /* ---------- move storage ---------- */

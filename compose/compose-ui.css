@@ -1,0 +1,50 @@
+/* T17 Doc Compose (F5) — every class is prefixed cp- (the app has global .wrap/.sel/.st). */
+body.compose .studio-only,body.compose .focus-only,body.compose .scan-only{display:none!important}
+body:not(.compose) .compose-only{display:none!important}
+#composeStage{position:absolute;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;background:#0a0d12;background-image:radial-gradient(#ffffff08 1px,transparent 1px);background-size:18px 18px}
+#composeStage .cp-cv{position:absolute;left:0;top:0;display:block}
+#composeStage.cp-cross .cp-cv{cursor:crosshair}#composeStage.cp-hand .cp-cv{cursor:grab}#composeStage.cp-dragging .cp-cv{cursor:grabbing}
+.cp-ico{width:18px;height:18px;flex:none}
+.cp-tools{position:absolute;left:10px;top:10px;z-index:5;display:flex;flex-direction:column;gap:3px;padding:5px;background:#121822ee;border:1px solid #2a3343;border-radius:10px}
+.cp-tools button{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:7px;background:none;color:#cdd6e4;cursor:pointer;padding:0}
+.cp-tools button:hover{background:#1c2330;border-color:#364156}.cp-tools button.on{background:#22324d;border-color:#3d5f97;color:#fff}.cp-tools hr{border:0;border-top:1px solid #2a3343;margin:3px 2px}
+.cp-views{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;display:flex;gap:2px;padding:3px;background:#121822ee;border:1px solid #2a3343;border-radius:9px;max-width:calc(100% - 120px)}
+.cp-views button{height:28px;padding:0 11px;border:0;border-radius:6px;background:none;color:#b8c4d6;cursor:pointer;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}.cp-views button.on{background:#4c8dff;color:#fff}
+.cp-bar{position:absolute;z-index:6;display:flex;gap:6px;padding:5px;background:#121822f2;border:1px solid #3d5f97;border-radius:9px;box-shadow:0 8px 24px #000a}
+.cp-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;max-width:80%;padding:6px 12px;border-radius:8px;background:#000c;color:#e6ebf3;font-size:12px;pointer-events:none;text-align:center}
+.cp-hint:empty{display:none}
+.cp-panel{font-size:13px;color:#e6ebf3}
+.cp-sec{border-top:1px solid #2a3343;padding:10px 0}.cp-sec:first-child{border-top:0;padding-top:0}
+.cp-sec>h3{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8ea4c4;cursor:pointer;user-select:none;gap:8px}
+.cp-sec>h3::after{content:"▾";font-size:12px;color:#66748c}.cp-sec.closed>h3::after{content:"▸"}.cp-sec.closed>:not(h3){display:none!important}
+.cp-desc{margin:8px 0 0;font-size:12px;color:#9fb0c8;line-height:1.45}.cp-desc b{color:#dbe3ef;font-weight:600}
+.cp-f{display:block;margin:9px 0 0}.cp-f .cp-r{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px;color:#c9d3e2;font-size:12.5px}
+.cp-f output{font-size:11.5px;color:#8d9bb2;font-variant-numeric:tabular-nums}
+.cp-f input[type=range]{width:100%;accent-color:#4c8dff;height:18px;margin:0}
+.cp-inline{display:flex;align-items:center;justify-content:space-between;color:#c9d3e2}
+.cp-in{width:100%;height:30px;background:#0f141c;border:1px solid #2a3343;border-radius:7px;padding:0 8px;color:#dbe2ee;min-width:0}
+input[type=color]{width:44px;height:28px;padding:2px;background:#0f141c;border:1px solid #2a3343;border-radius:6px;cursor:pointer}
+.cp-chk{display:flex;align-items:center;gap:8px;margin:8px 0 0;color:#c9d3e2;font-size:12.5px;cursor:pointer;line-height:1.35}.cp-chk input{accent-color:#4c8dff;width:15px;height:15px;margin:0;flex:none}
+.cp-sw{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #66748c;vertical-align:middle}
+.cp-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:4px 10px;border:1px solid #364156;border-radius:7px;background:#1c2330;color:#dbe3ef;cursor:pointer;font-size:12.5px;white-space:nowrap}
+.cp-b:hover{background:#243045}.cp-b:disabled{opacity:.4;cursor:default}.cp-b.on{background:#22324d;border-color:#3d5f97;color:#fff}
+.cp-b.pri{background:#4c8dff;border-color:#4c8dff;color:#fff;font-weight:600}.cp-b.pri:hover{background:#2f6fe0}
+.cp-g2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.cp-g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
+.cp-g3 .cp-b{padding:4px 4px;font-size:12px}
+.cp-keyrow{align-items:center}.cp-keyrow input[type=color]{width:100%}
+.cp-wide{width:100%;margin-top:8px}
+.cp-seg{display:flex;gap:2px;margin-top:8px;padding:2px;background:#0f141c;border:1px solid #2a3343;border-radius:8px}
+.cp-seg button{flex:1;height:28px;border:0;border-radius:6px;background:none;color:#b8c4d6;cursor:pointer;font-size:12px;padding:0 4px}.cp-seg button.on{background:#22324d;color:#fff;box-shadow:0 0 0 1px #3d5f97 inset}.cp-seg button:disabled{opacity:.4;cursor:default}
+.cp-layers{display:flex;flex-direction:column;gap:3px;max-height:260px;overflow:auto}
+.cp-layer{display:flex;align-items:center;gap:6px;padding:4px;border:1px solid #2a3343;border-radius:8px;background:#121822;cursor:pointer}
+.cp-layer:hover{border-color:#364156}.cp-layer.on{border-color:#4c8dff;background:#1d2d49}.cp-layer.off .cp-ln,.cp-layer.off canvas{opacity:.45}
+.cp-layer canvas{width:40px;height:30px;border-radius:4px;flex:none;background:#fff}
+.cp-ln{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}.cp-ln small{display:block;font-size:11px;color:#8d9bb2}
+.cp-bgrow{margin-top:3px;cursor:default;opacity:.8}
+.cp-rename{height:26px;flex:1}
+.cp-ib{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:6px;background:none;color:#cdd6e4;cursor:pointer;padding:0;flex:none}
+.cp-ib:hover{background:#1c2330;border-color:#364156}.cp-ib:disabled{opacity:.35;cursor:default;background:none;border-color:transparent}
+.cp-tb{display:flex;align-items:center;gap:2px;margin-top:6px}.cp-sp{flex:1}
+.cp-inks{display:flex;align-items:center;gap:6px;margin-top:8px}
+.cp-ink{width:24px;height:24px;border-radius:50%;border:2px solid #2a3343;cursor:pointer;padding:0}.cp-ink.on{border-color:#fff;box-shadow:0 0 0 2px #4c8dff}
+.cp-inks input[type=color]{margin-left:auto}

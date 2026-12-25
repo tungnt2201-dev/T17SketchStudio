@@ -30,6 +30,7 @@ exactly as before. See [docs/SEMANTIC_VISION.md](docs/SEMANTIC_VISION.md) (Vietn
 | Magic Select (key W) | Optional | MediaPipe Interactive Segmenter MagicTouch v2 (stroke to select any object) | Apache-2.0 |
 | Animal Vision | Optional | EfficientDet-Lite0 + DeepLab-v3 (pixel masks for bird, cat, cow, dog, horse, sheep) | Apache-2.0 |
 | Handwriting OCR tiếng Việt | Optional (Install downloads it from this repo's `model-packs` branch, or offline `.t17model` in `model-packs/`) | VietOCR `vgg_transformer` (pbcquoc/vietocr) converted to ONNX, int8 weights, 40 MB; onnxruntime-web 1.22 WASM runtime (MIT, 10.7 MB pack) | Apache-2.0 |
+| SenOCR-Vi (Vietnamese handwriting + print, third OCR engine) | Optional, ~0.9 GB (Install downloads it in 90 MB parts from the `model-packs` branch) | SenOCR-Vi (VietAlphaLabs, LoRA fine-tune of PaddleOCR-VL-1.6) as ONNX int8, reads the app's line regions; runs in a native utility process with ONNX Runtime native (onnxruntime-node 1.31.1, MIT, Windows/Linux x64 pack) | Apache-2.0 |
 | Vietnamese OCR word list | Optional | tesseract langdata_lstm `vie.wordlist` (7 300 words) for the diacritic clean-up | Apache-2.0 |
 | Feet · Animal Face · Scene | Planned (shown, not installable) | — | — |
 
@@ -64,13 +65,31 @@ the computer; no document is uploaded.
 | Paper pattern | Detects dot grid, ruled (with margin), squared Vietnamese *ô ly* and grid paper and optionally removes it with directional opening, keeping strokes that cross the lines |
 | Modes | Document, Handwriting, Technical Sketch, Blueprint (auto-inverts white-on-blue photos), Black & White, Preserve Original Ink |
 | Manual edits | Corner editing (perspective), crop, rotate 90° / fine angle, restore brush, eraser, lasso (protect / erase / restore) and protected rectangles; stored as vectors, undo / redo |
-| OCR | Two engines, chosen by hand or by scan mode: Tesseract (print, Core) and VietOCR (Vietnamese handwriting, optional pack); own line finder for handwriting, Vietnamese syllable-grammar clean-up (only impossible syllables are changed, the raw reading is kept). Review & correction: zoomed line crop, low-confidence flags, Enter to confirm, compare the two engines line by line (never merged automatically), edits survive re-running OCR; export TXT / JSON (`t17.ocr/1`: position, text, confidence, engine + model version, review status) and the reviewed text as the invisible layer of a searchable PDF. See [docs/OCR_UPGRADE.md](docs/OCR_UPGRADE.md) |
+| OCR | Three engines, chosen by hand or by scan mode: Tesseract (print, Core), VietOCR (Vietnamese handwriting, optional pack) and SenOCR-Vi (most accurate on real photos, optional ~0.9 GB pack, native process); own line finder for handwriting, Vietnamese syllable-grammar clean-up (only impossible syllables are changed, the raw reading is kept). Review & correction: zoomed line crop, low-confidence flags, Enter to confirm, compare the other installed engines line by line (never merged automatically), edits survive re-running OCR; export TXT / JSON (`t17.ocr/1`: position, text, confidence, engine + model version, review status) and the reviewed text as the invisible layer of a searchable PDF. See [docs/OCR_UPGRADE.md](docs/OCR_UPGRADE.md) |
 | Output | Before/after compare, PNG / JPG / PDF (A4, Letter or page size), batch export of all open images into one multi-page PDF |
 
 Processing is non-destructive: the original photo is never changed; each image keeps its own settings
 (mode, corners, edits, OCR corrections) and user presets are saved locally. Guide and design notes (Vietnamese):
 [docs/SMART_SCAN.md](docs/SMART_SCAN.md); measured quality on handwriting and technical-drawing test pages:
 [docs/SMART_SCAN_REPORT.md](docs/SMART_SCAN_REPORT.md); Electron end-to-end run: [docs/SMART_SCAN_E2E.md](docs/SMART_SCAN_E2E.md).
+
+## Ghép văn bản / Doc Compose (F5, new in v0.13)
+
+A fifth mode gathers pieces from several photos onto one page: text lines, headings, stamps, signatures,
+picture details. Each piece becomes a layer, Photoshop style. Classical image processing, all on the computer.
+
+| Step | What it does |
+|---|---|
+| Cut | Pick a photo in the film strip, press `G`, drag a rectangle (`M`) or draw a lasso (`L`), press `Enter`. The piece lands on the page at the same relative place as on its photo. Cut from the original photo or from the Smart Scan-cleaned page |
+| Colour to transparent | On by default: the paper colour (auto-detected near-white, or exactly white) becomes transparent. It works like "Color to Alpha": ink is un-mixed from the paper, so text edges carry no white halo; lighter-than-paper spots (uneven light) count as paper. Pick another colour with the eyedropper (`I`), presets white / black / ivory; tolerance and edge softness sliders |
+| Layers | Move (drag, arrows, Shift = 10×), scale and rotate with handles (Shift = 15° steps), flip, show / hide, lock, rename, duplicate, reorder, delete |
+| Blend modes | Normal, Multiply, Darken, Color Burn, Screen, Lighten, Color Dodge, Overlay, Soft Light, Hard Light, Difference, Exclusion, Hue, Saturation, Color, Luminosity (W3C compositing formulas, same as Photoshop). New cuts use Multiply |
+| Colour | Hue / Saturation / Lightness, R / G / B, brightness / contrast, invert, re-ink (dark strokes take a chosen ink colour: blue, black, stamp red…) |
+| Page | A4 / A5 / A3 / Letter / square / screen at 300 dpi, portrait or landscape, paper colour, transparent, or a photo as background (cover / contain / stretch, or page size = photo size) |
+| Output | PNG (keeps transparency), JPG, PDF, or "add to film strip" to use the page in Studio, Sketch Focus or Smart Scan. Saved with the project (`.t17proj`, pieces + undo history) |
+
+Code: `compose/compose-core.js` (pixel maths, geometry, documents; Node-tested in `tests/compose.test.cjs`),
+`compose/compose-ui.js`, `compose/compose-ui.css`. Electron end-to-end: `xvfb-run -a node scripts/compose-smoke.cjs [shotsDir]`.
 
 ## What changed in v0.3
 
