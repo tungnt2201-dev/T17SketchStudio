@@ -41,6 +41,7 @@ Trong menu: `↑ ↓` để di chuyển, `Enter` để chọn, `Esc` để đón
 | Image Harvester | `F3` |
 | Chế độ Smart Scan (scan tài liệu) | `F4` |
 | Chế độ Ghép văn bản (gắp vùng từ nhiều ảnh) | `F5` |
+| Chế độ Màu ảnh (màu film, máy cơ, chỉnh sáng) | `F6` |
 | Khôi phục giao diện / thanh công cụ | `Ctrl+Shift+L` |
 | Toàn màn hình | `F11` |
 | Bảng phím tắt | `?` · `Ctrl+/` |
@@ -239,3 +240,18 @@ Ghi chú: phím `Space` (giữ để kéo ảnh) và `\` (giữ để xem ảnh 
 | Ẩn / hiện, khóa / mở khóa layer | `Ctrl+,` · `Ctrl+L` |
 | Hoàn tác / làm lại | `Ctrl+Z` · `Ctrl+Y` |
 | Vừa khung, 100%, phóng to / thu nhỏ | `0` · `1` · `+` · `−` |
+
+### Màu ảnh (F6)
+
+| Lệnh | Phím |
+|---|---|
+| Màu film trước / sau | `[` · `]` |
+| Xem ảnh đã chỉnh / trước sau / ảnh gốc | `V` · `C` · `O` |
+| Giữ để xem nhanh ảnh gốc | `\` |
+| Tự động cân sáng và màu | `Ctrl+Shift+U` |
+| Hút điểm trắng / xám để cân màu | `W` |
+| Chép / dán bộ chỉnh màu | `Ctrl+Shift+C` · `Ctrl+Shift+V` |
+| Về ảnh gốc (bỏ mọi chỉnh màu) | `Ctrl+Alt+R` |
+| Hoàn tác / làm lại | `Ctrl+Z` · `Ctrl+Y` |
+| Vừa khung, 100%, phóng to / thu nhỏ | `0` · `1` · `+` · `−` |
+| Xuất ảnh / xuất tất cả | `Ctrl+E` · `Ctrl+Shift+E` |

@@ -73,6 +73,24 @@ Processing is non-destructive: the original photo is never changed; each image k
 [docs/SMART_SCAN.md](docs/SMART_SCAN.md); measured quality on handwriting and technical-drawing test pages:
 [docs/SMART_SCAN_REPORT.md](docs/SMART_SCAN_REPORT.md); Electron end-to-end run: [docs/SMART_SCAN_E2E.md](docs/SMART_SCAN_E2E.md).
 
+## Màu ảnh / Photo Grade (F6, new in v0.15)
+
+A sixth mode for photos that should stay photos: it changes light, colour and film character, never shapes.
+
+| Part | What it does |
+|---|---|
+| Film and camera looks | 37 looks in 6 groups: colour negative, slide, black and white, mechanical / old cameras (rangefinder, 70s SLR, 90s compact with date, LC-A, Holga, instant, expired film), cinema, modern digital. Strength 0 to 150 % |
+| Light and colour | Exposure, contrast, local highlights / shadows, white / black point, temperature, tint, vibrance, saturation, white-balance eyedropper, automatic correction, live RGB histogram |
+| Curves, mixer, wheels | Master + R / G / B curves, 8-band hue / saturation / lightness mixer, colour wheels for shadows / midtones / highlights |
+| Film effects | Grain and grain size, fade, vignette, halation, bloom, light leak, dust and scratches, lens fringe, seven-segment date stamp, clarity, sharpness / softness |
+| Library | Save your own settings, import 3D `.cube` LUTs, export the colour part as `.cube`, copy / paste settings, apply to every open photo |
+| Output | Original size (or 4000 / 2400 / 1600 px) PNG, JPG or WebP; JPG from JPG keeps EXIF. "Dùng làm ảnh mới" feeds the result to the other modes. Settings and undo history are saved per photo in `.t17proj` |
+
+The looks are tuned by eye from each stock's published character. They are not measured profiles and are not
+made or endorsed by the companies named. Code: `grade/grade-core.js` (engine, Node-tested in
+`tests/grade.test.cjs`), `grade/grade-looks.js` (recipes), `grade/grade-worker.js`, `grade/grade-ui.js`.
+Electron end-to-end: `xvfb-run -a node scripts/grade-smoke.cjs photo1.jpg photo2.jpg [shotsDir]`.
+
 ## Ghép văn bản / Doc Compose (F5, new in v0.13)
 
 A fifth mode gathers pieces from several photos onto one page: text lines, headings, stamps, signatures,
