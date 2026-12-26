@@ -1,5 +1,7 @@
 /* T17 Semantic Vision — unified inference engine (renderer side).
-   One lazily created Web Worker per runtime (MediaPipe, Tesseract); a runtime is never started twice.
+   One lazily created Web Worker per MediaPipe task, one for Tesseract and one for ONNX. MediaPipe tasks must not
+   share a worker: each model instance holds a WebGL context, Chromium keeps only 4 per worker and silently drops
+   the oldest, after which that model returns empty results without an error.
    Workers are terminated after an idle period, on Cancel, and when a module is disabled/uninstalled,
    which releases the model and WASM memory. Results are cached per image + module + version + options. */
 (function(){
@@ -8,13 +10,15 @@ const host=window.T17VisionHost||null;
 const IDLE_MS=90000,CACHE_MAX=24;
 const WORKER={mediapipe:'vision/mp-worker.js',tesseract:'vision/ocr-worker.js',onnx:'vision/onnx-worker.js'};
 const RT_OF={face:'mediapipe',object:'mediapipe',hand:'mediapipe',pose:'mediapipe',segment:'mediapipe',interactive:'mediapipe',animal:'mediapipe',ocr:'tesseract',handwriting:'onnx'};
-const rts={};// rt -> {w,job,waits,loaded:Map(task->key),runtimeKey,idle,busy}
+// worker key: 'mediapipe:face', 'tesseract', …
+const keyOf=task=>RT_OF[task]==='mediapipe'?'mediapipe:'+task:RT_OF[task];
+const rts={};// worker key -> {w,job,waits,loaded:Map(task->key),runtimeKey,idle,busy}
 const cache=new Map();const listeners=new Set();let lastStats={};
 function emit(ev){for(const f of listeners)try{f(ev)}catch(e){}}
 function kill(rt,why){const r=rts[rt];if(!r)return;clearTimeout(r.idle);r.w.terminate();for(const [,w] of r.waits)w.reject(Object.assign(new Error(why==='cancel'?'Đã hủy':'Runtime đã dừng'),{cancelled:why==='cancel'}));delete rts[rt];emit({type:'unloaded',runtime:rt,why})}
 function worker(rt){
  if(rts[rt])return rts[rt];
- const w=new Worker(WORKER[rt]);const r={w,job:0,waits:new Map(),loaded:new Map(),runtimeKey:null,busy:0,idle:null};
+ const w=new Worker(WORKER[rt.split(':')[0]]);const r={w,job:0,waits:new Map(),loaded:new Map(),runtimeKey:null,busy:0,idle:null};
  w.onmessage=ev=>{const m=ev.data,p=r.waits.get(m.job);if(!p)return;if(m.type==='progress'){if(p.progress)try{p.progress(m)}catch(e){}return}r.waits.delete(m.job);if(m.type==='error')p.reject(new Error(m.error));else p.resolve(m)};
  w.onerror=ev=>{ev.preventDefault&&ev.preventDefault();for(const [,p] of r.waits)p.reject(new Error('Worker lỗi: '+(ev.message||'không rõ')));r.waits.clear();kill(rt,'error')};
  rts[rt]=r;emit({type:'started',runtime:rt});return r;
@@ -29,7 +33,7 @@ async function bitmapOf(img,max){const w=img.naturalWidth||img.width,h=img.natur
 async function run(moduleId,img,opts){
  if(!host)throw new Error('Semantic Vision chỉ có trong bản desktop');
  const pr=await host.plan(moduleId);if(!pr.ok)throw Object.assign(new Error(pr.error),{code:pr.code,missing:pr.missing});
- const plan=pr.value,task=plan.task;if(task==='handwriting-vl')return runNative(plan,img,opts);const rt=RT_OF[task];if(!rt)throw new Error('Module chưa có bộ phân tích: '+moduleId);
+ const plan=pr.value,task=plan.task;if(task==='handwriting-vl')return runNative(plan,img,opts);const rt=keyOf(task);if(!rt)throw new Error('Module chưa có bộ phân tích: '+moduleId);
  const key=[opts.imageKey,moduleId,plan.version,JSON.stringify(opts.options||{}),plan.lexicon?plan.lexicon.version:''].join('|');
  if(opts.imageKey&&cache.has(key)){const c=cache.get(key);cache.delete(key);cache.set(key,c);return Object.assign({},c,{cached:true})}
  const r=worker(rt);r.busy++;clearTimeout(r.idle);
@@ -73,7 +77,9 @@ function pickLangs(plan,o){const avail=plan.languages.map(l=>l.code);let want=o&
 function cancel(){for(const rt of Object.keys(rts))if(rts[rt].busy)kill(rt,'cancel');if(nativeBusy&&host)host.nativeCancel()}
 function unloadAll(why){for(const rt of Object.keys(rts))kill(rt,why||'manual')}
 function clearCache(){cache.clear()}
-function status(){return {runtimes:Object.assign(Object.fromEntries(Object.entries(rts).map(([k,r])=>[k,{busy:r.busy,tasks:[...r.loaded.keys()]}])),nativeBusy?{'onnx-native':{busy:nativeBusy,tasks:['handwriting-vl']}}:{}),cache:cache.size,last:lastStats}}
+// workers of one runtime are reported together
+function runtimeStatus(){const o={};for(const [k,r] of Object.entries(rts)){const n=k.split(':')[0],s=o[n]=o[n]||{busy:0,tasks:[]};s.busy+=r.busy;s.tasks.push(...r.loaded.keys())}return o}
+function status(){return {runtimes:Object.assign(runtimeStatus(),nativeBusy?{'onnx-native':{busy:nativeBusy,tasks:['handwriting-vl']}}:{}),cache:cache.size,last:lastStats}}
 // Module lifecycle: anything that changes a module releases the runtime that may hold it.
 if(host)host.onEvent(ev=>{if(['disabled','uninstalled','unloading','installed','broken'].includes(ev.type)){unloadAll(ev.type);clearCache()}emit({type:'host',event:ev})});
 

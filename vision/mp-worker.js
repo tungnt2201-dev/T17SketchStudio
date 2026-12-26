@@ -4,7 +4,7 @@
    GPU delegate only when asked, with automatic CPU fallback. */
 (function(){ // own scope: runtime scripts loaded with importScripts share the global lexical scope
 'use strict';
-importScripts('face-detail.js','raster-mask.js');const FD=self.T17FaceDetail,RM=self.T17RasterMask;
+importScripts('face-detail.js','raster-mask.js','face-verify.js');const FD=self.T17FaceDetail,RM=self.T17RasterMask,FV=self.T17FaceVerify;
 let V=null,fileset=null;const tasks=new Map();// task -> {moduleId,version,objs:{}}
 const post=(m,t)=>self.postMessage(m,t||[]);
 async function bytes(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('Không đọc được model ('+r.status+'): '+url.split('/').pop());return new Uint8Array(await r.arrayBuffer())}
@@ -21,12 +21,12 @@ async function create(Cls,buf,extra,gpu){
 function edgesOf(list){return (list||[]).map(c=>[c.start,c.end])}
 function boxOf(pts){let x0=1,y0=1,x1=0,y1=0;for(const [x,y] of pts){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y}return {x:Math.max(0,x0),y:Math.max(0,y0),w:Math.max(0,Math.min(1,x1)-Math.max(0,x0)),h:Math.max(0,Math.min(1,y1)-Math.max(0,y0))}}
 function canvasOf(src,w,h,sx,sy,sw,sh){const c=new OffscreenCanvas(Math.max(1,Math.round(w)),Math.max(1,Math.round(h)));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,sx||0,sy||0,sw||src.width,sh||src.height,0,0,c.width,c.height);return c}
-function iou(a,b){const x0=Math.max(a.x,b.x),y0=Math.max(a.y,b.y),x1=Math.min(a.x+a.w,b.x+b.w),y1=Math.min(a.y+a.h,b.y+b.h);const i=Math.max(0,x1-x0)*Math.max(0,y1-y0);return i/(a.w*a.h+b.w*b.h-i||1)}
+const iou=FV.iou;
 function nms(list,th){list.sort((a,b)=>b.score-a.score);const out=[];for(const d of list)if(!out.some(o=>iou(o.box,d.box)>th))out.push(d);return out}
 
 const LOADERS={
  async face(files,opt){
-  const det=await create(V.FaceDetector,await bytes(files.detector),{minDetectionConfidence:opt.minConfidence||.5,minSuppressionThreshold:.3},opt.gpu);
+  const det=await create(V.FaceDetector,await bytes(files.detector),{minDetectionConfidence:.3,minSuppressionThreshold:.3},opt.gpu);
   // the face_landmarker.task bundle also carries the blendshape model and the face geometry pipeline
   const lm=await create(V.FaceLandmarker,await bytes(files.landmarker),{numFaces:1,minFaceDetectionConfidence:.3,minFacePresenceConfidence:.3,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true},opt.gpu);
   const F=V.FaceLandmarker;
@@ -36,7 +36,7 @@ const LOADERS={
  async hand(files,opt){const o=await create(V.HandLandmarker,await bytes(Object.values(files)[0]),{numHands:opt.max||4,minHandDetectionConfidence:.4},opt.gpu);return {objs:{hl:o.obj},delegate:o.delegate,topology:{id:'mediapipe-hand-21',data:{edges:edgesOf(V.HandLandmarker.HAND_CONNECTIONS)}}}},
  async segment(files,opt){const o=await create(V.ImageSegmenter,await bytes(files.segmenter),{outputConfidenceMasks:true,outputCategoryMask:false},opt.gpu);
   // the selfie model labels any texture as "person"; a face detector gates it (Person Segmentation depends on Face Vision)
-  const fd=files.detector?await create(V.FaceDetector,await bytes(files.detector),{minDetectionConfidence:.5},opt.gpu):null;
+  const fd=files.detector?await create(V.FaceDetector,await bytes(files.detector),{minDetectionConfidence:.3,minSuppressionThreshold:.3},opt.gpu):null;
   return {objs:fd?{seg:o.obj,fd:fd.obj}:{seg:o.obj},delegate:o.delegate,labels:o.obj.getLabels()}},
  async interactive(files,opt){const o=await create(V.InteractiveSegmenter,await bytes(files.interactive),{},false);return {objs:{is:o.obj},delegate:o.delegate,imageKey:null}},
  async animal(files,opt){
@@ -47,35 +47,55 @@ const LOADERS={
  async pose(files,opt){const o=await create(V.PoseLandmarker,await bytes(Object.values(files)[0]),{numPoses:opt.max||4,minPoseDetectionConfidence:.4},opt.gpu);return {objs:{pl:o.obj},delegate:o.delegate,topology:{id:'mediapipe-pose-33',data:{edges:edgesOf(V.PoseLandmarker.POSE_CONNECTIONS)}}}}
 };
 
+/* ---------- faces: first look, then a second look at every candidate (face-verify.js) ---------- */
+// first look: the whole picture, plus overlapping 2x2 tiles that find faces small in the full frame
+function faceCandidates(det,bmp,tiles){
+ const W=bmp.width,H=bmp.height,raw=[];
+ const look=(tx,ty,tw,th,max,k)=>{const c=canvasOf(bmp,...fit(W*tw,H*th,max),tx*W,ty*H,W*tw,H*th);
+  for(const d of det.detect(c).detections){const b=d.boundingBox;raw.push({box:{x:tx+b.originX/c.width*tw,y:ty+b.originY/c.height*th,w:b.width/c.width*tw,h:b.height/c.height*th},score:(d.categories[0]?d.categories[0].score:0)*k})}};
+ look(0,0,1,1,1280,1);
+ if(tiles&&Math.max(W,H)>=900)for(const [tx,ty] of [[0,0],[.45,0],[0,.45],[.45,.45]])look(tx,ty,.55,.55,1024,.98);
+ return nms(raw.filter(d=>d.score>=FV.CANDIDATE),FV.SAME_IOU);
+}
+// square crop of side zoom x box around the box; map() turns crop coordinates (0-1) back into image coordinates
+function cropAround(bmp,box,zoom){
+ const W=bmp.width,H=bmp.height,s=Math.max(box.w*W,box.h*H)*zoom,x0=(box.x+box.w/2)*W-s/2,y0=(box.y+box.h/2)*H-s/2,size=Math.min(512,Math.max(256,s));
+ return {c:canvasOf(bmp,size,size,x0,y0,s,s),map:(x,y)=>[(x0+x*s)/W,(y0+y*s)/H]};
+}
+// best score of a detection at the same place in the enlarged crops
+function lookAgain(det,crops,box){
+ let best=0;
+ for(const {c,map} of crops)for(const d of det.detect(c).detections){const b=d.boundingBox,[x,y]=map(b.originX/c.width,b.originY/c.height),[x1,y1]=map((b.originX+b.width)/c.width,(b.originY+b.height)/c.height);
+  if(iou({x,y,w:x1-x,h:y1-y},box)>FV.SAME_IOU)best=Math.max(best,d.categories[0]?d.categories[0].score:0)}
+ return best;
+}
+const meshIn=(lm,crop)=>{const r=lm.detect(crop.c);return r.faceLandmarks.length?{pts:r.faceLandmarks[0].map(p=>crop.map(p.x,p.y)),extra:extraOf(r)}:null};
+
 const RUN={
- face(t,bmp,opt){
-  const W=bmp.width,H=bmp.height,small=canvasOf(bmp,...fit(W,H,1280));
-  let raw=t.objs.det.detect(small).detections.map(d=>({box:{x:d.boundingBox.originX/small.width,y:d.boundingBox.originY/small.height,w:d.boundingBox.width/small.width,h:d.boundingBox.height/small.height},score:d.categories[0]?d.categories[0].score:0}));
-  if(opt.smallFaces!==false&&Math.max(W,H)>=900){ // overlapping 2x2 tiles find faces that are small in the full frame
-   for(const [tx,ty] of [[0,0],[.45,0],[0,.45],[.45,.45]]){const tw=W*.55,th=H*.55,c=canvasOf(bmp,...fit(tw,th,1024),tx*W,ty*H,tw,th);
-    for(const d of t.objs.det.detect(c).detections)raw.push({box:{x:tx+d.boundingBox.originX/c.width*.55,y:ty+d.boundingBox.originY/c.height*.55,w:d.boundingBox.width/c.width*.55,h:d.boundingBox.height/c.height*.55},score:(d.categories[0]?d.categories[0].score:0)*.98})}
-  }
-  raw=nms(raw,.3).filter(d=>d.score>=(opt.minConfidence||.5)).slice(0,opt.maxFaces||30);
-  if(!raw.length){const r=t.objs.lm.detect(small);if(r.faceLandmarks.length)raw=[{box:boxOf(r.faceLandmarks[0].map(p=>[p.x,p.y])),score:null,pts:r.faceLandmarks[0].map(p=>[p.x,p.y]),extra:extraOf(r)}]}
-  return raw.map(d=>{
-   let pts=d.pts||null,extra=d.extra||null;
-   if(!pts&&opt.landmarks!==false){ // landmarks on an enlarged square crop around each face
-    const cx=(d.box.x+d.box.w/2)*W,cy=(d.box.y+d.box.h/2)*H,s=Math.max(d.box.w*W,d.box.h*H)*1.9,x0=cx-s/2,y0=cy-s/2,size=Math.min(512,Math.max(256,s));
-    const c=canvasOf(bmp,size,size,x0,y0,s,s),r=t.objs.lm.detect(c);
-    if(r.faceLandmarks.length){pts=r.faceLandmarks[0].map(p=>[(x0+p.x*s)/W,(y0+p.y*s)/H]);extra=extraOf(r)}
-   }
-   const o={kind:'face',label:'face',confidence:d.score,bbox:d.box,maskSource:'bbox'};
-   if(pts){o.landmarks=pts;o.landmarkSet='mediapipe-face-478';o.raw=extra||{};FD.enrich(o,W,H); // parts, oval mask, pose, gaze, expression
-    if(d.score==null)o.bbox=boxOf(o.mask.points)}
-   return o;
-  });
+ // returns the faces; meta.uncertain counts candidates that failed the second look (listed only with opt.uncertain)
+ face(t,bmp,opt,meta){
+  const W=bmp.width,H=bmp.height,max=opt.maxFaces||30,out=[];let unsure=0;
+  const cands=faceCandidates(t.objs.det,bmp,opt.smallFaces!==false);
+  const confirm=d=>{
+   const crops=FV.ZOOMS.map(z=>cropAround(bmp,d.box,z)),again=d.score!=null&&d.score>=FV.SURE?0:lookAgain(t.objs.det,crops,d.box);
+   // the mesh runs on the tighter crop; the wider one is a second chance for tilted faces
+   let m=null,over=0;for(const c of crops){const r=meshIn(t.objs.lm,c);if(!r)continue;const f=iou(boxOf(r.pts),d.box);if(!m||f>over){m=r;over=f}if(over>FV.MESH_IOU)break}
+   const v=FV.verdict({score:d.score,again,mesh:over});
+   if(v==='reject')return;
+   if(v==='uncertain'){unsure++;if(!opt.uncertain)return}
+   const o={kind:'face',label:v==='face'?'face':'face-uncertain',confidence:d.score,bbox:d.box,maskSource:'bbox'};
+   if(m&&over>FV.MESH_IOU&&opt.landmarks!==false){o.landmarks=m.pts;o.landmarkSet='mediapipe-face-478';o.raw=m.extra||{};FD.enrich(o,W,H)} // parts, oval mask, pose, gaze, expression
+   out.push(o);
+  };
+  for(const d of cands){if(out.length>=max)break;confirm(d)}
+  if(!cands.length){ // the mesh model has its own finder: a last try, confirmed like any other candidate
+   const r=t.objs.lm.detect(canvasOf(bmp,...fit(W,H,1280)));if(r.faceLandmarks.length)confirm({box:boxOf(r.faceLandmarks[0].map(p=>[p.x,p.y])),score:null})}
+  meta.uncertain=unsure;return out;
  },
  object(t,bmp){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1280));return t.objs.od.detect(c).detections.map(d=>({kind:'object',label:d.categories[0]?d.categories[0].categoryName:'object',confidence:d.categories[0]?d.categories[0].score:null,bbox:{x:d.boundingBox.originX/c.width,y:d.boundingBox.originY/c.height,w:d.boundingBox.width/c.width,h:d.boundingBox.height/c.height},maskSource:'bbox'}))},
  hand(t,bmp){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1280)),r=t.objs.hl.detect(c);return r.landmarks.map((l,i)=>{const pts=l.map(p=>[p.x,p.y]),h=r.handedness[i]&&r.handedness[i][0];return {kind:'hand',label:h?(h.categoryName==='Left'?'hand-left':'hand-right'):'hand',confidence:h?h.score:null,bbox:pad(boxOf(pts),.15),landmarks:pts,landmarkSet:'mediapipe-hand-21',maskSource:'bbox'}})},
  segment(t,bmp,opt){const c=canvasOf(bmp,...fit(bmp.width,bmp.height,1024));
-  if(t.objs.fd&&opt.requireFace!==false){let n=t.objs.fd.detect(c).detections.length;
-   if(!n&&Math.max(bmp.width,bmp.height)>=900)for(const [tx,ty] of [[0,0],[.45,0],[0,.45],[.45,.45]]){const tw=bmp.width*.55,th=bmp.height*.55;n+=t.objs.fd.detect(canvasOf(bmp,...fit(tw,th,1024),tx*bmp.width,ty*bmp.height,tw,th)).detections.length;if(n)break}
-   if(!n)return []}
+  if(t.objs.fd&&opt.requireFace!==false&&!faceCandidates(t.objs.fd,bmp,true).some(d=>FV.isFace({score:d.score,again:d.score>=FV.SURE?0:lookAgain(t.objs.fd,FV.ZOOMS.map(z=>cropAround(bmp,d.box,z)),d.box),mesh:0})))return [];
   const r=t.objs.seg.segment(c),ms=(r.confidenceMasks||[]).map(maskData);try{r.close&&r.close()}catch(e){}
   if(!ms.length)return [];const W=ms[0].w,H=ms[0].h,labels=t.labels||[],out=[];
   const bg=labels.indexOf('background')>=0?labels.indexOf('background'):0;
@@ -128,7 +148,7 @@ self.onmessage=async ev=>{const m=ev.data;try{
   const t0=performance.now(),t=await LOADERS[m.task](m.files,m.options||{});t.moduleId=m.moduleId;t.version=m.version;tasks.set(m.task,t);
   post({type:'ok',job:m.job,ms:Math.round(performance.now()-t0),delegate:t.delegate,topology:t.topology||null});return}
  if(m.type==='run'){const t=tasks.get(m.task);if(!t)throw new Error('Task chưa nạp: '+m.task);const t0=performance.now();
-  const out=RUN[m.task](t,m.bitmap,m.options||{});m.bitmap.close&&m.bitmap.close();post({type:'ok',job:m.job,detections:out,ms:Math.round(performance.now()-t0),delegate:t.delegate});return}
+  const meta={},out=RUN[m.task](t,m.bitmap,m.options||{},meta);m.bitmap.close&&m.bitmap.close();post({type:'ok',job:m.job,detections:out,meta,ms:Math.round(performance.now()-t0),delegate:t.delegate});return}
  if(m.type==='unload'){const t=tasks.get(m.task);if(t){for(const o of Object.values(t.objs))try{o.close()}catch(e){}tasks.delete(m.task)}post({type:'ok',job:m.job});return}
  throw new Error('Unknown message '+m.type);
 }catch(e){post({type:'error',job:m.job,error:String(e&&e.message||e)})}};
