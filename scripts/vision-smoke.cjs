@@ -32,6 +32,8 @@ async function launch(exeDir) {
   await page.evaluate(() => window.T17SemanticUI.refreshModules());
   return { app, page };
 }
+// unsaved work would make the app ask before closing: tell it there is none
+async function closeApp(app) { const w = app.windows()[0]; if (w) await w.evaluate(() => T17ProjectHost.setDirty(false)).catch(() => {}); await app.close(); }
 async function addFile(page, file, name) {
   const b64 = fs.readFileSync(file).toString('base64');
   await page.evaluate(async ([b, n]) => { const bin = Uint8Array.from(atob(b), c => c.charCodeAt(0)); await T17App.addFiles([new File([bin], n, { type: 'image/png' })]); }, [b64, name || path.basename(file)]);
@@ -77,7 +79,7 @@ async function peakDuring(app, fn) { let peak = await memMB(app), on = true; con
     check('1. Ứng dụng chạy không có AI model (Classic Only)', /Classic Only/.test(st.pill) && st.hasResult, st.pill + ' · ' + st.msg);
     await page.evaluate(() => T17App.setApp('focus')); await page.waitForTimeout(600);
     check('   Sketch Focus vẫn chạy khi không có AI', await page.evaluate(() => !!document.querySelector('#focusStage canvas')));
-    await app.close();
+    await closeApp(app);
   }
   /* ---------- install Core packs into the portable Data folder (same as the release) ---------- */
   { const vm = new VisionManager({ root: path.join(exeDir, 'Data'), appVersion: require('../package.json').version });
@@ -313,7 +315,7 @@ async function peakDuring(app, fn) { let peak = await memMB(app), on = true; con
 
   /* ---------- 14. no Internet ---------- */
   const net1 = (await host(page, 'netStats')).value;
-  await app.close(); ({ app, page } = await launch(exeDir));
+  await closeApp(app); ({ app, page } = await launch(exeDir));
   const urls = new Set(); for (const f of netlogs.slice(0, -1)) { const t = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; for (const m of t.matchAll(/"url":"(https?|wss?):\/\/([^/"]+)/g)) urls.add(m[2]); }
   check('14. Không có request Internet khi chạy inference', net1.blocked === net0.blocked && net1.other === net0.other && net1.blocked === 0 && urls.size === 0, 'bị chặn từ cửa sổ: ' + net1.blocked + ', từ tiến trình chính: ' + net1.other + '; Chromium net-log của mọi lần chạy: ' + (urls.size ? [...urls].join(', ') : 'không có URL http/https/ws nào'));
 
@@ -332,7 +334,7 @@ async function peakDuring(app, fn) { let peak = await memMB(app), on = true; con
     const size = await page.evaluate(() => [T17App.entry().img.naturalWidth, T17App.entry().img.naturalHeight]);
     metrics.perf.push({ mp, size, face: face.r, ocr: ocr.r, baseMB: base0, peakFaceMB: face.peak, peakOcrMB: ocr.peak, afterMB: after, unloadMs });
   }
-  await app.close();
+  await closeApp(app);
 
   /* ---------- 15. portable folder moved ---------- */
   const moved = path.join(base, 'USB', 'T17SketchStudio'); fs.mkdirSync(path.dirname(moved)); fs.renameSync(exeDir, moved); exeDir = moved;
@@ -343,7 +345,7 @@ async function peakDuring(app, fn) { let peak = await memMB(app), on = true; con
   /* ---------- Classic Only from the manager ---------- */
   r = await host(page, 'uninstallAll');
   check('   Classic Only: gỡ tất cả model, thư mục Models trống', r.ok && dirSize(path.join(exeDir, 'Data', 'Models')) === 0, r.ok ? 'gỡ ' + r.value.removed + ' module, giải phóng ' + MB(r.value.freedBytes) : r.error);
-  await app.close();
+  await closeApp(app);
 
   const failed = results.filter(x => !x.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' checks passed');

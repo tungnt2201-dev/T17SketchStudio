@@ -22,7 +22,7 @@ const MASK_COLOR={person:'#7aa2ff',hair:'#ffb35c','face-skin':'#ff7aa8','body-sk
 const OCR_MODES=[['all','All Text · toàn bộ văn bản'],['numbers','Numbers Only · số, ngày, số đo'],['alnum','Alphanumeric · mã chữ + số'],['regions','Detect Regions · chỉ vùng chữ']];
 const TEXT_TREAT=[['preserve','Preserve Text · giữ nguyên chữ (bỏ qua filter)'],['stylize','Stylize Text · vẫn vẽ nhưng giữ dễ đọc'],['hide','Hide Text · che vùng chữ (không phục hồi nền)'],['none','Không xử lý riêng']];
 const LS=k=>{try{return JSON.parse(localStorage.getItem('t17v.'+k))}catch(e){return null}},SS=(k,v)=>{try{localStorage.setItem('t17v.'+k,JSON.stringify(v))}catch(e){}};
-const U=Object.assign({modules:{},ocrMode:'all',langs:['vie','eng'],textTreat:'preserve',gpu:false,smallFaces:true,overlay:true,kinds:{face:true,landmarks:true,parts:true,text:true,object:true,hand:true,pose:true,region:true,group:true},
+const U=Object.assign({modules:{},ocrMode:'all',langs:['vie','eng'],textTreat:'preserve',gpu:false,smallFaces:true,unsureFaces:false,overlay:true,kinds:{face:true,landmarks:true,parts:true,text:true,object:true,hand:true,pose:true,region:true,group:true},
   protect:{enabled:true,faceCalm:.7,faceFeather:.5,textFeather:.25}},LS('ui')||{});
 U.kinds=Object.assign({parts:true,segment:true,animal:true},U.kinds);if(!Array.isArray(U.partSel))U.partSel=['leftEye','rightEye','leftIris','rightIris','leftBrow','rightBrow','nose','lips'];
 const saveUI=()=>SS('ui',U);
@@ -49,7 +49,7 @@ async function ensureScene(en){
 function changed(en,{rerender=true}={}){persist(en);if(App&&App.project)App.project.markDirty();renderPanel();if(rerender&&App)App.render();else drawOverlay()}
 
 /* ---------------- analysis ---------------- */
-function optionsFor(m){if(m.task==='ocr')return {mode:U.ocrMode,languages:U.langs,gpu:false};if(m.task==='face')return {smallFaces:U.smallFaces,gpu:U.gpu};return {gpu:U.gpu}}
+function optionsFor(m){if(m.task==='ocr')return {mode:U.ocrMode,languages:U.langs,gpu:false};if(m.task==='face')return {smallFaces:U.smallFaces,uncertain:U.unsureFaces,gpu:U.gpu};return {gpu:U.gpu}}
 async function analyze(){
  const en=App.entry();if(!en){App.msg('Hãy mở ảnh trước');return}
  if(!host){App.msg('Semantic Vision chỉ có trong bản desktop (Electron)');return}
@@ -61,10 +61,10 @@ async function analyze(){
    const memBefore=await renderMem();App.busy(true,'Đang phân tích: '+m.name+'…');App.msg('Semantic Vision · '+m.name+' (chạy cục bộ)…');
    const res=await Eng.run(m.id,en.img,{imageKey:en.key,options:optionsFor(m)});
    const dets=res.detections.map(d=>{if(d.kind==='text'){d.textClass=Scene.classifyText(d.text);d.name=(d.text||'Vùng chữ').slice(0,40);d.protect={enabled:U.textTreat!=='none',mode:U.textTreat,amount:1}}
-    else if(d.kind==='face')d.name='Khuôn mặt';else d.name=d.name||LABEL_VI[d.label]||d.label;return d});
+    else if(d.kind==='face')d.name=d.label==='face-uncertain'?'Khuôn mặt (chưa chắc)':'Khuôn mặt';else d.name=d.name||LABEL_VI[d.label]||d.label;return d});
    const st=Scene.mergeAnalysis(scene,{moduleId:m.id,version:res.version,ms:res.ms,loadMs:res.loadMs,options:optionsFor(m),topology:res.topology},dets);
    const memAfter=await renderMem();if(memBefore&&memAfter&&!res.cached&&res.loadMs)SS('ram.'+m.id,Math.max(0,memAfter-memBefore));
-   report.push(m.name+': '+res.detections.length+' kết quả · '+(res.cached?'cache':(res.loadMs?'nạp '+res.loadMs+' ms + ':'')+res.ms+' ms')+(st.kept?' · giữ '+st.kept+' chỉnh sửa tay':'')+(st.skipped?' · bỏ '+st.skipped+' trùng':''));
+   report.push(m.name+': '+res.detections.length+' kết quả'+(res.meta&&res.meta.uncertain?(U.unsureFaces?' (':' · đã bỏ ')+res.meta.uncertain+' vùng chưa chắc'+(U.unsureFaces?')':''):'')+' · '+(res.cached?'cache':(res.loadMs?'nạp '+res.loadMs+' ms + ':'')+res.ms+' ms')+(st.kept?' · giữ '+st.kept+' chỉnh sửa tay':'')+(st.skipped?' · bỏ '+st.skipped+' trùng':''));
   }
   lastReport=report.join('\n');App.msg('Semantic Vision xong · '+report.join(' · '));
  }catch(e){lastReport=(e.cancelled?'Đã hủy phân tích':'Lỗi: '+e.message);App.msg('Semantic Vision · '+lastReport);if(e.code==='dependency'||e.code==='disabled')lastReport+=' — hãy mở AI Module Manager.'}
@@ -182,7 +182,7 @@ function renderPanel(note){
    '<div class="sv-row">'+langs.map(l=>{const c=(l.config&&l.config.language)||'';return '<label class="sv-chk"><input type="checkbox" data-lang="'+esc(c)+'"'+(U.langs.includes(c)?' checked':'')+'>'+esc(c)+'</label>'}).join('')+'</div>'+
    '<div class="sv-t2">Khi dựng tranh, vùng chữ sẽ:</div><select class="sv-in" data-u="textTreat">'+TEXT_TREAT.map(([v,t])=>'<option value="'+v+'"'+(U.textTreat===v?' selected':'')+'>'+t+'</option>').join('')+'</select>'+
    (sc&&sc.objects.some(o=>o.kind==='text')?'<button class="sv-btn sm" data-sv="applyTreat">Áp dụng cho mọi vùng chữ</button>':'')+'</div>')}
- h.push('<div class="sv-sec"><label class="sv-chk"><input type="checkbox" data-u="smallFaces"'+(U.smallFaces?' checked':'')+'>Tìm cả mặt nhỏ (quét thêm 4 ô, chậm hơn)</label><label class="sv-chk"><input type="checkbox" data-u="gpu"'+(U.gpu?' checked':'')+'>Dùng GPU nếu có (tự quay về CPU)</label></div>');
+ h.push('<div class="sv-sec"><label class="sv-chk"><input type="checkbox" data-u="smallFaces"'+(U.smallFaces?' checked':'')+'>Tìm cả mặt nhỏ (quét thêm 4 ô, chậm hơn)</label><label class="sv-chk" title="Bình thường app bỏ các vùng nhìn thoáng qua giống khuôn mặt nhưng kiểm tra lại thì không chắc. Bật khi app bỏ sót một khuôn mặt thật."><input type="checkbox" data-u="unsureFaces"'+(U.unsureFaces?' checked':'')+'>Hiện cả khuôn mặt chưa chắc</label><label class="sv-chk"><input type="checkbox" data-u="gpu"'+(U.gpu?' checked':'')+'>Dùng GPU nếu có (tự quay về CPU)</label></div>');
  h.push('<div class="sv-actions">'+(running?'<button class="sv-btn warn" data-sv="cancel">Hủy phân tích</button>':'<button class="sv-btn pri" data-sv="analyze"'+(en&&an.some(usable)?'':' disabled')+'>'+icon('scan')+(sc&&sc.analyses.length?'Phân tích lại (giữ chỉnh sửa tay)':'Analyze Image')+'</button>')+'</div>');
  if(lastReport)h.push('<pre class="sv-report">'+esc(lastReport)+'</pre>');
  if(sc){

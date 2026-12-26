@@ -1,4 +1,4 @@
-# T17 Sketch Studio v0.16
+# T17 Sketch Studio v0.17
 
 **Offline photo stylisation tool · 18 styles in 4 medium groups + Sketch Focus + Semantic Vision + Image Harvester + Smart Scan + Doc Compose + Photo Grade + PDF Studio · Windows portable · JavaScript + Canvas**
 
@@ -195,7 +195,7 @@ The window follows the layout of a photo editor:
   it; **Preset** resets all of them, **Biến thể nét** re-randomises stroke placement.
 - **Before/after**: a draggable split line over the image. **Gallery** renders all styles side by side.
 - Zoom with the mouse wheel or the buttons; pan with the hand tool, Space+drag or the middle mouse button.
-- Export renders again at full resolution (up to 4000px on the long side, or 2400/1600px) as PNG/JPG/WebP;
+- Export renders again at full resolution (up to 4000px on the long side, or 2400/1600px; the 6000px option needs about 4 GB of free memory and 30–60 s) as PNG/JPG/WebP;
   batch export processes every open photo.
 
 | Shortcut | Action |
@@ -238,7 +238,7 @@ This is **classical offline image stylization** (blurs, edge detection, tonal ma
    - Outside: keep original, blur, fade, desaturate, brightness.
 5. Pick PNG / JPG / WebP and click **Xuất ảnh**. The file is named `originalname_sketch-focus_style_timestamp.ext`.
 
-The preview is rendered at 600 / 900 / 1400 px (selectable). Export re-renders at the original resolution, capped at 3000 px on the longest side to keep memory use reasonable. With an empty mask the whole photo gets the outer treatment.
+The preview is rendered at 600 / 900 / 1400 px (selectable). Export re-renders at the original resolution, capped at 4000 px on the longest side to keep memory use reasonable. With an empty mask the whole photo gets the outer treatment.
 
 ### Styles (inside the mask)
 
@@ -300,6 +300,10 @@ The current version ships no OpenCV and needs no backend. If OpenCV.js is added 
 - A `.t17proj` is a plain ZIP: `project.json` (Studio style + settings, Sketch Focus layers/masks/filters/transitions, Semantic Vision regions and protection settings, Smart Scan job + OCR text, and the undo history of every editor) plus `images/` with the original photos byte for byte. The originals on disk are never changed, and the project still opens if they were moved.
 - Default folder: `Documents\T17 Sketch Studio\Projects` (the dialog lets you pick any folder). The title bar shows `●` while there are unsaved changes; closing the window then asks Save / Don't save / Cancel.
 - Code: `project.js` (format, ZIP writer/reader with CRC checks), `electron/project-main.cjs` (dialogs, atomic write, recent list, close guard). Test: `xvfb-run -a node scripts/project-smoke.cjs <photo>`.
+
+### Autosave and crash recovery (new in v0.17)
+
+While there are unsaved changes the desktop app keeps a copy in its own recovery folder (`electron/recovery.cjs`): a few seconds after you pause, and at least once a minute while you work. Photos and PDFs are written once, then only the state. After a crash or a power cut the next start offers to restore it. Your `.t17proj` file is never touched; saving, discarding or closing normally removes the copy. Test: `xvfb-run -a node scripts/recovery-smoke.cjs <photo>`.
 
 ## Responsiveness and undo history (new in v0.8)
 

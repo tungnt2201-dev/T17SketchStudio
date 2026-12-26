@@ -4,9 +4,10 @@
 'use strict';
 const { app, ipcMain, dialog } = require('electron');
 const fs = require('node:fs'); const path = require('node:path');
+const { RecoveryStore } = require('./recovery.cjs');
 
 const EXT = 't17proj', MAX_BYTES = 2 * 1024 ** 3, RECENT_MAX = 12;
-let getWin = () => null, dirty = false, closing = false;
+let getWin = () => null, dirty = false, closing = false, store = null;
 
 function defaultDir() {
   const d = path.join(app.getPath('documents'), 'T17 Sketch Studio', 'Projects');
@@ -66,17 +67,32 @@ const H = {
     const r = await dialog.showMessageBox(getWin(), { type: 'warning', title: o.title || 'T17 Sketch Studio', message: o.message || 'Có thay đổi chưa lưu', detail: o.detail || '', buttons: ['Lưu', 'Không lưu', 'Hủy'], defaultId: 0, cancelId: 2, noLink: true });
     return r.response;
   },
+  // crash recovery (recovery.cjs)
+  autosave: o => store.save(o || {}),
+  autosaveClear() { store.clear(); return true; },
+  recoveryList: () => store.list(),
+  recoveryLoad: id => store.load(id),
+  recoveryDrop(id) { store.drop(id); return true; },
   closeNow() { closing = true; const w = getWin(); if (w && !w.isDestroyed()) w.close(); return true; }
 };
 
 function setup(winGetter) {
-  getWin = winGetter;
+  getWin = winGetter; store = new RecoveryStore(path.join(app.getPath('userData'), 'recovery')); store.startBeat();
   for (const [k, fn] of Object.entries(H)) ipcMain.handle('project:' + k, async (_e, ...args) => {
     try { return { ok: true, value: await fn(...args) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
   });
 }
+// The page process died (out of memory, driver fault): keep its last autosave and start the page again, which offers it.
+let lastCrash = 0;
+function onPageGone(win, details) {
+  if (details.reason === 'clean-exit' || win.isDestroyed()) return;
+  store.rotate(); dirty = false; const again = Date.now() - lastCrash < 20000; lastCrash = Date.now();
+  if (!again) win.webContents.reload(); // crashing right after a reload: do not loop
+}
 // The window asks before closing with unsaved work: Save (the page saves, then closes), Don't save, Cancel.
 function guardClose(win) {
+  win.webContents.on('render-process-gone', (_e, d) => onPageGone(win, d));
+  win.on('closed', () => { try { store.clear(); } catch (e) { /* offered again at the next start */ } }); // closed normally: saved or discarded
   win.on('close', e => {
     if (closing || !dirty) return;
     e.preventDefault();

@@ -124,7 +124,7 @@ const { site } = require('../tests/harvester-site.cjs');
   console.log('JS-rendered page images:', jsImgs);
   await page.screenshot({ path: path.join(out, 'harvester-js.png') });
   console.log('sessions in history:', sessions);
-  await app.close();
+  await page.evaluate(() => T17ProjectHost.setDirty(false)); await app.close();
   s.server.close();
   console.log('SMOKE OK');
 })().catch(e => { console.error('SMOKE FAILED', e); process.exit(1); });

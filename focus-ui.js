@@ -8,7 +8,7 @@
 (function(){
 'use strict';
 const Mask=window.T17FocusMask,FR=window.T17FocusRender,FL=window.T17FocusLayers;
-const EXPORT_MAX=3000,HISTORY=200,H=window.T17History;
+const EXPORT_MAX=4000,HISTORY=200,H=window.T17History;
 
 // ---------- icons (inline SVG, 24px grid, stroke = currentColor) ----------
 const P={

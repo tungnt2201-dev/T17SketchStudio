@@ -36,6 +36,17 @@ Ba module tùy chọn (cài trong AI Module Manager) cho mask chính xác theo �
 
 Với mọi vùng (không chỉ mặt/chữ) bạn chọn cách xử lý khi dựng: **Vẽ nét dịu hơn**, **Giữ nguyên ảnh gốc**, **Giữ nét đậm, dễ đọc**, **Che vùng (làm mờ)**, kèm thanh **Mức bảo vệ**. **Sketch Focus** cũng áp dụng các vùng bảo vệ này khi xem và khi xuất ảnh. **Convert to Selection** đổi mask thành đa giác (chỉ viền ngoài, không giữ lỗ thủng) để sửa tiếp bằng công cụ của Sketch Focus.
 
+### Kiểm tra lại từng khuôn mặt (v0.17)
+
+Model tìm mặt hay báo nhầm trên nền tối hoặc nhòe (đèn bokeh, nắp laptop, đồng hồ) với điểm 50–70%, ngang với mặt thật nhỏ hoặc nghiêng, nên chỉ nâng ngưỡng điểm là không đủ. Từ v0.17 mỗi vùng nghi là mặt được cắt phóng to ở hai mức và dò lại; chỉ giữ vùng được tìm thấy lần nữa ở đúng chỗ, hoặc có điểm lần đầu từ 72% (`vision/face-verify.js`).
+
+| Bộ ảnh | Báo nhầm trước → sau | Mặt thật tìm được trước → sau |
+|---|---|---|
+| Chọn ngưỡng: 700 ảnh COCO không có người, 300 ảnh WIDER FACE | 92 → 10 | 65,3% → 62,4% |
+| Kiểm tra riêng: 434 ảnh COCO, 300 ảnh WIDER FACE khác | 63 → 5 | 65,5% → 60,9% |
+
+Đổi lại, một số mặt thật rất nghiêng, bị che hoặc nhòe bị bỏ. Báo cáo ghi “đã bỏ N vùng chưa chắc”; bật **Hiện cả khuôn mặt chưa chắc** để xem lại chúng, hoặc vẽ tay bằng **＋ Mặt**. Ảnh đo chỉ dùng để đo, không nằm trong repo.
+
 ### Chi tiết khuôn mặt (Face Details, v0.6)
 
 Chọn một khuôn mặt (bấm vào khung hồng) → mục **Chi tiết khuôn mặt** trong tab Semantic:
@@ -140,6 +151,8 @@ T17SemanticApply.calmConfig(cfg, amount)         // biến thể “nét dịu�
 T17SemanticApply.composite({styled, calm, original, w, h, scene, settings})
 T17VisionEngine.run('t17.face-vision', img, {options:{smallFaces:true}})
 ```
+
+Mỗi tác vụ MediaPipe chạy trong worker riêng. Mỗi model giữ một ngữ cảnh WebGL, Chromium chỉ cho 4 ngữ cảnh trong một worker và lặng lẽ bỏ cái cũ nhất; trước v0.17 vì vậy Animal Vision, Hand Vision (và cả Face Vision) trả về 0 kết quả sau khi nhiều module đã chạy.
 
 ## 4. Định dạng gói model `.t17model`
 
