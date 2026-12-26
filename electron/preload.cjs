@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('T17Harvester', Object.freeze(H));
 // Project files (.t17proj): save / open / recent list / unsaved-changes guard
 const callP = ch => (...args) => ipcRenderer.invoke('project:' + ch, ...args);
 const P = {};
-for (const ch of ['defaultDir', 'save', 'open', 'recent', 'clearRecent', 'setDirty', 'ask', 'closeNow']) P[ch] = callP(ch);
+for (const ch of ['defaultDir', 'save', 'open', 'recent', 'clearRecent', 'setDirty', 'ask', 'closeNow', 'autosave', 'autosaveClear', 'recoveryList', 'recoveryLoad', 'recoveryDrop']) P[ch] = callP(ch);
 P.onEvent = fn => { const h = (_e, ev) => fn(ev); ipcRenderer.on('project:event', h); return () => ipcRenderer.removeListener('project:event', h); };
 contextBridge.exposeInMainWorld('T17ProjectHost', Object.freeze(P));
 

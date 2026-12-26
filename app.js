@@ -363,16 +363,18 @@ function about(){modal('<h2>T17 Sketch Studio '+F.version+'</h2><p>Công cụ ch
    A project holds the original photos (unchanged), Studio style + settings, Sketch Focus layers and masks,
    Semantic Vision regions, Smart Scan settings and OCR text, and every editor's undo history (project.js). */
 const PH=window.T17ProjectHost||null,PJ=window.T17Project;
-const Proj={path:null,name:'Chưa đặt tên',dirty:false,loading:false,saving:false,savedAt:0};
-function markDirty(){if(Proj.loading||Proj.dirty)return;if(!S.images.length&&!Proj.path&&!PdfUI.hasContent)return;Proj.dirty=true;projTitle()}
-function setClean(){Proj.dirty=false;projTitle()}
+const Proj={path:null,name:'Chưa đặt tên',rev:0,dirty:false,loading:false,saving:false,savedAt:0};
+const hasContent=()=>!!(S.images.length||PdfUI.hasContent||ComposeUI.hasContent);
+function markDirty(){if(Proj.loading)return;Proj.rev++;if(Proj.dirty)return;if(!Proj.path&&!hasContent())return;Proj.dirty=true;projTitle()}
+function setClean(){Proj.dirty=false;projTitle();Auto.clear()}
 function projTitle(){const n=(Proj.dirty?'● ':'')+Proj.name;document.title=n+' — T17 Sketch Studio';const e=$('projName');if(e){e.textContent=n;e.classList.toggle('dirty',Proj.dirty);
   e.title=(Proj.path?Proj.path:'Dự án chưa lưu')+(Proj.dirty?' · có thay đổi chưa lưu (Ctrl+S để lưu)':Proj.savedAt?' · đã lưu lúc '+new Date(Proj.savedAt).toLocaleTimeString('vi-VN'):'')}
   if(PH)PH.setDirty(Proj.dirty)}
 function newProject(){Proj.path=null;Proj.name='Chưa đặt tên';Proj.savedAt=0;setClean()}
-async function collectProject(){
+// skip(en): the caller already holds this photo's bytes (autosave), so they are not read again
+async function collectProject(skip){
   const SUI=window.T17SemanticUI,images=[],list=[];
-  for(const en of S.images){const blob=en.file||await (await fetch(en.url)).blob();images.push({name:en.name,type:blob.type||'image/png',data:new Uint8Array(await blob.arrayBuffer())});
+  for(const en of S.images){const blob=en.file||await (await fetch(en.url)).blob();images.push({id:en.id,size:blob.size,name:en.name,type:blob.type||'image/png',data:skip&&skip({id:en.id,size:blob.size})?null:new Uint8Array(await blob.arrayBuffer())});
     list.push({name:en.name,type:blob.type||'image/png',width:en.img.naturalWidth,height:en.img.naturalHeight,key:en.key||null,scene:en.scene?JSON.parse(JSON.stringify(en.scene)):null,scan:ScanUI.serializePage(en),grade:GradeUI.serializePage(en),atelier:en.atelier&&en.atelier.regions&&en.atelier.regions.length?{regions:JSON.parse(JSON.stringify(en.atelier.regions))}:null})}
   const pdf=PdfUI.serialize();
   return {files:pdf?pdf.files:[],state:{pdf:pdf&&pdf.state,app:APP_VERSION,name:Proj.name,mode:S.app==='harvest'?'studio':S.app,compose:await ComposeUI.serialize(),active:S.active,view:S.mode,images:list,
@@ -408,6 +410,9 @@ async function openProject(path){
 async function openProjectFile(file){if(!await confirmDiscard('mở dự án khác'))return;await loadProject(await file.arrayBuffer(),null,PJ.baseName(file.name))}
 async function loadProject(bytes,path,name){
   let pk;try{pk=PJ.unpack(new Uint8Array(bytes))}catch(e){msg('Không mở được dự án: '+e.message);return false}
+  return loadUnpacked(pk,path,name);
+}
+async function loadUnpacked(pk,path,name){
   const st=pk.state,SUI=window.T17SemanticUI,SC=window.T17Semantic;Proj.loading=true;busy(true,'Đang mở dự án…');
   try{
     closeAll();
@@ -427,6 +432,57 @@ async function loadProject(bytes,path,name){
   }catch(e){msg('Mở dự án lỗi: '+e.message);return false}
   finally{Proj.loading=false;setClean();busy(false)}
 }
+/* ---------------- autosave and crash recovery (desktop) ----------------
+   While there are unsaved changes the state goes to a recovery folder (electron/recovery.cjs): soon after the user
+   pauses, at least once a minute while they keep working. Photos and PDFs are written once, then only the state.
+   It never touches the user's .t17proj; saving, discarding or closing normally removes it. */
+const Auto=(()=>{
+  const TICK=3000,PAUSE=4000,MIN_GAP=15000,MAX_GAP=60000;
+  let stored=new Set(),rev=0,seen=0,changedAt=0,last=0,cost=0,running=false,any=false,warned=false;
+  const nameOf=(logical,size)=>size+'-'+logical.replace(/[^\w.-]+/g,'_').slice(-90);
+  async function save(){
+    if(!PH||running)return false;running=true;const at=Proj.rev,t=performance.now();
+    try{
+      const imgName=im=>nameOf('img'+im.id,im.size),{state,images,files}=await collectProject(im=>stored.has(imgName(im)));
+      const map={},list=[];const add=(logical,name,data)=>{map[logical]=name;if(data&&!stored.has(name))list.push({name,data})};
+      const paths=images.map((im,i)=>{const p='images/'+i;add(p,imgName(im),im.data);return p});
+      for(const f of files)add(f.name,nameOf(f.name,f.data.byteLength||f.data.length),f.data);
+      const doc=Object.assign({format:PJ.FORMAT,version:PJ.VERSION,savedAt:new Date().toISOString()},state,{images:state.images.map((x,i)=>Object.assign({},x,{file:paths[i]})),recovery:{path:Proj.path,files:map}});
+      if(!Proj.dirty)return false; // saved or discarded meanwhile
+      const keep=Object.values(map),r=await PH.autosave({doc:JSON.stringify(doc),files:list,keep});if(!r.ok)throw new Error(r.error);
+      if(r.value.missing.length){for(const n of r.value.missing)stored.delete(n);return false}
+      stored=new Set(keep);any=true;rev=at;warned=false;return true;
+    }catch(e){if(!warned)msg('Tự lưu dự phòng chưa được: '+e.message+' · hãy bấm Ctrl+S để lưu');warned=true;return false}
+    finally{last=Date.now();cost=performance.now()-t;running=false}
+  }
+  function tick(){
+    if(!Proj.dirty||Proj.loading||Proj.saving||running||!hasContent()||$('busy').classList.contains('on'))return;
+    const now=Date.now();if(Proj.rev!==seen){seen=Proj.rev;changedAt=now}
+    if(Proj.rev===rev)return;const gap=Math.max(MIN_GAP,cost*20); // big projects: at most 5% of the time
+    if(now-last>=gap&&(now-changedAt>=PAUSE||now-last>=Math.max(MAX_GAP,gap)))save();
+  }
+  function clear(){rev=Proj.rev;stored=new Set();if(PH&&(any||running))PH.autosaveClear();any=false}
+  async function restore(x){
+    const r=await PH.recoveryLoad(x.id);if(!r.ok){msg('Không khôi phục được: '+r.error);return false}
+    let pk;try{const doc=JSON.parse(r.value.doc),by=new Map(r.value.files.map(f=>[f.name,f.data])),map=doc.recovery&&doc.recovery.files||{},file=n=>by.get(map[n]);
+      pk={state:doc,file,images:doc.images.map(im=>{const data=file(im.file);if(!data)throw new Error('thiếu ảnh '+im.name);return Object.assign({},im,{data})})}}
+    catch(e){msg('Không khôi phục được: '+e.message);return false}
+    if(!await loadUnpacked(pk,x.path,x.name))return false;
+    markDirty();if(await save())await PH.recoveryDrop(x.id); // the old copy goes only once the new one is on disk
+    msg('Đã khôi phục công việc chưa lưu · bấm Ctrl+S để lưu lại');return true;
+  }
+  async function offer(){
+    if(!PH)return;const r=await PH.recoveryList(),list=r.ok?r.value:[];if(!list.length)return;
+    modal('<h2>Khôi phục công việc chưa lưu?</h2><p>Lần trước ứng dụng bị tắt đột ngột. Bản tự lưu gần nhất vẫn còn:</p><div class="recent">'+list.map((x,i)=>'<div class="recov"><div><b></b><small></small></div><button type="button" class="btn-primary" data-rec="'+i+'">Khôi phục</button><button type="button" class="btn" data-recdrop="'+i+'">Bỏ</button></div>').join('')+'</div><p class="hint">Đóng hộp này nếu muốn quyết định sau: ứng dụng sẽ hỏi lại ở lần mở tới.</p>');
+    document.querySelectorAll('.recov').forEach((row,i)=>{const x=list[i],n=x.images.length;
+      row.querySelector('b').textContent=x.name&&x.name!=='Chưa đặt tên'?x.name:x.images[0]||'Chưa đặt tên';
+      row.querySelector('small').textContent=[new Date(x.time).toLocaleString('vi-VN'),n?n+' ảnh':'',x.pages?x.pages+' trang PDF':''].filter(Boolean).join(' · ');
+      row.querySelector('[data-rec]').onclick=async()=>{ACT.closeModal();if(await confirmDiscard('khôi phục'))await restore(x)};
+      row.querySelector('[data-recdrop]').onclick=async()=>{await PH.recoveryDrop(x.id);row.remove();if(!document.querySelector('.recov'))ACT.closeModal()}});
+  }
+  if(PH)setInterval(tick,TICK);
+  return {save,clear,offer,restore};
+})();
 function recentProjects(){
   if(!PH){modal('<h2>Dự án gần đây</h2><p>Danh sách dự án gần đây chỉ có trong bản desktop. Dùng "Mở dự án…" để chọn tệp .t17proj.</p>');return}
   PH.recent().then(r=>{const list=r.ok?r.value:[];
@@ -569,11 +625,12 @@ document.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;view.class
 $('focusStage').hidden=true;document.querySelectorAll('[data-app]').forEach(b=>b.classList.toggle('active',b.dataset.app===S.app));
 buildStyles();buildControls();updateUndo();updateNeed();updateModeButtons();
 Engine.ready.then(w=>{$('engineInfo').textContent=w?'Luồng nền':'Luồng chính';msg('Sẵn sàng · mở một ảnh để bắt đầu')});
-window.T17App={project:{save:saveProject,open:openProject,load:loadProject,collect:collectProject,state:Proj,markDirty},state:S,addFiles,render,activate,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,compose:ComposeUI,grade:GradeUI,pdf:PdfUI,entry,msg,modal,busy,
+window.T17App={project:{save:saveProject,open:openProject,load:loadProject,collect:collectProject,state:Proj,markDirty,autosave:Auto.save},state:S,addFiles,render,activate,closeImage,setMode,setApp,focus:Focus,scan:ScanUI,compose:ComposeUI,grade:GradeUI,pdf:PdfUI,entry,msg,modal,busy,
   commit,cfgFor,selectStyle,scheduleRender,
   showTab:t=>{const b=document.querySelector('.tabs [data-tab="'+t+'"]');if(b)b.click()}}; // also used by Semantic Vision and UI tests
 if(window.T17SemanticUI)window.T17SemanticUI.init(window.T17App); // for automated UI tests
 if(window.T17AtelierUI)window.T17AtelierUI.init(window.T17App);
 Harvest=window.T17HarvesterUI?window.T17HarvesterUI.init({setStatus:msg,app:window.T17App}):Harvest;
+Auto.offer();
 K.syncLabels(); // menu bar <kbd> and tooltips show the user's own bindings
 })();
