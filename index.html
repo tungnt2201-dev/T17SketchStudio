@@ -48,7 +48,7 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .t17-hist .rows{overflow:auto;padding:4px}.t17-hist .row{display:flex;width:100%;gap:8px;align-items:center;justify-content:space-between;padding:6px 9px;border:0;border-radius:6px;background:none;color:inherit;text-align:left;cursor:pointer}
 .t17-hist .row:hover{background:#22324d}.t17-hist .row.cur{background:#2a4d86;color:#fff;font-weight:600;cursor:default}.t17-hist .row.fut{color:#7f8ea6;font-style:italic}.t17-hist .row small{color:#7f8ea6;flex:none}.t17-hist p{margin:10px;color:#7f8ea6}
 .projname{margin-left:10px;padding:2px 8px;border:1px solid #2a3448;border-radius:6px;font-size:12px;font-weight:500;color:#9fb0c8;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.projname.dirty{color:#ffd34d;border-color:#6b5a1e}
-.recov{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#1a2230;border:1px solid #30394b;border-radius:8px}.recov>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.recov b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.recov small{color:#8d9bb0}.recov .btn-primary,.recov .btn{flex:none;height:30px;padding:0 12px}
+.recovs{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}.recov{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#1a2230;border:1px solid #30394b;border-radius:8px}.recov>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.recov b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.recov small{color:#8d9bb0}.recov .btn-primary,.recov .btn{flex:none;height:30px;padding:0 12px}
 .recent{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}.recent button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;background:#1a2230;border:1px solid #30394b;border-radius:8px;color:#e4ebf5;cursor:pointer;text-align:left}.recent button:hover{background:#22324d}.recent button:disabled{opacity:.5;cursor:default}.recent small{color:#8a99b0;word-break:break-all}
 .btn-save{border-color:#3d5f97!important;color:#e8f0ff!important;margin-right:6px}.btn-save:hover{background:#22324d!important}
 .busy.on{display:flex}.spin{width:14px;height:14px;border:2px solid #ffffff44;border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
@@ -136,7 +136,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
 </svg>
 <div id="app">
  <nav id="menubar" aria-label="Menu">
-  <div class="brand"><img src="assets/icon.png" alt="">T17 Sketch Studio <small>v0.16</small><span id="projName" class="projname" title="Dự án chưa lưu">Chưa đặt tên</span></div>
+  <div class="brand"><img src="assets/icon.png" alt="">T17 Sketch Studio <small>v0.17</small><span id="projName" class="projname" title="Dự án chưa lưu">Chưa đặt tên</span></div>
   <div class="menu"><button>Tệp</button><div class="dd">
     <button data-act="open"><svg class="i"><use href="#i-open"/></svg>Mở ảnh hoặc PDF…<kbd>Ctrl+O</kbd></button>
     <button data-act="close" data-need="image"><svg class="i"><use href="#i-close"/></svg>Đóng ảnh<kbd>Ctrl+W</kbd></button>
@@ -216,7 +216,7 @@ body.focus .studio-only{display:none!important}body:not(.focus) .focus-only{disp
   <button class="ib focus-only" id="bFocusOrig" data-act="focusOriginal" data-need="image" data-tip="Bật/tắt xem ảnh gốc"><svg class="i"><use href="#i-eye"/></svg></button>
   <div class="spacer"></div>
   <select class="sel studio-only" id="quality" title="Độ phân giải xem trước"><option value="800">Xem trước · nhanh</option><option value="1200" selected>Xem trước · cân bằng</option><option value="1600">Xem trước · chi tiết</option></select>
-  <select class="sel studio-only" id="exportSize" title="Độ phân giải khi xuất"><option value="0">Xuất · gốc (≤ 4000px)</option><option value="2400">Xuất · 2400px</option><option value="1600">Xuất · 1600px</option></select>
+  <select class="sel studio-only" id="exportSize" title="Độ phân giải khi xuất"><option value="0">Xuất · gốc (≤ 4000px)</option><option value="6000">Xuất · lớn (≤ 6000px, cần 4 GB RAM)</option><option value="2400">Xuất · 2400px</option><option value="1600">Xuất · 1600px</option></select>
   <select class="sel" id="format" title="Định dạng"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
   <button class="ib btn-save" data-act="save" data-need="image" id="bSave" data-tip="Lưu kết quả: lưu bài đang làm thành dự án .t17proj, mở lại sửa tiếp được (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg><span>Lưu kết quả</span></button>
   <button class="btn-primary" data-act="export" data-need="image" id="bExport"><svg class="i"><use href="#i-export"/></svg><span id="bExportT">Xuất ảnh</span></button>

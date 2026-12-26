@@ -10,6 +10,11 @@ app.commandLine.appendSwitch('disable-features','SpellcheckService');
 // SharedArrayBuffer for multi-threaded WebAssembly (ONNX handwriting OCR). The window only loads the app's own
 // files and verified model packs (network is blocked), so the cross-origin isolation it normally requires adds nothing.
 app.commandLine.appendSwitch('enable-features','SharedArrayBuffer');
+// MediaPipe (faces, hands, animals…) needs WebGL even when it computes on the CPU. Newer Chromium no longer falls back
+// to software WebGL when the graphics card is missing or blocked (virtual machines, remote desktop, old drivers), and
+// recognition would fail there. "Unsafe" refers to running shaders of unknown websites: this window only runs the
+// app's own files, and the Image Harvester windows, which do open websites, have WebGL switched off.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 // registerSchemesAsPrivileged may be called only once: list every custom scheme here.
 protocol.registerSchemesAsPrivileged([...vision.privilegedSchemes,...harvester.privilegedSchemes]);
 let win=null;

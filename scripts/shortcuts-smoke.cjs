@@ -121,5 +121,5 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await page.keyboard.press('?'); const act = await page.$$eval('#ksList h3', h => h.map(x => x.textContent)); ok(act[0] && /Đang dùng/.test(act[0]) && /Harvester/.test(act[0]), 'sheet lists the current mode first: ' + act[0]);
   await page.keyboard.press('Escape');
   await page.keyboard.press('F1'); await page.waitForTimeout(300);
-  console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); await app.close(); process.exit(fails ? 1 : 0);
+  console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); await Promise.race([app.close(), new Promise(r => setTimeout(r, 5000))]); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

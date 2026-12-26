@@ -473,7 +473,7 @@ const Auto=(()=>{
   }
   async function offer(){
     if(!PH)return;const r=await PH.recoveryList(),list=r.ok?r.value:[];if(!list.length)return;
-    modal('<h2>Khôi phục công việc chưa lưu?</h2><p>Lần trước ứng dụng bị tắt đột ngột. Bản tự lưu gần nhất vẫn còn:</p><div class="recent">'+list.map((x,i)=>'<div class="recov"><div><b></b><small></small></div><button type="button" class="btn-primary" data-rec="'+i+'">Khôi phục</button><button type="button" class="btn" data-recdrop="'+i+'">Bỏ</button></div>').join('')+'</div><p class="hint">Đóng hộp này nếu muốn quyết định sau: ứng dụng sẽ hỏi lại ở lần mở tới.</p>');
+    modal('<h2>Khôi phục công việc chưa lưu?</h2><p>Lần trước ứng dụng bị tắt đột ngột. Bản tự lưu gần nhất vẫn còn:</p><div class="recovs">'+list.map((x,i)=>'<div class="recov"><div><b></b><small></small></div><button type="button" class="btn-primary" data-rec="'+i+'">Khôi phục</button><button type="button" class="btn" data-recdrop="'+i+'">Bỏ</button></div>').join('')+'</div><p class="hint">Đóng hộp này nếu muốn quyết định sau: ứng dụng sẽ hỏi lại ở lần mở tới.</p>');
     document.querySelectorAll('.recov').forEach((row,i)=>{const x=list[i],n=x.images.length;
       row.querySelector('b').textContent=x.name&&x.name!=='Chưa đặt tên'?x.name:x.images[0]||'Chưa đặt tên';
       row.querySelector('small').textContent=[new Date(x.time).toLocaleString('vi-VN'),n?n+' ảnh':'',x.pages?x.pages+' trang PDF':''].filter(Boolean).join(' · ');
