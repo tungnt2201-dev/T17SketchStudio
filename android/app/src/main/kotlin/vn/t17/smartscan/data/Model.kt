@@ -80,6 +80,7 @@ fun jobJson(j: ScanJob) = JSONObject().apply {
     put("aspect", j.aspect); put("rotate", j.rotate); put("angle", j.angle); put("skew", j.skew ?: JSONObject.NULL)
     put("crop", j.crop?.let { c -> JSONArray().apply { c.forEach { put(it) } } } ?: JSONObject.NULL)
     put("params", paramsJson(j.params))
+    if (j.curve != "auto") put("curve", j.curve)
 }
 
 fun jobOf(o: JSONObject): ScanJob {
@@ -90,6 +91,7 @@ fun jobOf(o: JSONObject): ScanJob {
         skew = if (o.isNull("skew") || !o.has("skew")) null else o.getDouble("skew"),
         crop = if (o.isNull("crop") || !o.has("crop")) null else o.getJSONArray("crop").let { a -> DoubleArray(a.length()) { a.getDouble(it) } },
         params = paramsOf(o.optJSONObject("params"), mode),
+        curve = o.optString("curve", "auto"),
     )
 }
 

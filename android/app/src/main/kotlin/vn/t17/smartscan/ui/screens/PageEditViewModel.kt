@@ -110,6 +110,7 @@ class PageEditViewModel(val docId: String, val pageId: String, private val revie
     fun angle(a: Double, done: Boolean) = live(job.copy(angle = a), done)
     fun deskew(on: Boolean) = set(job.copy(deskew = on, skew = null))
     fun aspect(a: String) = set(job.copy(aspect = a))
+    fun curve(on: Boolean) = set(job.copy(curve = if (on) "auto" else "off"))
     fun mode(m: String) = set(job.copy(mode = m, params = ScanCore.MODE.getValue(m).params))
     fun params(p: ScanParams, done: Boolean = true) = live(job.copy(params = p), done)
     fun resetParams() = set(job.copy(params = ScanCore.MODE.getValue(job.mode).params))

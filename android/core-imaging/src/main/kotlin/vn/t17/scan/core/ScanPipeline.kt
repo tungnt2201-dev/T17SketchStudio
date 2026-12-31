@@ -44,6 +44,8 @@ data class ScanJob(
     /** measured skew (set after the first run so export uses the same) */
     val skew: Double? = null,
     val crop: DoubleArray? = null,
+    /** curved pages (open book, bent sheet): auto = unroll when the top/bottom edges clearly bow | off */
+    val curve: String = "auto",
     val edits: List<ScanEdit> = emptyList(),
     val params: ScanParams = ScanCore.MODE.getValue(mode).params,
 )
@@ -54,6 +56,8 @@ class ScanMeta {
     var detected: PageDetection? = null
     var quad: List<Pt>? = null
     var paper: Double? = null
+    /** bow of the curved page's edges that was unrolled (fraction of the edge length), null = flat */
+    var curved: Double? = null
     var inverted = false
     var content = 0.0
     var skew = 0.0
@@ -122,7 +126,7 @@ object ScanCore {
         var meta = ScanMeta()
         val t = longArrayOf(System.currentTimeMillis())
         val t0 = t[0]
-        fun key1(q: Any?, sk: Double?): String = listOf(limit, q?.let { qs(it) }, job.aspect, job.rotate, if (job.deskew) sk else 0, job.angle,
+        fun key1(q: Any?, sk: Double?): String = listOf(limit, q?.let { qs(it) }, job.aspect, job.curve, job.rotate, if (job.deskew) sk else 0, job.angle,
             p.flatten, p.crease, p.colour == "blueprint", p.colour == "colour" && p.clean < .25).joinToString("|")
         val k1 = key1(job.quad ?: if (job.autoCrop) "auto" else null, job.skew)
         var flat: Raster
@@ -145,7 +149,12 @@ object ScanCore {
                     val q = quad.map { pt(it[0] * src.width, it[1] * src.height) }
                     val os = Geometry.quadSize(q, job.aspect, limit, src.width, src.height)
                     meta.paper = os.paper
-                    Geometry.warpPerspective(src, q, os.w, os.h)
+                    val curve = if (job.curve == "off") null else try { PageCurve.estimate(src, q) } catch (e: OutOfMemoryError) { null }
+                    if (curve != null && !curve.isStraight) {
+                        meta.curved = (curve.sag() * 1000).roundToInt() / 1000.0
+                        val (cw, ch) = PageCurve.size(os, curve)
+                        PageCurve.warp(src, q, curve, cw, ch)
+                    } else Geometry.warpPerspective(src, q, os.w, os.h)
                 } else {
                     val (W, H) = Raster2.fitLimit(src.width, src.height, limit)
                     Raster2.resize(src, W, H)

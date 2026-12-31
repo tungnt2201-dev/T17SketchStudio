@@ -192,6 +192,13 @@ private fun CropControls(vm: PageEditViewModel) {
         Text("Tự nắn thẳng dòng chữ", Modifier.weight(1f))
         Switch(j.deskew, vm::deskew)
     }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Làm phẳng trang cong (sách, giấy cong)")
+            Text("Tự nhận ra mép trên / dưới bị cong rồi trải phẳng trang", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(j.curve != "off", vm::curve, Modifier.testTag("curveSwitch"))
+    }
     Text("Khổ trang", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("auto" to "Tự động", "a4" to "A4", "letter" to "Letter", "legal" to "Legal", "free" to "Theo góc kéo").forEach { (k, t) ->
