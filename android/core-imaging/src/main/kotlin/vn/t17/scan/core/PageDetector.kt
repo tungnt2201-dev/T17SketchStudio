@@ -22,7 +22,45 @@ object PageDetector {
 
     private class Cand(val q: List<Pt>, val score: Double, val rect: Double, val a: Double, val tb: Int, val contrast: Double)
 
-    fun detect(im: Raster, workSize: Int = 420): PageDetection {
+    /**
+     * [hint] = the page found by the corner model (app's ml module), when it ran. The model knows which sheet
+     * is the page (stacked white sheets, a laptop beside it); the edges place its corners exactly.
+     */
+    fun detect(im: Raster, workSize: Int = 420, hint: ModelQuad? = null, useModel: Boolean = true): PageDetection {
+        val own = detectOwn(im, workSize)
+        @Suppress("NAME_SHADOWING")
+        val hint = hint ?: if (useModel) model?.let { m -> try { m(im) } catch (e: Throwable) { null } } else null
+        if (hint == null || hint.confidence < HINT_MIN) return own
+        // same page: keep the edge result (pixel exact), now sure of it
+        if (!own.isFull && quadGap(own.quad, hint.quad) < .02) return own.copy(confidence = max(own.confidence, round2(.6 + .39 * hint.confidence)), method = own.method + "+model")
+        val snapped = snapEdges(im, hint.quad, lenient = true)?.takeIf { quadGap(it, hint.quad) < .02 }
+        val mq = snapped ?: hint.quad
+        // near miss: the model's corners are a little coarse; when our own quad lies on four real edges and the
+        // edges like it at least as much, it was right and the model off (a corner hidden, a 4K photo)
+        if (!own.isFull && quadGap(own.quad, hint.quad) < .14) {
+            val eq = try { EdgeQuad(im, 420) } catch (e: OutOfMemoryError) { null }
+            if (eq != null) {
+                val so = eq.score(own.quad.map { pt(it[0] * eq.w, it[1] * eq.h) })
+                val sm = eq.score(mq.map { pt(it[0] * eq.w, it[1] * eq.h) })
+                if (so.minSide >= .7 && so.score >= sm.score || so.minSide >= .4 && so.score >= sm.score * 1.5) return own.copy(method = own.method + "+checked")
+            }
+        }
+        return PageDetection(mq.map { pt(clamp(it[0], 0.0, 1.0), clamp(it[1], 0.0, 1.0)) },
+            round2(clamp(.35 + .6 * hint.confidence, .05, .95)), if (snapped != null) "model+snap" else "model")
+    }
+
+    /** The corner model, set by the app when it can run (null in JVM tests and on phones where it fails). */
+    @Volatile var model: ((Raster) -> ModelQuad?)? = null
+
+    /** Trust the model from this confidence on. */
+    const val HINT_MIN = .35
+
+    /** Largest corner distance between two normalised quads (same corner order). */
+    fun quadGap(a: List<Pt>, b: List<Pt>): Double = (0 until 4).minOf { s -> (0 until 4).maxOf { hypot(a[(it + s) % 4][0] - b[it][0], a[(it + s) % 4][1] - b[it][1]) } }
+
+    private fun round2(v: Double) = (v * 100).roundToInt() / 100.0
+
+    private fun detectOwn(im: Raster, workSize: Int): PageDetection {
         val (w, h) = Raster2.fitLimit(im.width, im.height, workSize)
         val sm = Raster2.resize(im, w, h)
         val d = sm.px
@@ -179,7 +217,7 @@ object PageDetector {
      * Sub-pixel refinement at higher resolution: along each side, find the strongest step of the
      * paper/table contrast on the normal, then fit a robust line through those points.
      */
-    fun snapEdges(im: Raster, quadN: List<Pt>): List<Pt>? {
+    fun snapEdges(im: Raster, quadN: List<Pt>, lenient: Boolean = false): List<Pt>? {
         val (w, h) = Raster2.fitLimit(im.width, im.height, 1100)
         val sm = Raster2.resize(im, w, h)
         val d = sm.px
@@ -229,7 +267,12 @@ object PageDetector {
                 }
                 if (!bo.isNaN() && best > 6) pts.add(pt(px + nx * bo, py + ny * bo))
             }
-            if (pts.size < 12) return null
+            if (pts.size < 12) {
+                // lenient (model corners): a side without a clear edge keeps its own line
+                if (!lenient) return null
+                lines.add(Geometry.fitLine(listOf(a, b)))
+                continue
+            }
             var ln = Geometry.fitLine(pts)
             for (iter in 0 until 2) {
                 val res = pts.map { abs((it[0] - ln.p[0]) * ln.d[1] - (it[1] - ln.p[1]) * ln.d[0]) }

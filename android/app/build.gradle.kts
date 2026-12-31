@@ -10,13 +10,14 @@ val ksFile = System.getenv("T17_KEYSTORE")?.let { file(it) }?.takeIf { it.isFile
 android {
     namespace = "vn.t17.smartscan"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "vn.t17.smartscan"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.4.0"
+        versionCode = 8
+        versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -82,6 +83,7 @@ dependencies {
     implementation(project(":ocr"))
     implementation(project(":pdf-editor"))
     implementation(project(":export"))
+    implementation(project(":docquad"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

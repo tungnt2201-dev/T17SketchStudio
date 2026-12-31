@@ -20,6 +20,8 @@ class CornerBench {
         val dirs = System.getProperty("t17.cornerBench")?.split(':')?.filter { it.isNotBlank() }?.map(::File) ?: emptyList()
         assumeTrue("no corner bench data", dirs.isNotEmpty())
         val limit = System.getProperty("t17.cornerBench.every")?.toIntOrNull() ?: 1
+        // raw DocQuadNet outputs dumped next to the data (<model dir>/<set>/<file>.bin, 5 x 64 x 64 float32 LE)
+        val model = System.getProperty("t17.cornerBench.model")?.let(::File)
         val rows = ArrayList<Row>()
         for (dir in dirs) {
             val idx = JSONArray(File(dir, "index.json").readText())
@@ -30,7 +32,8 @@ class CornerBench {
                 val c = o.getJSONArray("corners")
                 val truth = (0 until 4).map { pt(c.getJSONArray(it).getDouble(0) / im.width, c.getJSONArray(it).getDouble(1) / im.height) }
                 val t0 = System.currentTimeMillis()
-                val det = PageDetector.detect(im)
+                val hint = model?.let { m -> File(m, dir.name + "/" + o.getString("file") + ".bin").takeIf { it.isFile }?.let { readHint(it, im) } }
+                val det = PageDetector.detect(im, hint = hint)
                 val ms = System.currentTimeMillis() - t0
                 val px = { q: List<Pt> -> q.map { pt(it[0] * im.width, it[1] * im.height) } }
                 val iou = if (det.isFull) iou(px(PageDetector.FULL.quad), px(truth)) else iou(px(det.quad), px(truth))
@@ -53,6 +56,13 @@ class CornerBench {
         val report = lines.joinToString("\n")
         println(report)
         File(out, "summary.txt").writeText(report + "\n")
+    }
+
+    private fun readHint(f: File, im: Raster): ModelQuad {
+        val bb = java.nio.ByteBuffer.wrap(f.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        val all = FloatArray(bb.remaining()).also { bb.get(it) }
+        val n = DocQuad.OUT * DocQuad.OUT
+        return DocQuad.decode(all.copyOfRange(0, 4 * n), all.copyOfRange(4 * n, 5 * n), DocQuad.box(im.width, im.height))
     }
 
     private fun cornerErr(a: List<Pt>, b: List<Pt>): Double {

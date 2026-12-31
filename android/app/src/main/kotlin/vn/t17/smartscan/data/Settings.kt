@@ -33,6 +33,8 @@ class Settings(context: Context) {
     val dynamicColor = Pref("dynamicColor", false)
     val defaultMode = Pref("defaultMode", "document")
     val ocrEngine = Pref("ocrEngine", "auto")
+    /** Page corners: the corner model picks the sheet, the edges place the corners. */
+    val aiCorners = Pref("aiCorners", true)
     /** OCR layout: auto (a ruled table becomes a Markdown table) | text | table */
     val ocrLayout = Pref("ocrLayout", "auto")
     val jpegQuality = Pref("jpegQuality", 88)

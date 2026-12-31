@@ -32,4 +32,4 @@ rootProject.name = "T17SmartScan"
 
 include(":core-imaging", ":ocr-engine")
 val jvmOnly = providers.gradleProperty("jvmOnly").orNull == "true"
-if (!jvmOnly) include(":camera", ":enhance", ":ocr", ":pdf-editor", ":export", ":app")
+if (!jvmOnly) include(":camera", ":enhance", ":ocr", ":pdf-editor", ":export", ":docquad", ":app")

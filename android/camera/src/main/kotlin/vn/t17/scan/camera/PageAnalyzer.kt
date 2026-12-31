@@ -32,7 +32,7 @@ class PageAnalyzer(private val onQuad: (LiveQuad?) -> Unit) : ImageAnalysis.Anal
             last = now
             val small = downscale(image, 320)
             val up = Raster2.rotate90(small, image.imageInfo.rotationDegrees / 90)
-            val det = PageDetector.detect(up, workSize = 320)
+            val det = PageDetector.detect(up, workSize = 320, useModel = false)
             if (det.isFull || det.confidence < .45) { prev = null; onQuad(null); return }
             val p = prev
             val moved = if (p == null) 1.0 else (0 until 4).maxOf { hypot(det.quad[it][0] - p[it][0], det.quad[it][1] - p[it][1]) }

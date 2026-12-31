@@ -141,6 +141,11 @@ fun SettingsScreen(back: () -> Unit) {
                 Text("Chế độ làm sạch mặc định", style = MaterialTheme.typography.labelLarge)
                 Choice(s.defaultMode, ScanCore.MODES.map { it.id to it.vi })
             }
+            item {
+                Toggle("Lấy góc trang bằng AI (chạy trên máy)", s.aiCorners)
+                Text("Mô hình nhỏ nhận ra đúng tờ giấy cần quét (kể cả giấy nằm chồng trên giấy trắng khác), rồi app nắn góc theo mép thật.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             item { Toggle("Tự chụp khi khung trang đứng yên", s.autoCapture) }
             item { Toggle("Mở màn Xem lại (bộ lọc, Smart Cut) ngay sau khi chụp / nhập", s.reviewCorners) }
             item {
@@ -211,6 +216,8 @@ private const val LICENSES = """• Tesseract OCR + tessdata_fast (vie, eng): Ap
 • Tesseract4Android (adaptech-cz): Apache-2.0
 • VietOCR (pbcquoc/vietocr), mô hình vgg_transformer: Apache-2.0
 • ONNX Runtime: MIT
+• ncnn (Tencent): BSD-3-Clause
+• DocQuadNet-256, mô hình lấy góc trang của MakeACopy (Christian Kierdorf): Apache-2.0. Trọng số được chuyển sang fp16 cho app này.
 • PdfBox-Android (TomRoush), Apache PDFBox: Apache-2.0
 • AndroidX, Jetpack Compose, CameraX, Material 3: Apache-2.0
 • Reorderable (Calvin-LL): Apache-2.0
