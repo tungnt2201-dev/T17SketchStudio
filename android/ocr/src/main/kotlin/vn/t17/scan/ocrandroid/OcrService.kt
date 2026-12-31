@@ -16,6 +16,7 @@ import vn.t17.scan.ocr.ModelPacks
 import vn.t17.scan.ocr.OcrEngine
 import vn.t17.scan.ocr.OcrPage
 import vn.t17.scan.ocr.OcrPipeline
+import vn.t17.scan.ocr.TableReader
 import java.io.File
 import kotlin.math.max
 
@@ -66,20 +67,34 @@ class OcrService(private val context: Context) {
     /**
      * Reads one page. [onProgress] (line, lines). Runs on a background thread; cancel the coroutine to stop.
      */
-    suspend fun read(page: File, choice: String, mode: String?, onProgress: (Int, Int) -> Unit = { _, _ -> }): OcrPage = withContext(Dispatchers.Default) {
-        val engineId = resolve(choice, mode)
-        val img: Raster = Bitmaps.decodeRaster(page, 2600)
+    suspend fun read(page: File, choice: String, mode: String?, layout: String = LAYOUT_AUTO, onProgress: (Int, Int) -> Unit = { _, _ -> }): OcrPage = withContext(Dispatchers.Default) {
+        var engineId = resolve(choice, mode)
+        val img0: Raster = Bitmaps.decodeRaster(page, 2600)
         lock.withLock {
             val ctx = currentCoroutineContext()
+            val cancelled = { !ctx.isActive }
+            // printed pages: turned upright first (a page photographed sideways), then a ruled table is read
+            // cell by cell into Markdown (Tesseract: tables are printed)
+            val printed = engineId == TESSERACT || layout == LAYOUT_TABLE
+            var turn = 0
+            var img = img0
+            if (printed && layout != LAYOUT_TEXT) {
+                val tess = try { open(TESSERACT) } catch (e: OutOfMemoryError) { close(); System.gc(); open(TESSERACT) }
+                turn = TableReader.upright(img0, tess, cancelled)
+                if (turn != 0) img = Raster2.rotate90(img0, turn)
+                val t = TableReader.read(img, tess, OcrPipeline.Options(minConfidence = .2, onLine = onProgress, cancelled = cancelled))
+                if (t != null) return@withContext OcrPage.fromReading(TableReader.turnBack(t, turn), TESSERACT, label(TESSERACT), .6)
+                if (layout == LAYOUT_TABLE) engineId = TESSERACT
+            }
             val eng = try { open(engineId) } catch (e: OutOfMemoryError) { close(); System.gc(); open(engineId) }
             val tess = engineId == TESSERACT
             val opts = OcrPipeline.Options(
                 layout = if (tess) "page" else "lines",
                 minConfidence = if (tess) .2 else .05,
                 minLineConf = if (tess) 0.0 else .4,
-                onLine = onProgress, cancelled = { !ctx.isActive },
+                onLine = onProgress, cancelled = cancelled,
             )
-            val r = OcrPipeline.recognizePage(img, eng, opts)
+            val r = TableReader.turnBack(OcrPipeline.recognizePage(img, eng, opts), turn)
             OcrPage.fromReading(r, engineId, label(engineId), if (tess) .6 else .8)
         }
     }
@@ -95,6 +110,10 @@ class OcrService(private val context: Context) {
     companion object {
         const val AUTO = "auto"
         const val TESSERACT = "tesseract"
+        /** layout: find a table when there is one / plain lines of text / always look for a table */
+        const val LAYOUT_AUTO = "auto"
+        const val LAYOUT_TEXT = "text"
+        const val LAYOUT_TABLE = "table"
         @Suppress("unused") fun rotate(r: Raster, k: Int) = Raster2.rotate90(r, k)
     }
 }

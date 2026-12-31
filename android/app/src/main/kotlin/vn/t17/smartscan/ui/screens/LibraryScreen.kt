@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CallMerge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
@@ -153,7 +154,10 @@ fun LibraryScreen(openDoc: (String) -> Unit, openCamera: () -> Unit, openPdfTool
                                 snack.showSnackbar("Đã gộp ${list.size} tài liệu vào \"${first.name}\"")
                             }
                         }) { Icon(Icons.Default.CallMerge, "Gộp tài liệu") }
-                        IconButton({ confirmDelete = true }) { Icon(Icons.Default.Delete, "Xóa") }
+                        IconButton({ selected = if (selected.size == docs.size) emptySet() else docs.map { it.id }.toSet() }, Modifier.testTag("selectAll")) {
+                            Icon(Icons.Default.SelectAll, if (selected.size == docs.size) "Bỏ chọn tất cả" else "Chọn tất cả")
+                        }
+                        IconButton({ confirmDelete = true }, Modifier.testTag("deleteSelected")) { Icon(Icons.Default.Delete, "Xóa") }
                     },
                     scrollBehavior = scroll,
                 )

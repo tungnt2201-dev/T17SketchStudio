@@ -3,7 +3,8 @@ package vn.t17.smartscan.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -37,6 +39,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -61,41 +65,59 @@ val MODE_SHORT = mapOf(
 
 /**
  * The original photo with the page outline (Smart Cut): drag a corner to move it, with a magnifier of the
- * corner being moved shown away from the finger.
+ * corner being moved shown away from the finger. Two fingers (or a double tap) zoom into the photo to place a
+ * corner exactly; zoomed in, one finger off the corners moves the photo.
  */
 @Composable
 fun CornerEditor(source: File?, corners: List<Pt>, onDrag: (Int, Double, Double) -> Unit, onDragEnd: () -> Unit, modifier: Modifier = Modifier) {
-    val bmp by produceState<Bitmap?>(null, source, source?.lastModified()) { value = source?.let { withContext(Dispatchers.IO) { runCatching { Bitmaps.decode(it, 1600) }.getOrNull() } } }
+    val bmp by produceState<Bitmap?>(null, source, source?.lastModified()) { value = source?.let { withContext(Dispatchers.IO) { runCatching { Bitmaps.decode(it, if (Runtime.getRuntime().maxMemory() >= 256L shl 20) 2400 else 1600) }.getOrNull() } } }
     val b = bmp ?: run { Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+    val img = remember(b) { b.asImageBitmap() }
     val grab = with(LocalDensity.current) { 44.dp.toPx() }
     val primary = MaterialTheme.colorScheme.primary
-    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val zoom = remember(source) { ZoomState() }
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
         val bw = constraints.maxWidth.toFloat(); val bh = constraints.maxHeight.toFloat()
         val s = min(bw / b.width, bh / b.height)
         val iw = b.width * s; val ih = b.height * s
         val ox = (bw - iw) / 2; val oy = (bh - ih) / 2
         var active by remember { mutableIntStateOf(-1) }
-        Image(b.asImageBitmap(), "Ảnh gốc", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        Canvas(Modifier.fillMaxSize().testTag("cropCanvas").pointerInput(b, corners.size) {
-            detectDragGestures(
-                onDragStart = { o ->
+        var finger by remember { mutableStateOf(Offset.Zero) }
+        Image(img, "Ảnh gốc", Modifier.fillMaxSize().zoomed(zoom), contentScale = ContentScale.Fit)
+        Canvas(Modifier.fillMaxSize().testTag("cropCanvas")
+            .pointerInput(b, corners.size) {
+                // one finger on a corner moves the corner (zoom gestures below see it consumed)
+                awaitEachGesture {
+                    zoom.size = size
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     var best = -1; var bd = grab
-                    corners.forEachIndexed { i, p -> val d = hypot(ox + p[0].toFloat() * iw - o.x, oy + p[1].toFloat() * ih - o.y); if (d < bd) { bd = d; best = i } }
-                    active = best
-                },
-                onDrag = { ch, _ ->
-                    if (active >= 0) {
-                        ch.consume()
-                        onDrag(active, ((ch.position.x - ox) / iw).toDouble(), ((ch.position.y - oy) / ih).toDouble())
+                    corners.forEachIndexed { i, p ->
+                        val d = (zoom.toScreen(Offset(ox + p[0].toFloat() * iw, oy + p[1].toFloat() * ih)) - down.position).getDistance()
+                        if (d < bd) { bd = d; best = i }
                     }
-                },
-                onDragEnd = { if (active >= 0) onDragEnd(); active = -1 },
-                onDragCancel = { if (active >= 0) onDragEnd(); active = -1 },
-            )
-        }) {
-            val q = corners.map { Offset(ox + it[0].toFloat() * iw, oy + it[1].toFloat() * ih) }
+                    if (best < 0) return@awaitEachGesture
+                    active = best; finger = down.position
+                    down.consume()
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        if (ev.changes.count { it.pressed } >= 2) break
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        ch.consume()
+                        finger = ch.position
+                        val c = zoom.toContent(ch.position)
+                        onDrag(active, ((c.x - ox) / iw).toDouble(), ((c.y - oy) / ih).toDouble())
+                    }
+                    active = -1
+                    onDragEnd()
+                }
+            }
+            .zoomGestures(zoom)) {
+            // outline and handles: in screen space, so they keep their size when zoomed
+            val q = corners.map { zoom.toScreen(Offset(ox + it[0].toFloat() * iw, oy + it[1].toFloat() * ih)) }
+            val frame = androidx.compose.ui.geometry.Rect(zoom.toScreen(Offset(ox, oy)), zoom.toScreen(Offset(ox + iw, oy + ih)))
             val outline = Path().apply { moveTo(q[0].x, q[0].y); q.drop(1).forEach { lineTo(it.x, it.y) }; this.close() }
-            val shade = Path().apply { addRect(androidx.compose.ui.geometry.Rect(ox, oy, ox + iw, oy + ih)); addPath(outline); fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd }
+            val shade = Path().apply { addRect(frame); addPath(outline); fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd }
             drawPath(shade, Color.Black.copy(alpha = .45f))
             drawPath(outline, primary, style = Stroke(width = 3.dp.toPx()))
             q.forEachIndexed { i, p ->
@@ -104,15 +126,16 @@ fun CornerEditor(source: File?, corners: List<Pt>, onDrag: (Int, Double, Double)
             }
             if (active >= 0) {
                 val p = q[active]
-                val r = 56.dp.toPx(); val zoom = 3f
-                val c = Offset(if (p.x < size.width / 2) size.width - r - 8.dp.toPx() else r + 8.dp.toPx(), r + 8.dp.toPx())
+                val r = 56.dp.toPx(); val mag = 3f
+                val c = Offset(if (finger.x < size.width / 2) size.width - r - 8.dp.toPx() else r + 8.dp.toPx(), r + 8.dp.toPx())
                 val circle = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
                 drawContext.canvas.save()
                 drawContext.canvas.clipPath(circle)
                 drawRect(Color.Black, c - Offset(r, r), androidx.compose.ui.geometry.Size(2 * r, 2 * r))
-                val srcX = ((p.x - ox) / s); val srcY = ((p.y - oy) / s)
-                val half = r / (s * zoom)
-                drawImage(b.asImageBitmap(),
+                val pc = zoom.toContent(p)
+                val srcX = (pc.x - ox) / s; val srcY = (pc.y - oy) / s
+                val half = r / (s * zoom.scale * mag)
+                drawImage(img,
                     srcOffset = androidx.compose.ui.unit.IntOffset((srcX - half).roundToInt().coerceIn(0, b.width - 1), (srcY - half).roundToInt().coerceIn(0, b.height - 1)),
                     srcSize = androidx.compose.ui.unit.IntSize((2 * half).roundToInt().coerceAtLeast(1).coerceAtMost(b.width), (2 * half).roundToInt().coerceAtLeast(1).coerceAtMost(b.height)),
                     dstOffset = androidx.compose.ui.unit.IntOffset((c.x - r).roundToInt(), (c.y - r).roundToInt()),
@@ -123,6 +146,8 @@ fun CornerEditor(source: File?, corners: List<Pt>, onDrag: (Int, Double, Double)
                 drawLine(primary, c - Offset(0f, 10.dp.toPx()), c + Offset(0f, 10.dp.toPx()), 1.5f.dp.toPx())
             }
         }
+        if (zoom.zoomed) AssistChip(onClick = zoom::reset, label = { Text("${(zoom.scale * 10).roundToInt() / 10f}x · Thu nhỏ") },
+            leadingIcon = { Icon(Icons.Default.ZoomOut, null) }, modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).testTag("cropZoomReset"))
     }
 }
 

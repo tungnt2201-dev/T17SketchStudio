@@ -20,6 +20,8 @@ dependencies {
 }
 
 tasks.test {
+    providers.gradleProperty("t17.table").orNull?.let { systemProperty("t17.table", it) }
+    outputs.upToDateWhen { !project.hasProperty("t17.table") }
     maxHeapSize = "3g"
     // real model + real pages: set T17_MODELS=/path/with/handwriting-vi (skipped when absent)
     environment("T17_ROOT", rootDir.parentFile.absolutePath)

@@ -191,7 +191,27 @@ class ReviewViewModel(val docId: String, ids: List<String>, val fresh: Boolean, 
 
     /* ---------------- rendering ---------------- */
 
+    /** Sharper rendering of the current page for zooming in (made on demand, dropped when the page changes). */
+    var sharp by mutableStateOf<Bitmap?>(null); private set
+    var sharpOf by mutableStateOf<String?>(null); private set
+    private var sharpJob: Job? = null
+
+    fun wantSharp() {
+        val item = current ?: return
+        if (sharpOf == item.id && sharp != null || sharpJob?.isActive == true) return
+        // a big rendering only where the app has the memory for it (old phones: 1600 px)
+        val side = if (Runtime.getRuntime().maxMemory() >= 256L shl 20) 2400 else 1600
+        sharpJob = viewModelScope.launch {
+            try {
+                val r = app.processor.preview(item.id + "#zoom", item.source, item.job, side = side)
+                val b = withContext(Dispatchers.Default) { Bitmaps.toBitmap(r.image) }
+                if (item === current) { sharp = b; sharpOf = item.id }
+            } catch (e: CancellationException) { throw e } catch (_: Throwable) { }
+        }
+    }
+
     private fun render(item: Item, wait: Long) {
+        sharpJob?.cancel(); sharp = null; sharpOf = null
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
             if (wait > 0) delay(wait)

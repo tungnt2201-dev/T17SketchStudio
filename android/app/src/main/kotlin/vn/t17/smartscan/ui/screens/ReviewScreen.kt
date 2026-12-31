@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -88,6 +89,10 @@ import vn.t17.smartscan.ui.FileImage
 import vn.t17.smartscan.ui.MODE_SHORT
 import vn.t17.smartscan.ui.ParamControls
 import vn.t17.smartscan.ui.Safe
+import vn.t17.smartscan.ui.ZoomState
+import vn.t17.smartscan.ui.zoomGestures
+import vn.t17.smartscan.ui.zoomed
+import kotlin.math.roundToInt
 import androidx.compose.ui.input.pointer.pointerInput
 
 /**
@@ -146,15 +151,24 @@ fun ReviewScreen(
                 if (vm.cropping) CornerEditor(item.source, item.corners, vm::dragCorner, vm::dragEnd)
                 else {
                     var drag by remember { mutableStateOf(0f) }
-                    Box(Modifier.fillMaxSize().testTag("reviewPage").pointerSwipe(
-                        onDrag = { drag += it }, onEnd = {
+                    // pinch / double tap to zoom into the page just taken; swipe to the next page at 1x
+                    val zoom = remember(item.id) { ZoomState() }
+                    Box(Modifier.fillMaxSize().testTag("reviewPage").clip(RoundedCornerShape(0.dp)).pointerSwipe(
+                        onDrag = { if (!zoom.zoomed) drag += it }, onEnd = {
                             if (drag < -120) vm.select(vm.index + 1) else if (drag > 120) vm.select(vm.index - 1)
                             drag = 0f
-                        }), contentAlignment = Alignment.Center) {
+                        }).zoomGestures(zoom), contentAlignment = Alignment.Center) {
                         val b = vm.preview
-                        if (comparing) FileImage(item.source, 1600, Modifier.fillMaxSize(), ContentScale.Fit, "Ảnh gốc")
-                        else if (b != null && vm.previewOf == item.id) Image(b.asImageBitmap(), "Trang đã lọc", Modifier.fillMaxSize().testTag("preview"), contentScale = ContentScale.Fit)
-                        else FileImage(item.source, 900, Modifier.fillMaxSize(), ContentScale.Fit)
+                        val zm = Modifier.fillMaxSize().zoomed(zoom)
+                        if (comparing) FileImage(item.source, 2400, zm, ContentScale.Fit, "Ảnh gốc")
+                        else if (b != null && vm.previewOf == item.id) {
+                            if (zoom.scale > 1.4f) LaunchedEffect(item.id, b) { vm.wantSharp() }
+                            val hd = vm.sharp?.takeIf { vm.sharpOf == item.id && zoom.scale > 1.4f }
+                            Image((hd ?: b).asImageBitmap(), "Trang đã lọc", zm.testTag("preview"), contentScale = ContentScale.Fit)
+                        }
+                        else FileImage(item.source, 1600, zm, ContentScale.Fit)
+                        if (zoom.zoomed) AssistChip(onClick = zoom::reset, label = { Text("${(zoom.scale * 10).roundToInt() / 10f}x · Thu nhỏ") },
+                            leadingIcon = { Icon(Icons.Default.ZoomOut, null) }, modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).testTag("zoomReset"))
                         if (vm.working) CircularProgressIndicator(Modifier.size(32.dp).align(Alignment.TopEnd).padding(4.dp))
                         if (comparing) Text("Ảnh gốc", color = Color.White, style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .6f)).padding(horizontal = 10.dp, vertical = 4.dp))

@@ -179,6 +179,8 @@ fun SettingsScreen(back: () -> Unit) {
             }
             item { Text("Khổ giấy PDF", style = MaterialTheme.typography.labelLarge); Choice(s.pdfPageSize, listOf("A4" to "A4", "LETTER" to "Letter", "IMAGE" to "Theo kích thước ảnh")) }
             item { Text("Độ phân giải ảnh trong PDF", style = MaterialTheme.typography.labelLarge); Choice(s.pdfDpi, listOf(150 to "150 dpi (nhẹ)", 200 to "200 dpi", 300 to "300 dpi (nét, nặng)")) }
+            item { Header("Dữ liệu trên máy") }
+            item { DataSection() }
             item { Header("Thông tin") }
             item {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -284,5 +286,47 @@ private fun <T> Choice(pref: Settings.Pref<T>, options: List<Pair<T, String>>) {
                 Text(t, Modifier.padding(start = 10.dp))
             }
         }
+    }
+}
+
+/** Space used by the app, and clean-ups: old documents, temporary files, everything. */
+@Composable
+private fun DataSection() {
+    val store = App.instance.store
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val docs by store.docs.collectAsState()
+    var usage by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var ask by remember { mutableStateOf<String?>(null) }
+    var days by remember { mutableStateOf(30) }
+    LaunchedEffect(docs) { usage = store.usage() }
+    fun mb(b: Long) = if (b < 1_000_000) "%.1f MB".format(b / 1e6) else "%.0f MB".format(b / 1e6)
+    val old = remember(docs, days) { store.olderThan(days) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(usage?.let { (d, c) -> "${docs.size} tài liệu · ${mb(d)} · bộ nhớ tạm ${mb(c)}" } ?: "Đang tính dung lượng…",
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dataUsage"))
+        Text("Xóa tài liệu không mở hay sửa trong", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(7, 30, 90, 365).forEach { d -> androidx.compose.material3.FilterChip(days == d, { days = d }, { Text(if (d == 365) "1 năm" else "$d ngày") }) }
+        }
+        OutlinedButton({ ask = "old" }, Modifier.fillMaxWidth().testTag("deleteOld"), enabled = old.isNotEmpty()) {
+            Icon(Icons.Default.Delete, null); Text(if (old.isEmpty()) "Không có tài liệu cũ hơn $days ngày" else "Xóa ${old.size} tài liệu cũ hơn $days ngày", Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton({ ask = "cache" }, Modifier.fillMaxWidth().testTag("clearCache")) {
+            Text("Xóa bộ nhớ tạm (file xuất, ảnh xem trước)")
+        }
+        androidx.compose.material3.Button({ ask = "all" }, Modifier.fillMaxWidth().testTag("deleteAll"), enabled = docs.isNotEmpty(),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) {
+            Icon(Icons.Default.Delete, null); Text("Xóa tất cả tài liệu", Modifier.padding(start = 8.dp))
+        }
+        Text("Gói mô hình OCR và cài đặt được giữ lại. Muốn xóa gói, dùng nút xóa ở từng gói phía trên.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    when (ask) {
+        "old" -> ConfirmDialog("Xóa ${old.size} tài liệu cũ?", "Các tài liệu không mở hay sửa trong $days ngày qua sẽ bị xóa khỏi điện thoại (ảnh gốc, trang đã làm sạch, chữ đã đọc). Không thể hoàn tác.", "Xóa",
+            onConfirm = { ask = null; scope.launch { store.delete(old.map { it.id }); usage = store.usage() } }, onDismiss = { ask = null })
+        "cache" -> ConfirmDialog("Xóa bộ nhớ tạm?", "Tài liệu không bị ảnh hưởng.", "Xóa",
+            onConfirm = { ask = null; scope.launch { store.clearCache(); usage = store.usage() } }, onDismiss = { ask = null })
+        "all" -> ConfirmDialog("Xóa tất cả ${docs.size} tài liệu?", "Toàn bộ ảnh, trang đã làm sạch và chữ đã đọc trong app sẽ bị xóa khỏi điện thoại. Không thể hoàn tác.", "Xóa tất cả",
+            onConfirm = { ask = null; scope.launch { store.delete(docs.map { it.id }); store.clearCache(); usage = store.usage() } }, onDismiss = { ask = null })
     }
 }

@@ -1,5 +1,12 @@
 package vn.t17.smartscan.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -104,6 +111,7 @@ fun OcrScreen(docId: String, pageId: String, back: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var editAll by remember { mutableStateOf(false) }
     var askClear by remember { mutableStateOf(false) }
+    var showTable by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val ocr = page?.ocr
     LaunchedEffect(vm.message) { vm.message?.let { snack.showSnackbar(it); vm.message = null } }
@@ -147,7 +155,8 @@ fun OcrScreen(docId: String, pageId: String, back: () -> Unit) {
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${ocr.lines.size} dòng · ${ocr.engineLabel}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Text(if (ocr.layout == "table") "Bảng · ${ocr.engineLabel}" else "${ocr.lines.size} dòng · ${ocr.engineLabel}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    if (ocr.layout == "table") TextButton({ showTable = true }, Modifier.testTag("ocrTable")) { Text("Xem bảng") }
                     if (ocr.lowCount > 0) Text("${ocr.lowCount} dòng cần xem lại", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                 }
                 LazyColumn(Modifier.weight(.58f).fillMaxWidth().testTag("ocrLines"), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
@@ -161,6 +170,7 @@ fun OcrScreen(docId: String, pageId: String, back: () -> Unit) {
     }
     vm.busy?.let { BusyDialog(it.label, it.done, it.total, onCancel = vm::cancel) }
     if (editAll && ocr != null) TextAllDialog(ocr.text, onSave = vm::setAll, onDismiss = { editAll = false })
+    if (showTable && ocr != null) TableDialog(ocr.text) { showTable = false }
     if (askClear) ConfirmDialog("Xóa kết quả OCR?", "Các dòng đã sửa trên trang này cũng bị xóa.", "Xóa", onConfirm = vm::clear, onDismiss = { askClear = false })
 }
 
@@ -186,6 +196,38 @@ private fun EngineBar(vm: OcrViewModel) {
             Icon(Icons.Default.PlayArrow, null); Text("Đọc", Modifier.padding(start = 4.dp))
         }
     }
+    // layout: plain text, or a ruled table as a Markdown table (| a | b |)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Bố cục", style = MaterialTheme.typography.labelLarge)
+        listOf("auto" to "Tự động", "text" to "Văn bản", "table" to "Bảng").forEach { (id, label) ->
+            androidx.compose.material3.FilterChip(vm.layout == id, { vm.chooseLayout(id) }, { Text(label) }, Modifier.testTag("layout_$id"))
+        }
+    }
+}
+
+/** A Markdown table read from the page, shown as a grid. */
+@Composable
+private fun TableDialog(markdown: String, onDismiss: () -> Unit) {
+    val rows = markdown.lines().filter { it.trim().startsWith("|") && !it.trim().matches(Regex("^\\|(\\s*-{3,}\\s*\\|)+$")) }
+        .map { r -> r.trim().removePrefix("|").removeSuffix("|").split(Regex("(?<!\\\\)\\|")).map { it.trim().replace("\\|", "|") } }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Bảng (${rows.size} dòng)") },
+        text = {
+            val cols = rows.maxOfOrNull { it.size } ?: 0
+            Column(Modifier.horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState())) {
+                rows.forEachIndexed { i, r ->
+                    Row {
+                        for (c in 0 until cols) Box(Modifier.width(if (c == 0) 64.dp else 140.dp).border(.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                            .background(if (i == 0) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent).padding(6.dp)) {
+                            Text(r.getOrElse(c) { "" }, style = if (i == 0) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Đóng") } },
+    )
 }
 
 @Composable

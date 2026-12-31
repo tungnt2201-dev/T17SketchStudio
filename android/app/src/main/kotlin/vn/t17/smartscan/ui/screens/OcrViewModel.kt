@@ -23,6 +23,8 @@ class OcrViewModel(val docId: String, val pageId: String) : ViewModel() {
     val page = store.docs.map { l -> l.firstOrNull { it.id == docId }?.pages?.firstOrNull { it.id == pageId } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, store.doc(docId)?.pages?.firstOrNull { it.id == pageId })
     var engine by mutableStateOf(app.settings.ocrEngine.value)
+    var layout by mutableStateOf(app.settings.ocrLayout.value)
+    fun chooseLayout(l: String) { layout = l; app.settings.ocrLayout.set(l) }
     val choices: List<EngineChoice> = app.ocr.choices()
     var busy by mutableStateOf<Busy?>(null); private set
     var message by mutableStateOf<String?>(null)
@@ -40,7 +42,7 @@ class OcrViewModel(val docId: String, val pageId: String) : ViewModel() {
         task = viewModelScope.launch {
             busy = Busy("Đang nhận dạng chữ", 0, 0)
             try {
-                val r = app.ocr.read(f, engine, p.job.mode) { a, b -> busy = Busy("Đang đọc dòng", a, b) }
+                val r = app.ocr.read(f, engine, p.job.mode, layout) { a, b -> busy = Busy(if (layout != "text") "Đang đọc" else "Đang đọc dòng", a, b) }
                 val next = OcrPage.carryOver(r, page.value?.ocr)
                 store.setOcr(docId, pageId, next)
                 message = if (next.lines.isEmpty()) "Không tìm thấy chữ trên trang" else "Đọc được ${next.lines.size} dòng trong ${"%.1f".format(r.ms / 1000.0)} giây"

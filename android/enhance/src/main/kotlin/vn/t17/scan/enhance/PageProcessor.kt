@@ -32,6 +32,9 @@ class PageProcessor(private val fullSide: Int, parallel: Int = 1) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ScanCache>?) = size > 3
     }
 
+    /** Drops the decoded photos and cached stages (after a clean-up of the app's data). */
+    fun clear() { synchronized(sources) { sources.clear() }; synchronized(caches) { caches.clear() } }
+
     /** The source photo at preview size (cached: slider moves do not decode again). */
     fun previewSource(file: File, side: Int): Raster = synchronized(sources) {
         val key = file.absolutePath + "@" + side + "@" + file.lastModified()

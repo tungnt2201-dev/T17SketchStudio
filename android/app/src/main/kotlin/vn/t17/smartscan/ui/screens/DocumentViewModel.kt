@@ -106,7 +106,7 @@ class DocumentViewModel(val docId: String) : ViewModel() {
             for ((i, p) in todo.withIndex()) {
                 busy = Busy("Đang nhận dạng chữ (OCR) trang", i + 1, todo.size)
                 try {
-                    val r = app.ocr.read(File(store.dir(docId), p.out!!), engine, p.job.mode)
+                    val r = app.ocr.read(File(store.dir(docId), p.out!!), engine, p.job.mode, app.settings.ocrLayout.value)
                     store.setOcr(docId, p.id, vn.t17.scan.ocr.OcrPage.carryOver(r, p.ocr))
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { failed++; message = "OCR lỗi: ${e.message}" }
             }

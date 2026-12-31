@@ -88,6 +88,25 @@ class DocumentStore(private val context: Context, private val processor: PagePro
         _docs.update { l -> l.filter { it.id !in ids } }
     }
 
+    /** Space used: documents (photos, clean pages, OCR) and the cache (exports, previews, temp files). */
+    suspend fun usage(): Pair<Long, Long> = withContext(Dispatchers.IO) {
+        fun size(f: File): Long = if (f.isFile) f.length() else (f.listFiles() ?: emptyArray()).sumOf { size(it) }
+        size(root) to (size(context.cacheDir) + (context.externalCacheDir?.let { size(it) } ?: 0L))
+    }
+
+    /** Documents not changed for [days] days. */
+    fun olderThan(days: Int): List<ScanDocument> {
+        val t = System.currentTimeMillis() - days * 86_400_000L
+        return _docs.value.filter { it.updated < t }
+    }
+
+    /** Exports, previews and temp files (made again when needed). */
+    suspend fun clearCache() = withContext(Dispatchers.IO) {
+        context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+        context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+        processor.clear()
+    }
+
     suspend fun rename(id: String, name: String) = update(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
 
     private fun newJob(): ScanJob = ScanCore.defaultJob(settings.defaultMode.value)

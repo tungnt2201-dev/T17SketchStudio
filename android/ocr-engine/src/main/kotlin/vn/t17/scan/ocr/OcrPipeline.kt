@@ -45,7 +45,7 @@ object OcrPipeline {
 
     private val LETTER_OR_DIGIT = Regex("[\\p{L}\\p{N}]")
     private val SYMBOL = Regex("^[=+\\-–—:/()%.,;×#&*°<>\"']{1,3}$")
-    private fun keepWord(t: String, conf: Double) = t.isNotEmpty() && (LETTER_OR_DIGIT.containsMatchIn(t) || SYMBOL.matches(t) && conf >= .5)
+    internal fun keepWord(t: String, conf: Double) = t.isNotEmpty() && (LETTER_OR_DIGIT.containsMatchIn(t) || SYMBOL.matches(t) && conf >= .5)
 
     fun recognizePage(img: Raster, engine: OcrEngine, opt: Options = Options()): PageReading {
         val t0 = System.currentTimeMillis()

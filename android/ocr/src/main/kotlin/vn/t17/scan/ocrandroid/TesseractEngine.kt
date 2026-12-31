@@ -13,7 +13,7 @@ import java.io.File
 
 /**
  * Tesseract 5 (LSTM, tessdata_fast vie + eng shipped in the APK) through Tesseract4Android.
- * psm "3": automatic page layout (printed pages); psm "7": one text line.
+ * psm "3": automatic page layout (printed pages); "6": one block (a table column); "7": one text line.
  */
 class TesseractEngine(context: Context, val languages: String = "vie+eng") : OcrEngine {
     override val id = "tesseract"
@@ -30,7 +30,12 @@ class TesseractEngine(context: Context, val languages: String = "vie+eng") : Ocr
 
     override fun recognize(img: Raster, psm: String, cancelled: () -> Boolean): List<EngineLine> {
         if (cancelled()) return emptyList()
-        api.pageSegMode = if (psm == "7") TessBaseAPI.PageSegMode.PSM_SINGLE_LINE else TessBaseAPI.PageSegMode.PSM_AUTO
+        api.pageSegMode = when (psm) {
+            "7" -> TessBaseAPI.PageSegMode.PSM_SINGLE_LINE
+            "6" -> TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
+            "4" -> TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN
+            else -> TessBaseAPI.PageSegMode.PSM_AUTO
+        }
         val bmp = Bitmaps.toBitmap(img)
         try {
             api.setImage(bmp)
