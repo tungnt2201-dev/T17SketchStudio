@@ -116,7 +116,19 @@ object PageDetector {
         }
         // straight-edge check: the segmentation candidates and the quads made of the picture's lines compete
         // on how much of their four sides lies on real edges (glare, white-on-white, clutter fool the colours)
-        val eq = EdgeQuad(im, (workSize * 4 / 3).coerceIn(320, 560))
+        // small heaps (old low-RAM phones: 16-32 MB per app) get a smaller edge picture; out of memory -> colours only
+        val roomy = Runtime.getRuntime().maxMemory() >= 96L shl 20
+        val eq = try { EdgeQuad(im, if (roomy) (workSize * 4 / 3).coerceIn(320, 560) else min(workSize, 320)) } catch (e: OutOfMemoryError) { null }
+        if (eq == null) {
+            if (cands.isEmpty()) return FULL
+            val b = cands.sortedByDescending { it.score }[0]
+            if (b.tb == 4 || b.a > .97) return FULL
+            val conf = clamp(b.rect * 1.1 - .1, 0.0, 1.0) * clamp(b.contrast * 2.2, 0.0, 1.0) * (if (b.tb >= 2) .7 else 1.0)
+            val q0 = b.q.map { pt(it[0] / w, it[1] / h) }
+            val sn = snapEdges(im, q0)
+            return PageDetection((sn ?: q0).map { pt(clamp(it[0], 0.0, 1.0), clamp(it[1], 0.0, 1.0)) },
+                (clamp(conf, .05, .99) * 100).roundToInt() / 100.0, if (sn != null) "segment+snap" else "segment")
+        }
         val segTop = cands.sortedByDescending { it.score }.take(3).filter { it.tb < 4 && it.a <= .97 }
         val scored = segTop.map { c -> c to eq.score(c.q.map { pt(it[0] / w * eq.w, it[1] / h * eq.h) }) }
         val edgeAll = eq.candidates(keep = 12)
