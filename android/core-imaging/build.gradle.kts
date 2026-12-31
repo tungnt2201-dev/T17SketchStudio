@@ -13,6 +13,9 @@ dependencies {
 
 tasks.test {
     maxHeapSize = "3g"
+    // corner benchmark on local photos (never committed): -Pt17.cornerBench=dir1:dir2 [-Pt17.cornerBench.every=N]
+    for (k in listOf("t17.cornerBench", "t17.cornerBench.every", "t17.cornerDebug")) providers.gradleProperty(k).orNull?.let { systemProperty(k, it) }
+    outputs.upToDateWhen { !project.hasProperty("t17.cornerBench") && !project.hasProperty("t17.cornerDebug") }
     testLogging {
         events("passed", "failed", "skipped")
         showStandardStreams = true

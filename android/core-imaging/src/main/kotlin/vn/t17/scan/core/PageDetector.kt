@@ -114,19 +114,54 @@ object PageDetector {
                 }
             }
         }
-        if (cands.isEmpty()) return FULL
-        val b = cands.sortedByDescending { it.score }[0]
-        if (b.tb == 4 || b.a > .97) return FULL
-        val conf = clamp(b.rect * 1.1 - .1, 0.0, 1.0) * clamp(b.contrast * 2.2, 0.0, 1.0) * (if (b.tb >= 2) .7 else 1.0)
-        var quad = b.q.map { pt(it[0] / w, it[1] / h) }
+        // straight-edge check: the segmentation candidates and the quads made of the picture's lines compete
+        // on how much of their four sides lies on real edges (glare, white-on-white, clutter fool the colours)
+        val eq = EdgeQuad(im, (workSize * 4 / 3).coerceIn(320, 560))
+        val segTop = cands.sortedByDescending { it.score }.take(3).filter { it.tb < 4 && it.a <= .97 }
+        val scored = segTop.map { c -> c to eq.score(c.q.map { pt(it[0] / w * eq.w, it[1] / h * eq.h) }) }
+        val edgeAll = eq.candidates(keep = 12)
+        val edgeBest = edgeAll.firstOrNull()
+        // a clearly different quad that scores almost as well: two sheets, a stack, a table edge. Less sure.
+        val rival = edgeBest?.let { e -> edgeAll.drop(1).firstOrNull { o -> (0 until 4).maxOf { Geometry.dist(o.q[it], e.q[it]) } > min(eq.w, eq.h) * .06 } }
+        val doubt = if (edgeBest == null || rival == null) 1.0 else clamp(1.6 - rival.score / edgeBest.score, .55, 1.0)
+        // keep the colours' first choice unless another of their top three is clearly better on the edges
+        val segBest = scored.firstOrNull()?.let { f -> scored.maxByOrNull { it.second.score }!!.takeIf { it.second.score > f.second.score * 1.15 } ?: f }
+        var quad: List<Pt>
+        var conf: Double
+        var method: String
+        // both found the same page: start from the colour shape (same as the desktop core)
+        val same = segBest != null && edgeBest != null && (0 until 4).maxOf { i -> (0 until 4).minOf { j ->
+            hypot(segBest.first.q[j][0] / w - edgeBest.q[i][0] / eq.w, segBest.first.q[j][1] / h - edgeBest.q[i][1] / eq.h) } } < .02
+        if (edgeBest != null && !same && (segBest == null || edgeBest.score > segBest.second.score * 1.08) && edgeBest.minSide >= .45) {
+            quad = edgeBest.q.map { pt(it[0] / eq.w, it[1] / eq.h) }
+            conf = edgeConf(edgeBest) * doubt
+            method = "edges"
+        } else {
+            // nothing convincing from the colours: the best straight-edge quad is still a better start for the
+            // corner frame than the whole picture (low confidence, so the frame opens)
+            val weak = { e: EdgeQuad.Cand -> PageDetection(e.q.map { pt(clamp(it[0] / eq.w, 0.0, 1.0), clamp(it[1] / eq.h, 0.0, 1.0)) }, (min(.5, edgeConf(e)) * 100).roundToInt() / 100.0, "edges-weak") }
+            if (cands.isEmpty() || segBest == null) return if (edgeBest != null && edgeBest.minSide >= .25) weak(edgeBest) else FULL
+            val b = segBest.first
+            val e = segBest.second
+            conf = clamp(b.rect * 1.1 - .1, 0.0, 1.0) * clamp(b.contrast * 2.2, 0.0, 1.0) * (if (b.tb >= 2) .7 else 1.0)
+            // the colours found a shape, but its sides are not on edges: less sure
+            // ... and when all four sides do lie on edges, the edges vouch for it (dark or coloured paper)
+            conf = if (e.minSide >= .6) max(conf, edgeConf(e) * doubt) else min(conf, max(edgeConf(e), conf * .6))
+            quad = b.q.map { pt(it[0] / w, it[1] / h) }
+            method = "segment"
+        }
         val snapped = snapEdges(im, quad)
         if (snapped != null) quad = snapped
         return PageDetection(
             quad.map { pt(clamp(it[0], 0.0, 1.0), clamp(it[1], 0.0, 1.0)) },
             (clamp(conf, .05, .99) * 100).roundToInt() / 100.0,
-            if (snapped != null) "segment+edges" else "segment",
+            if (snapped != null) "$method+snap" else method,
         )
     }
+
+    /** Confidence from the edge check: every side on an edge, paper brighter inside. */
+    private fun edgeConf(c: EdgeQuad.Cand): Double =
+        clamp((c.minSide - .25) / .5, 0.0, 1.0) * .6 + clamp(c.meanSide, 0.0, 1.0) * .25 + clamp(abs(c.contrast) * 2, 0.0, 1.0) * .15
 
     /**
      * Sub-pixel refinement at higher resolution: along each side, find the strongest step of the
