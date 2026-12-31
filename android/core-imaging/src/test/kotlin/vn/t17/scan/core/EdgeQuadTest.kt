@@ -71,4 +71,11 @@ class EdgeQuadTest {
         val page = listOf(pt(160.0, 140.0), pt(620.0, 120.0), pt(660.0, 760.0), pt(130.0, 780.0))
         check("white table", scene(800, 900, page, { _, _ -> argb(226, 222, 224) }, paper = argb(236, 238, 246)), page)
     }
+
+    @Test fun laptopEdgeBesideThePage() {
+        // light table, page edge faint; a dark laptop a little to the right, parallel to the page
+        val page = listOf(pt(230.0, 250.0), pt(560.0, 240.0), pt(565.0, 800.0), pt(170.0, 780.0))
+        val table = { x: Int, y: Int -> if (x > 690 - (y - 200) / 40) argb(45, 45, 50) else argb(200 - y / 30, 182 - y / 30, 150 - y / 30) }
+        check("laptop", scene(800, 900, page, table, paper = argb(222, 222, 226)), page)
+    }
 }

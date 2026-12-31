@@ -147,6 +147,39 @@ class EdgeQuad(src: Raster, workSize: Int = 560) {
         return if (n == 0) pMed.toDouble() else s / n
     }
 
+    private fun at(q: List<Pt>, u: Double, t: Double): Float? {
+        val x = (q[0][0] * (1 - u) + q[1][0] * u) * (1 - t) + (q[3][0] * (1 - u) + q[2][0] * u) * t
+        val y = (q[0][1] * (1 - u) + q[1][1] * u) * (1 - t) + (q[3][1] * (1 - u) + q[2][1] * u) * t
+        val xi = x.roundToInt(); val yi = y.roundToInt()
+        return if (xi in 0 until w && yi in 0 until h) P[yi * w + xi] else null
+    }
+
+    /**
+     * Sides whose inner margin does not look like the page's own paper: the quad took in a strip of table or a
+     * laptop edge (the margin of a real page is paper, whatever is printed in the middle).
+     */
+    fun foreignSides(q: List<Pt>): Int {
+        val mid = ArrayList<Float>()
+        for (i in 0 until 7) for (j in 0 until 7) at(q, .2 + .6 * i / 6, .2 + .6 * j / 6)?.let { mid.add(it) }
+        if (mid.size < 10) return 0
+        val m = mid.sorted()[mid.size * 3 / 4]
+        val d = max(25f, m * .15f)
+        var bad = 0
+        for (s in 0 until 4) {
+            val v = ArrayList<Float>()
+            for (k in 0 until 24) {
+                val a = .1 + .8 * k / 23
+                for (depth in doubleArrayOf(.03, .06)) {
+                    val (u, t) = when (s) { 0 -> a to depth; 1 -> (1 - depth) to a; 2 -> a to (1 - depth); else -> depth to a }
+                    at(q, u, t)?.let { v.add(it) }
+                }
+            }
+            if (v.size < 12) continue
+            if (v.sorted()[v.size / 2] < m - d) bad++
+        }
+        return bad
+    }
+
     private var lineCache: List<Ln>? = null
 
     fun score(q: List<Pt>): Cand {
@@ -156,6 +189,7 @@ class EdgeQuad(src: Raster, workSize: Int = 560) {
         val mn = sides.min(); val mean = sides.average()
         val paper = clamp((inside(q) - pMed) / 50.0 + .6, .3, 1.0)
         var s = mean * mn * min(area, .9).pow(.7) * (.55 + .45 * clamp(abs(c), 0.0, 1.0)) * paper
+        s *= when (foreignSides(q)) { 0 -> 1.0; 1 -> .6; else -> .4 }
         return Cand(q, s, sides, c, area)
     }
 
