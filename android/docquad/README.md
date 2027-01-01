@@ -12,3 +12,13 @@ Runs with [ncnn](https://github.com/Tencent/ncnn) 20261020 (BSD-3-Clause), built
 Input: the photo fitted into a black 256x256 square, RGB 0..1. Output: 4 corner heatmaps + a page mask,
 64x64 logits (decoded in `core-imaging` DocQuad.kt, so JVM tests can check it). PageDetector uses the result
 to choose the page; its own edge search then places the corners on the real edges.
+
+## Weights are downloaded, not bundled (since app 1.7.2)
+
+To keep the APK small enough for phones that refuse downloads over ~30 MB, `docquadnet256.bin` (6.7 MB,
+fp16) is no longer in the APK. It lives in `docquad/model/` and the app fetches it once from
+`raw.githubusercontent.com` at the pinned commit ec54b8c (where it sat in `src/main/assets/docquad/`),
+checks its SHA-256 (`DocQuadNet.WEIGHTS_SHA256`) and keeps it in `filesDir/docquad/`. The graph
+(`docquadnet256.param`, 11 KB) and the licence files stay in the APK. Without the weights (no network yet)
+the classic detector works alone. An int8 version (3.4 MB) was tried and rejected: it lost accuracy on real
+user photos (IoU .983 -> .918).

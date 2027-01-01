@@ -30,6 +30,8 @@ class App : Application() {
         PdfEditor.init(this)
         // corner model (DocQuadNet): picks which sheet is the page; loaded on the first detection
         vn.t17.scan.core.PageDetector.model = { r -> if (settings.aiCorners.value) vn.t17.scan.docquad.DocQuadNet.get(this)?.detect(r) else null }
+        // its weights are downloaded once (not in the APK, to keep it small)
+        if (settings.aiCorners.value) vn.t17.scan.docquad.DocQuadNet.fetch(this)
         // clear what an earlier crash may have left in the cache
         cacheDir.listFiles()?.filter { it.name.startsWith("import_") || it.name == "share" }?.forEach { it.deleteRecursively() }
     }

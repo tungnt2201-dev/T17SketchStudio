@@ -16,8 +16,8 @@ android {
         applicationId = "vn.t17.smartscan"
         minSdk = 29
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.7.1"
+        versionCode = 12
+        versionName = "1.7.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -53,7 +53,10 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true; buildConfig = true }
     packaging {
-        resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
+        // BouncyCastle (PDF encryption) brings post-quantum tables (Picnic, SIKE) that PDF never uses: ~4 MB
+        resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "org/bouncycastle/pqc/**") }
+        // compressed dex: ~3 MB smaller download (phones that cannot fetch files over ~30 MB)
+        dex { useLegacyPackaging = true }
         // compressed native libraries: smaller download, and the APK can be signed outside the build
         jniLibs { useLegacyPackaging = true }
     }

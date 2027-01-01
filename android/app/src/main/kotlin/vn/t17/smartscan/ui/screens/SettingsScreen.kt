@@ -142,7 +142,7 @@ fun SettingsScreen(back: () -> Unit) {
                 Choice(s.defaultMode, ScanCore.MODES.map { it.id to it.vi })
             }
             item {
-                Toggle("Lấy góc trang bằng AI (chạy trên máy)", s.aiCorners)
+                Toggle("Lấy góc trang bằng AI (chạy trên máy; mô hình 6,7 MB tự tải một lần khi có mạng)", s.aiCorners)
                 Text("Mô hình nhỏ nhận ra đúng tờ giấy cần quét (kể cả giấy nằm chồng trên giấy trắng khác), rồi app nắn góc theo mép thật.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

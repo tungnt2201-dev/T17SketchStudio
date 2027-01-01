@@ -1,4 +1,4 @@
-// JNI bridge: load DocQuadNet-256 (ncnn) from the APK assets, run one 256x256 RGB picture.
+// JNI bridge: load DocQuadNet-256 (ncnn: graph from the APK assets, weights from a file), run one 256x256 RGB picture.
 #include <android/asset_manager_jni.h>
 #include <jni.h>
 
@@ -24,7 +24,8 @@ Java_vn_t17_scan_docquad_DocQuadNet_nativeLoad(JNIEnv* env, jclass, jobject asse
     const char* p = env->GetStringUTFChars(param, nullptr);
     const char* b = env->GetStringUTFChars(bin, nullptr);
     int r1 = n->load_param(mgr, p);
-    int r2 = r1 == 0 ? n->load_model(mgr, b) : -1;
+    // weights: an absolute path is a downloaded file, anything else an asset
+    int r2 = r1 != 0 ? -1 : (b[0] == '/' ? n->load_model(b) : n->load_model(mgr, b));
     env->ReleaseStringUTFChars(param, p);
     env->ReleaseStringUTFChars(bin, b);
     if (r1 != 0 || r2 != 0) { delete n; return 0; }

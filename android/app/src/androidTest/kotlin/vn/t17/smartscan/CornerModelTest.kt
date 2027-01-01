@@ -11,7 +11,7 @@ import vn.t17.scan.docquad.DocQuadNet
 import vn.t17.smartscan.TestKit.app
 import kotlin.math.hypot
 
-/** The corner model loads from the APK on this device's ABI and finds a drawn page (wood table, text lines). */
+/** The corner model (weights downloaded once) loads on this device's ABI and finds a drawn page (wood table, text lines). */
 @RunWith(AndroidJUnit4::class)
 class CornerModelTest {
     private val truth = listOf(180.0 to 200.0, 760.0 to 260.0, 700.0 to 1050.0, 120.0 to 980.0)
@@ -41,6 +41,11 @@ class CornerModelTest {
     }
 
     @Test fun modelFindsThePage() {
+        // weights are downloaded on first use (not in the APK): wait for them, skip when the emulator is offline
+        DocQuadNet.fetch(app)
+        val until = System.currentTimeMillis() + 120_000
+        while (!DocQuadNet.ready(app) && System.currentTimeMillis() < until) Thread.sleep(500)
+        org.junit.Assume.assumeTrue("corner model weights could not be downloaded", DocQuadNet.ready(app))
         val net = DocQuadNet.get(app)
         assertNotNull("corner model did not load", net)
         val im = page()
