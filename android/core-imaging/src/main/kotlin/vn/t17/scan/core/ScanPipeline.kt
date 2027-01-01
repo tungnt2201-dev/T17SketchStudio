@@ -89,19 +89,29 @@ object ScanCore {
     const val AUTO_CONF = .6
 
     val MODES = listOf(
+        // Android adds magic / enhance / gray / noshadow / eco (after the scanner apps people know) and original
         ScanMode("document", "Document", "Tài liệu in / văn bản", "Nền trắng, chữ đen sắc, giữ màu con dấu và chữ ký",
             ScanParams(1.0, .5, .7, .35, .45, .35, .45, .75, "colour", "auto", .8, .5)),
+        ScanMode("magic", "Magic Colour", "Màu rực (thần kỳ)", "Nền trắng tinh, chữ đậm, màu con dấu / bút / hình rực hơn",
+            ScanParams(1.0, .6, .85, .35, .5, .55, .55, 1.35, "colour", "auto", .85, .5)),
+        ScanMode("enhance", "Enhance", "Tăng cường nhẹ", "Sáng và nét hơn nhưng vẫn giống ảnh chụp: hợp với trang có ảnh, bìa, tờ rơi",
+            ScanParams(.5, .2, .15, .15, .1, .3, .55, 1.15, "colour", "off", .6, .5)),
         ScanMode("handwriting", "Handwriting", "Chữ viết tay / vở / sổ tay", "Làm đậm nét bút, giữ màu mực, tự xóa dòng kẻ / ô ly",
             ScanParams(1.0, .6, .6, .3, .35, .6, .35, 1.15, "colour", "auto", .9, .5)),
+        ScanMode("gray", "Grayscale", "Thang xám", "Tài liệu xám: nền trắng, chữ đen, giữ độ đậm nhạt của ảnh và hình minh họa",
+            ScanParams(1.0, .5, .65, .3, .4, .35, .45, 0.0, "gray", "auto", .8, .5)),
+        ScanMode("noshadow", "No Shadow", "Chỉ xóa bóng", "Xóa bóng tay, bóng điện thoại và vệt sáng; giữ nguyên màu giấy và mực",
+            ScanParams(1.0, .6, .15, .15, 0.0, 0.0, .2, 1.0, "colour", "off", .6, .5)),
+        ScanMode("bw", "Black & White", "Đen trắng (in, fax, lưu trữ)", "Nhị phân hóa thích nghi (Sauvola), gọn nhẹ, rõ khi in",
+            ScanParams(1.0, .6, .6, .3, .55, .4, .3, 0.0, "bw", "auto", .9, .5)),
+        ScanMode("eco", "Ink Saver", "Tiết kiệm mực", "Đen trắng nét mảnh, nền trắng tuyệt đối: in ra ít tốn mực",
+            ScanParams(1.0, .6, .7, .35, .6, .2, .25, 0.0, "bw", "auto", .9, .35)),
         ScanMode("sketch", "Technical Sketch", "Bản vẽ kỹ thuật / phác thảo", "Giữ nét chì mảnh, đường dựng hình, kích thước; ảnh xám",
             ScanParams(1.0, .5, .4, .2, .2, .55, .55, 0.0, "gray", "auto", .75, .5)),
         ScanMode("blueprint", "Blueprint", "Bản vẽ xanh (blueprint)", "Nét trắng trên nền xanh; ảnh chụp blueprint thật cũng được làm sạch",
             ScanParams(1.0, .5, .55, .3, .35, .5, .4, 0.0, "blueprint", "auto", .8, .5)),
-        ScanMode("bw", "Black & White", "Đen trắng (in, fax, lưu trữ)", "Nhị phân hóa thích nghi (Sauvola), gọn nhẹ, rõ khi in",
-            ScanParams(1.0, .6, .6, .3, .55, .4, .3, 0.0, "bw", "auto", .9, .5)),
         ScanMode("preserve", "Preserve Original Ink", "Giữ nguyên mực gốc", "Chỉ nắn giấy và cân sáng; giữ màu mực, độ đậm nhạt, nét bút thật",
             ScanParams(.9, .3, .2, .1, 0.0, 0.0, 0.0, 1.0, "colour", "off", .6, .5)),
-        // Android extra: the photo as taken (only geometry), for photos and colour pages
         ScanMode("original", "Original", "Ảnh gốc (chỉ cắt và nắn)", "Không làm sạch: giữ nguyên màu ảnh, chỉ cắt trang, nắn phối cảnh, xoay thẳng",
             ScanParams(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, "none", "off", 0.0, .5)),
     )

@@ -61,6 +61,7 @@ import kotlin.math.roundToInt
 val MODE_SHORT = mapOf(
     "original" to "Gốc", "document" to "Tài liệu", "handwriting" to "Viết tay", "sketch" to "Bản vẽ",
     "bw" to "Đen trắng", "blueprint" to "Blueprint", "preserve" to "Giữ mực",
+    "magic" to "Màu rực", "enhance" to "Tăng cường", "gray" to "Xám", "noshadow" to "Xóa bóng", "eco" to "Tiết kiệm mực",
 )
 
 /**

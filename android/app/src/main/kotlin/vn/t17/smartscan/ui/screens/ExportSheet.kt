@@ -88,7 +88,9 @@ fun ExportSheet(vm: DocumentViewModel, docName: String, selectedCount: Int, ids:
                         Text(f.label)
                         val hint = when (f) {
                             ExportFormat.SEARCHABLE_PDF -> if (noOcr > 0) "$noOcr trang chưa OCR: lớp chữ của các trang đó sẽ trống" else "Tìm, chọn và sao chép được chữ trong PDF"
-                            ExportFormat.TXT -> if (noOcr == pages.size) "Cần chạy OCR trước" else "Chữ nhận dạng của các trang, theo thứ tự"
+                            ExportFormat.TXT -> if (noOcr > 0) "$noOcr trang chưa OCR: app sẽ đọc chữ trước" else "Chữ nhận dạng của các trang, theo thứ tự"
+                            ExportFormat.DOCX -> (if (noOcr > 0) "$noOcr trang chưa OCR: app sẽ đọc chữ trước. " else "") + "Mở và sửa bằng Word; bảng có kẻ ô thành bảng Word"
+                            ExportFormat.XLSX -> (if (noOcr > 0) "$noOcr trang chưa OCR: app sẽ đọc chữ trước. " else "") + "Mỗi trang một sheet; ô trong bảng thành ô Excel, số thành số"
                             ExportFormat.JPG, ExportFormat.PNG -> if (pages.size > 1) "Mỗi trang một ảnh, lưu vào thư mục bạn chọn" else "Một ảnh"
                             ExportFormat.PDF -> "Chỉ có ảnh trang, nhẹ và tương thích mọi nơi"
                         }

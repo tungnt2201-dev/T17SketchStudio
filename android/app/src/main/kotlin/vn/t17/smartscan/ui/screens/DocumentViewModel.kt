@@ -115,6 +115,19 @@ class DocumentViewModel(val docId: String) : ViewModel() {
         }
     }
 
+    /** Word / Excel / TXT: pages that were never read are read first (same engine and layout as the OCR button). */
+    private suspend fun readMissing(ids: Set<String>?) {
+        val todo = pages().filter { (ids.isNullOrEmpty() || it.id in ids) && it.ready && it.ocr == null }
+        val engine = app.settings.ocrEngine.value
+        for ((i, p) in todo.withIndex()) {
+            busy = Busy("Đang đọc chữ trước khi xuất", i + 1, todo.size)
+            try {
+                val r = app.ocr.read(File(store.dir(docId), p.out!!), engine, p.job.mode, app.settings.ocrLayout.value)
+                store.setOcr(docId, p.id, vn.t17.scan.ocr.OcrPage.carryOver(r, p.ocr))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { }
+        }
+    }
+
     fun cancel() { task?.cancel(); busy = null }
 
     fun exportPages(ids: Set<String>?): List<ExportPage> = pages().filter { (ids.isNullOrEmpty() || it.id in ids) && it.ready }.map { ExportPage(File(store.dir(docId), it.out!!), it.ocr) }
@@ -127,7 +140,6 @@ class DocumentViewModel(val docId: String) : ViewModel() {
     private fun checkPages(pages: List<ExportPage>, format: ExportFormat): Boolean {
         val all = pages()
         if (pages.isEmpty()) { message = "Chưa có trang nào xử lý xong để xuất"; return false }
-        if (format == ExportFormat.TXT && pages.none { it.ocr != null }) { message = "Chưa có kết quả OCR: bấm OCR trước"; return false }
         if (pages.size < all.size && all.any { !it.ready }) message = "Lưu ý: ${all.count { !it.ready }} trang chưa xử lý xong không được xuất"
         return true
     }
@@ -138,8 +150,10 @@ class DocumentViewModel(val docId: String) : ViewModel() {
         task = viewModelScope.launch {
             busy = Busy("Đang xuất ${format.label}", 0, pages.size)
             try {
+                val list = if (format.needsText) { readMissing(ids); exportPages(ids) } else pages
+                if (format.needsText && list.none { it.ocr?.text?.isNotBlank() == true }) { message = "Không đọc được chữ nào trên các trang"; return@launch }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    app.exporter.saveToUri(uri, format, pages, name, pdfOptions()) { a, b -> busy = Busy("Đang xuất ${format.label}", a, b) }
+                    app.exporter.saveToUri(uri, format, list, name, pdfOptions()) { a, b -> busy = Busy("Đang xuất ${format.label}", a, b) }
                 }
                 onDone("Đã lưu $name.${format.ext}")
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { message = "Xuất lỗi: ${e.message}" } finally { busy = null }
@@ -166,8 +180,10 @@ class DocumentViewModel(val docId: String) : ViewModel() {
         task = viewModelScope.launch {
             busy = Busy("Đang chuẩn bị tệp", 0, pages.size)
             try {
+                val list = if (format.needsText) { readMissing(ids); exportPages(ids) } else pages
+                if (format.needsText && list.none { it.ocr?.text?.isNotBlank() == true }) { message = "Không đọc được chữ nào trên các trang"; return@launch }
                 val files = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    app.exporter.forShare(format, pages, name, pdfOptions()) { a, b -> busy = Busy("Đang chuẩn bị tệp", a, b) }
+                    app.exporter.forShare(format, list, name, pdfOptions()) { a, b -> busy = Busy("Đang chuẩn bị tệp", a, b) }
                 }
                 launch(app.exporter.shareIntent(files, format.mime))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { message = "Lỗi: ${e.message}" } finally { busy = null }

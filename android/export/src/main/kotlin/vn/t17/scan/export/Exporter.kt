@@ -23,16 +23,20 @@ enum class ExportFormat(val label: String, val ext: String, val mime: String) {
     SEARCHABLE_PDF("PDF tìm kiếm được (có lớp chữ OCR)", "pdf", "application/pdf"),
     JPG("Ảnh JPG", "jpg", "image/jpeg"),
     PNG("Ảnh PNG", "png", "image/png"),
-    TXT("Văn bản TXT (kết quả OCR)", "txt", "text/plain");
+    TXT("Văn bản TXT (kết quả OCR)", "txt", "text/plain"),
+    DOCX("Word (.docx), sửa được", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    XLSX("Excel (.xlsx), bảng thành ô", "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     val multiFile get() = this == JPG || this == PNG
+    /** made from the OCR text (pages are read first when needed) */
+    val needsText get() = this == TXT || this == DOCX || this == XLSX
 }
 
 /** A page to export: cleaned picture + OCR reading (may be null). */
 class ExportPage(val image: File, val ocr: vn.t17.scan.ocr.OcrPage?)
 
 /**
- * Writes scans as PDF / searchable PDF / JPG / PNG / TXT, to a place the user picked with the Storage
+ * Writes scans as PDF / searchable PDF / JPG / PNG / TXT / Word / Excel, to a place the user picked with the Storage
  * Access Framework (a file Uri, or a folder Uri for several pictures) or to the app cache for sharing.
  */
 class Exporter(private val context: Context) {
@@ -47,6 +51,8 @@ class Exporter(private val context: Context) {
             ExportFormat.TXT -> {
                 out.write(text(pages).toByteArray(Charsets.UTF_8)); progress(pages.size, pages.size)
             }
+            ExportFormat.DOCX -> { vn.t17.scan.ocr.OfficeWriter.writeDocx(pages.map { it.ocr?.text.orEmpty() }, title, out); progress(pages.size, pages.size) }
+            ExportFormat.XLSX -> { vn.t17.scan.ocr.OfficeWriter.writeXlsx(pages.map { it.ocr?.text.orEmpty() }, title, out); progress(pages.size, pages.size) }
             ExportFormat.JPG, ExportFormat.PNG -> {
                 require(pages.size == 1) { "Nhiều ảnh: hãy chọn một thư mục" }
                 picture(format, pages[0].image, out, opt.jpegQuality); progress(1, 1)
