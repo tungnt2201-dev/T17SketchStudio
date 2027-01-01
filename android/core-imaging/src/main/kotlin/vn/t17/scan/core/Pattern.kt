@@ -229,12 +229,28 @@ object Pattern {
         return Dots(med, regular, dots.size, dots.map { it[2].toInt() }.toSet())
     }
 
+    /** true when the lines come in groups of about five with wide gaps between (music staves). */
+    fun staves(bands: List<Band>, sp: Double?): Boolean {
+        if (sp == null || bands.size < 8) return false
+        val groups = ArrayList<Int>()
+        var n = 1
+        var wide = 0
+        for (i in 1 until bands.size) {
+            val gap = bands[i].c - bands[i - 1].c
+            if (gap < sp * 1.5) n++ else { groups += n; n = 1; if (gap > sp * 2.5) wide++ }
+        }
+        groups += n
+        val inFives = groups.filter { it in 4..6 }.sum()
+        return groups.count { it in 4..6 } >= 2 && wide >= 1 && inFives >= bands.size * .7
+    }
+
     fun detect(im: Raster): PaperPattern {
         val w = im.width; val h = im.height
         val d = darkness(im)
         val H = axisLines(d, w, h, 0)
         val V = axisLines(d, w, h, 1)
-        val okH = H.bands.size >= 4 && H.regular >= .5
+        // staves of printed music: groups of five lines, far apart. They are content, not paper rulings.
+        val okH = H.bands.size >= 4 && H.regular >= .5 && !staves(H.bands, H.spacing)
         val okV = V.bands.size >= 4 && V.regular >= .5
         // printed tables and borders are dark; paper rulings are faint and thin compared with their spacing
         fun faint(b: List<Band>, sp: Double?) = b.filter { it.dark < .5 && (it.b - it.a + 1) <= max(4.0, (sp ?: 0.0) * .35) }

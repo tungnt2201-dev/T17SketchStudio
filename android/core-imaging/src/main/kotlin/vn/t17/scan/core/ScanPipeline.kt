@@ -58,6 +58,10 @@ class ScanMeta {
     var paper: Double? = null
     /** bow of the curved page's edges that was unrolled (fraction of the edge length), null = flat */
     var curved: Double? = null
+    /** content lines straightened afterwards (largest shift, fraction of the height), null = none */
+    var lineCurve: Double? = null
+    /** pixels of table painted out along the border */
+    var wedges = 0
     var inverted = false
     var content = 0.0
     var skew = 0.0
@@ -208,6 +212,14 @@ object ScanCore {
             val ang = (skew ?: 0.0) + job.angle
             if (abs(ang) > .05) flat = Raster2.rotateSmall(flat, ang)
             lap(meta, "deskew", t) {}
+            // 3b. content lines (text, staves, rules) still bending after the border-based unrolling
+            if (quad != null && job.curve != "off" && p.colour != "blueprint" && !inverted) lap(meta, "lines", t) {
+                val f = try { TextCurve.estimate(flat) } catch (e: OutOfMemoryError) { null }
+                if (f != null) {
+                    flat = TextCurve.warp(flat, f)
+                    meta.lineCurve = (f.amount * 1000).roundToInt() / 1000.0
+                }
+            }
             if (cache != null) {
                 cache.keys = listOf(k1, key1(quad, meta.skew))
                 cache.flat = flat
@@ -301,10 +313,12 @@ object ScanCore {
                 }
             }
         }
-        // 8. page border: a pixel or two of table can survive at the very edge of a cut-out page
+        // 8. page border: a pixel or two of table can survive at the very edge of a cut-out page,
+        // and a wedge of table where a page edge bends away from the straight cut
         if (quad != null && crop == null) {
             val bw2 = max(2, (max(w, h) * .004).roundToInt())
             val pc = if (p.colour == "blueprint") p.blueprintColour else Raster.WHITE
+            if (p.colour != "blueprint") meta.wedges = clearWedges(out, pc)
             for (y in 0 until h) for (x in 0 until w) {
                 if (x >= bw2 && y >= bw2 && x < w - bw2 && y < h - bw2) continue
                 out.px[y * w + x] = pc
@@ -313,6 +327,43 @@ object ScanCore {
         meta.width = w; meta.height = h
         meta.ms["total"] = System.currentTimeMillis() - t0
         return ScanResult(out, meta)
+    }
+
+    /**
+     * Solid dark areas joined to the page border (table showing past a bent page edge) painted as paper.
+     * Only inside a band along the border, and only regions that are joined to the border along a long
+     * stretch: letters or notes that touch the border there are thin and kept. Returns the pixels painted.
+     */
+    fun clearWedges(out: Raster, paper: Int): Int {
+        val w = out.width; val h = out.height
+        val band = max(4, (min(w, h) * .07).roundToInt())
+        fun dark(i: Int) = luma(out.px[i]) < 110f
+        fun inBand(x: Int, y: Int) = x < band || y < band || x >= w - band || y >= h - band
+        val seen = ByteArray(w * h)
+        val stack = IntArray(w * h / 4 + 16)
+        val minTouch = max(8, (min(w, h) * .02).roundToInt())
+        val minArea = (w.toLong() * h * .0004).toInt()
+        var painted = 0
+        val border = ArrayList<Int>()
+        for (x in 0 until w) { border += x; border += (h - 1) * w + x }
+        for (y in 1 until h - 1) { border += y * w; border += y * w + w - 1 }
+        val comp = ArrayList<Int>()
+        for (start in border) {
+            if (seen[start].toInt() != 0 || !dark(start)) continue
+            comp.clear(); var sp = 0; var touch = 0
+            stack[sp++] = start; seen[start] = 1
+            while (sp > 0) {
+                val i = stack[--sp]; comp += i
+                val x = i % w; val y = i / w
+                if (x == 0 || y == 0 || x == w - 1 || y == h - 1) touch++
+                if (x > 0) { val j = i - 1; if (seen[j].toInt() == 0 && inBand(x - 1, y) && dark(j)) { seen[j] = 1; if (sp < stack.size) stack[sp++] = j } }
+                if (x < w - 1) { val j = i + 1; if (seen[j].toInt() == 0 && inBand(x + 1, y) && dark(j)) { seen[j] = 1; if (sp < stack.size) stack[sp++] = j } }
+                if (y > 0) { val j = i - w; if (seen[j].toInt() == 0 && inBand(x, y - 1) && dark(j)) { seen[j] = 1; if (sp < stack.size) stack[sp++] = j } }
+                if (y < h - 1) { val j = i + w; if (seen[j].toInt() == 0 && inBand(x, y + 1) && dark(j)) { seen[j] = 1; if (sp < stack.size) stack[sp++] = j } }
+            }
+            if (touch >= minTouch && comp.size >= minArea) { for (i in comp) out.px[i] = paper; painted += comp.size }
+        }
+        return painted
     }
 
     /** The perspective-corrected page with no cleaning (for the before/after view). */
@@ -337,6 +388,7 @@ object ScanCore {
 
     private fun copyMeta(m: ScanMeta) = ScanMeta().also {
         it.detected = m.detected; it.quad = m.quad; it.paper = m.paper; it.inverted = m.inverted; it.content = m.content; it.skew = m.skew
+        it.curved = m.curved; it.lineCurve = m.lineCurve
     }
 
     /* ---------------- manual edits (vector, normalised page coordinates) ---------------- */
