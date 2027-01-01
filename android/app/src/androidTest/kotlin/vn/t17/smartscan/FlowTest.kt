@@ -180,6 +180,9 @@ class FlowTest {
     private fun backTo(tag: String, max: Int) {
         repeat(max) { i ->
             if (rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) return
+            // an emulator "X isn't responding" dialog (often Pixel Launcher) swallows Back: wait it out
+            TestKit.device.findObject(androidx.test.uiautomator.By.text("Wait"))?.let { it.click(); rule.waitForIdle(); sleep(600) }
+            if (rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) return
             TestKit.device.pressBack(); rule.waitForIdle(); sleep(600)
             Log.i("T17Test", "back ${i + 1}")
         }

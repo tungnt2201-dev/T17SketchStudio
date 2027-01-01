@@ -62,6 +62,10 @@ class ReviewViewModel(val docId: String, ids: List<String>, val fresh: Boolean, 
     private var previewJob: Job? = null
     private var thumbJob: Job? = null
     private var loadJob: Job? = null
+    // before init: load() can render synchronously on Main.immediate
+    var sharp by mutableStateOf<Bitmap?>(null); private set
+    var sharpOf by mutableStateOf<String?>(null); private set
+    private var sharpJob: Job? = null
 
     init {
         val d = store.doc(docId)
@@ -192,9 +196,6 @@ class ReviewViewModel(val docId: String, ids: List<String>, val fresh: Boolean, 
     /* ---------------- rendering ---------------- */
 
     /** Sharper rendering of the current page for zooming in (made on demand, dropped when the page changes). */
-    var sharp by mutableStateOf<Bitmap?>(null); private set
-    var sharpOf by mutableStateOf<String?>(null); private set
-    private var sharpJob: Job? = null
 
     fun wantSharp() {
         val item = current ?: return
